@@ -31,6 +31,10 @@ namespace Khaleej
             G.money = Mathf.Max(0, G.money - cost);
             if (cost > 0) G.phone.AddTxn(-cost, title == "Arrested" ? "Police fine" : "Hospital bill");
             G.police.wanted = 0; G.police.bustT = 0;
+            // leave whatever you were doing: shops, garage, camp, café, a taxi ride, being knocked down
+            if (G.tawseel.Active) G.tawseel.Clear();
+            if (G.shops.open != null) G.shops.Close(); if (G.garage.open) G.garage.Close(); if (G.camp.open) G.camp.Close();
+            if (G.hud.CafeOpen) G.hud.CloseCafe(); if (G.scene.Active) G.scene.End(); G.knockT = 0;
             if (G.phone.open && G.phone.inCall == null) G.phone.Close();
             if (G.jobs.mission != null) { G.jobs.FinishJob(false, ""); sub += " · job failed"; }
             G.BigMsg(title, sub, 2.6f);

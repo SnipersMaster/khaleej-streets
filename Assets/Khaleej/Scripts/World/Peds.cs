@@ -125,12 +125,13 @@ namespace Khaleej
                 {
                     if (p.down > 0 || Mathf.Abs(p.x - c.x) > 4 || Mathf.Abs(p.z - c.z) > 4) continue;
                     if (!c.InBox(p.x, p.z, p.kind == "camel" ? .7f : .25f)) continue;
-                    p.down = p.kind == "camel" ? 1.6f : 2.8f; p.vx = c.vx * .7f; p.vz = c.vz * .7f;
+                    // a slow knock gets you up again in a few seconds; a fast hit leaves the person lying in the road
+                    p.down = p.kind == "camel" ? 1.6f : sp > 12 ? 25f : 2.8f; p.vx = c.vx * .7f; p.vz = c.vz * .7f;
                     float k = p.kind == "camel" ? .5f : .85f; c.vx *= k; c.vz *= k;
                     if (p.kind == "camel") c.Damage(18);
                     if (c == g.playerCar)
                     {
-                        g.police.AddWanted(1, p.kind == "camel" ? "Hit a camel" : "Hit a pedestrian", 2, false);
+                        g.police.AddWanted(p.kind != "camel" && sp > 14 ? 2 : 1, p.kind == "camel" ? "Hit a camel" : sp > 14 ? "Seriously injured a pedestrian" : "Hit a pedestrian", 2, false);
                         foreach (var q in list) if (Rng.Dist(q.x, q.z, p.x, p.z) < 60) q.panic = 5;
                     }
                 }

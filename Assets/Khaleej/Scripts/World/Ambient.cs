@@ -346,23 +346,46 @@ namespace Khaleej
             tex.SetPixels(px); tex.Apply(); poolMat = Mats.Fade(Color.white, tex);
         }
         readonly List<(float d, float x, float z, float y)> nearL = new List<(float, float, float, float)>();
+        readonly List<Transform> bulbs = new List<Transform>(); Material bulbMat;
+        // Every lamp near you gets its glowing bulb and light pool; the few real lights go to the nearest lamps and fade
+        // out before they are handed to another lamp, so nothing jumps from post to post as you move.
         void LampTick(float night)
         {
             bool on = night > .35f; float k = Mathf.Min(1, (night - .35f) * 2.2f);
-            if (!on) { foreach (var l in lampL) l.intensity = 0; foreach (var p in pools) p.gameObject.SetActive(false); return; }
-            if (Time.frameCount % 15 != 0) return;
-            var T = G.Focus; nearL.Clear();
-            for (int i = 0; i + 2 < lampXYZ.Length; i += 3) { float dx = lampXYZ[i] - T.x, dz = lampXYZ[i + 1] - T.y, d = dx * dx + dz * dz; if (d < 160 * 160) nearL.Add((d, lampXYZ[i], lampXYZ[i + 1], lampXYZ[i + 2])); }
-            nearL.Sort((a, b) => a.d.CompareTo(b.d));
-            VehicleFactory.SetColour(poolMat, new Color(1, 1, 1, k));
-            int n = Mathf.Min(nearL.Count, 80);
-            while (pools.Count < n) { var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(q.GetComponent<Collider>()); q.transform.SetParent(root, false); q.transform.rotation = Quaternion.Euler(90, 0, 0); q.transform.localScale = new Vector3(14, 14, 1); var r = q.GetComponent<Renderer>(); r.sharedMaterial = poolMat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; pools.Add(q.transform); }
-            for (int i = 0; i < pools.Count; i++)
+            if (!on) { foreach (var l in lampL) l.intensity = 0; foreach (var p in pools) p.gameObject.SetActive(false); foreach (var q in bulbs) q.gameObject.SetActive(false); return; }
+            var T = G.Focus;
+            if (Time.frameCount % 15 == 0)
             {
-                bool vis = i < n; pools[i].gameObject.SetActive(vis); if (!vis) continue; var e = nearL[i];
-                pools[i].position = Coords.U(e.x, Mathf.Max(e.y, World.WalkY(e.x, e.z)) + .06f + i * .0004f, e.z);
+                nearL.Clear();
+                for (int i = 0; i + 2 < lampXYZ.Length; i += 3)
+                {
+                    float dx = lampXYZ[i] - T.x, dz = lampXYZ[i + 1] - T.y, d = dx * dx + dz * dz;
+                    if (d < 160 * 160) nearL.Add((d, lampXYZ[i], lampXYZ[i + 1], Mathf.Max(lampXYZ[i + 2], World.WalkY(lampXYZ[i], lampXYZ[i + 1]))));
+                }
+                nearL.Sort((u, w) => u.d.CompareTo(w.d));
+                VehicleFactory.SetColour(poolMat, new Color(1, 1, 1, k));
+                int n = Mathf.Min(nearL.Count, 80);
+                while (pools.Count < n) { var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(q.GetComponent<Collider>()); q.transform.SetParent(root, false); q.transform.rotation = Quaternion.Euler(90, 0, 0); q.transform.localScale = new Vector3(14, 14, 1); var r = q.GetComponent<Renderer>(); r.sharedMaterial = poolMat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; pools.Add(q.transform); }
+                if (bulbMat == null) bulbMat = Mats.Emit(new Color(1f, .86f, .62f));
+                while (bulbs.Count < n) { var q = GameObject.CreatePrimitive(PrimitiveType.Sphere); Object.Destroy(q.GetComponent<Collider>()); q.transform.SetParent(root, false); q.transform.localScale = new Vector3(.42f, .2f, .42f); var r = q.GetComponent<Renderer>(); r.sharedMaterial = bulbMat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; bulbs.Add(q.transform); }
+                for (int i = 0; i < pools.Count; i++)
+                {
+                    bool vis = i < n; pools[i].gameObject.SetActive(vis); if (i < bulbs.Count) bulbs[i].gameObject.SetActive(vis); if (!vis) continue; var e = nearL[i];
+                    pools[i].position = Coords.U(e.x, e.y + .06f + i * .0004f, e.z);
+                    if (i < bulbs.Count) bulbs[i].position = Coords.U(e.x, e.y + LampHead, e.z);
+                }
             }
-            for (int i = 0; i < lampL.Count; i++) { if (i < nearL.Count) { lampL[i].transform.position = Coords.U(nearL[i].x, 6.6f, nearL[i].z); lampL[i].intensity = 3.2f * k; } else lampL[i].intensity = 0; }
+            // real lights: the nearest lamps, faded by how close each is to dropping out of the set
+            int m = Mathf.Min(lampL.Count, nearL.Count);
+            float edge = nearL.Count > m ? Mathf.Sqrt(nearL[m].d) : 170f;
+            for (int i = 0; i < lampL.Count; i++)
+            {
+                if (i >= m) { lampL[i].intensity = 0; continue; }
+                var e = nearL[i]; float dx = e.x - T.x, dz = e.z - T.y, dist = Mathf.Sqrt(dx * dx + dz * dz);
+                lampL[i].transform.position = Coords.U(e.x, e.y + LampHead - .3f, e.z);
+                lampL[i].intensity = 3.2f * k * Mathf.Clamp01((edge - dist) / 25f);
+            }
         }
+        const float LampHead = 7.1f;     // height of the lamp heads in the map meshes
     }
 }

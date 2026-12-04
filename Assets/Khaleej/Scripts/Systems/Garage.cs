@@ -185,8 +185,9 @@ namespace Khaleej
             else
             {
                 UIB.Head(L, "Window tint · darkness");
-                foreach (var (tn, pct, tp) in new[] { ("Light 50%", 50, 250), ("Medium 35%", 35, 300), ("Dark 20%", 20, 350), ("Limo 5%", 5, 450) })
-                { int pp = pct; It(tn + " tint", "Film lets " + pct + "% of the light through", tp, O.tint && O.tintPct == pp, (mm, car) => { mm.tint = true; mm.tintPct = pp; }, null, null); }
+                // shown as darkness (how much light the film blocks), the way tint shops sell it; stored as light let through
+                foreach (var (tn, pct, tp) in new[] { ("Light 30%", 70, 250), ("Medium 50%", 50, 300), ("Dark 70%", 30, 350), ("Limo 95%", 5, 450) })
+                { int pp = pct; It(tn + " tint", "Blocks " + (100 - pct) + "% of the light · windscreen stays clear", tp, O.tint && O.tintPct == pp, (mm, car) => { mm.tint = true; mm.tintPct = pp; }, null, null); }
                 UIB.Head(L, "Window tint · colour");
                 foreach (var (tn, col) in TintFilms) { int cc = col; It(tn + " film", "Keeps the darkness you chose", 300, O.tint && O.tintCol == cc, (mm, car) => { mm.tint = true; mm.tintCol = cc; }, null, GameData.Hex(cc)); }
                 It("Clear glass", "Remove the window film", 100, !O.tint, (mm, car) => mm.tint = false, null, null);

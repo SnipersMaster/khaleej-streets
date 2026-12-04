@@ -77,7 +77,7 @@ namespace Khaleej
             Part best = null; float bd = float.MaxValue;
             foreach (var c in g.traffic.cars)
             {
-                if (c == null || c.view == null || c.view.root == null || c.dead || c.Speed > 1f) continue;
+                if (c == null || c.view == null || c.view.root == null || c.dead || c.Speed > 1f || c.drv == Driver.Npc || c.drv == Driver.Cop) continue;
                 if ((c.view.root.position - w).sqrMagnitude > 100f) continue;
                 var vp = c.view.root.GetComponent<VehicleParts>(); if (vp == null) continue;
                 var p = vp.Nearest(w, out float d);

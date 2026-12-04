@@ -135,19 +135,27 @@ namespace Khaleej
             b.GetComponent<Renderer>().sharedMaterial = mat;
         }
 
+        // pct = share of the light the film lets through (5 = limo). The front windscreen is never filmed: its triangles are
+        // moved to a submesh of their own that keeps the clear glass.
         static void Tint(CarView v, int col = 0x111316, int pct = 5)
         {
             var c = GameData.Hex(col); bool mirror = c.r + c.g + c.b > 1.5f;          // silver / gold films are reflective
-            float a = Mathf.Lerp(.97f, .38f, Mathf.InverseLerp(5, 50, pct));          // less light through = more opaque
+            float a = Mathf.Lerp(.97f, .3f, Mathf.InverseLerp(5, 70, pct));          // less light through = more opaque
             var tint = new Color(c.r, c.g, c.b, a);
             foreach (var r in v.root.GetComponentsInChildren<Renderer>())
             {
-                var mats = r.materials; bool ch = false;
+                var mats = r.materials; bool ch = false; var mf = r.GetComponent<MeshFilter>();
+                var extra = new List<Material>();
                 for (int i = 0; i < mats.Length; i++)
                 {
                     string n = mats[i].name.ToLowerInvariant();
-                    if ((n.Contains("glass") || n.Contains("window")) && !n.Contains("mirror"))
+                    if ((n.Contains("glass") || n.Contains("window")) && !n.Contains("mirror") && !n.Contains("rearview"))
                     {
+                        if (mf != null && mf.sharedMesh != null && i < mf.sharedMesh.subMeshCount)
+                        {
+                            var clear = new Material(mats[i]);                  // before the film goes on
+                            if (SplitWindscreen(mf, v.root, i)) extra.Add(clear); else UnityEngine.Object.Destroy(clear);
+                        }
                         VehicleFactory.SetColour(mats[i], tint);
                         if (mats[i].HasProperty("metallicFactor")) mats[i].SetFloat("metallicFactor", mirror ? .9f : 0);
                         if (mats[i].HasProperty("roughnessFactor")) mats[i].SetFloat("roughnessFactor", mirror ? .04f : .12f);
@@ -156,8 +164,36 @@ namespace Khaleej
                         ch = true;
                     }
                 }
+                if (extra.Count > 0) { var all = new List<Material>(mats); all.AddRange(extra); mats = all.ToArray(); }
                 if (ch) r.materials = mats;
             }
+        }
+
+        static readonly Dictionary<(int mesh, int sub), Mesh> wsCache = new Dictionary<(int, int), Mesh>();
+        /// Moves the forward-facing glass in the front half of the car (the windscreen) out of submesh `sub` into a new
+        /// last submesh. Returns false when that submesh has no windscreen. Split meshes are shared per model.
+        static bool SplitWindscreen(MeshFilter mf, Transform car, int sub)
+        {
+            var src = mf.sharedMesh;
+            if (wsCache.TryGetValue((src.GetInstanceID(), sub), out var done)) { if (done == null) return false; mf.sharedMesh = done; return true; }
+            if (!src.isReadable) { wsCache[(src.GetInstanceID(), sub)] = null; return false; }
+            var vs = src.vertices; var tri = src.GetTriangles(sub);
+            var keep = new List<int>(tri.Length); var ws = new List<int>();
+            var M = car.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+            for (int t = 0; t + 2 < tri.Length; t += 3)
+            {
+                Vector3 p0 = M.MultiplyPoint3x4(vs[tri[t]]), p1 = M.MultiplyPoint3x4(vs[tri[t + 1]]), p2 = M.MultiplyPoint3x4(vs[tri[t + 2]]);
+                Vector3 n = Vector3.Cross(p1 - p0, p2 - p0); float l = n.magnitude; if (l < 1e-9f) { keep.Add(tri[t]); keep.Add(tri[t + 1]); keep.Add(tri[t + 2]); continue; }
+                n /= l; Vector3 ctr = (p0 + p1 + p2) / 3f;
+                bool front = ctr.z > 0f && Mathf.Abs(n.z) > .35f && Mathf.Abs(n.x) < .75f;     // car root faces +Z
+                var dst = front ? ws : keep; dst.Add(tri[t]); dst.Add(tri[t + 1]); dst.Add(tri[t + 2]);
+            }
+            if (ws.Count == 0) { wsCache[(src.GetInstanceID(), sub)] = null; return false; }
+            var m = UnityEngine.Object.Instantiate(src); m.name = src.name + "_ws";
+            m.subMeshCount = src.subMeshCount + 1;
+            m.SetTriangles(keep, sub); m.SetTriangles(ws, src.subMeshCount);
+            wsCache[(src.GetInstanceID(), sub)] = m; mf.sharedMesh = m;
+            return true;
         }
 
         static void Neon(CarView v, float L, float W, Color col)

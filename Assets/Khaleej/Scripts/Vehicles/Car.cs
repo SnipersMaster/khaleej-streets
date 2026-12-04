@@ -15,6 +15,7 @@ namespace Khaleej
         public Driver drv;
         public Color col;
         public CarView view;
+        public Transform driverFig;                 // seated figure for cars the game drives (CarDriver)
         // garage
         public Mods mods; public float nos = 1, flashT, yieldT, blindT, yo; public bool strobeOn; public Material[] strobeM;
         // police, jobs, parking
@@ -43,7 +44,7 @@ namespace Khaleej
         public void Rebuild()
         {
             bool lights = view != null && view.headL != null && view.headL.enabled;
-            Destroy(); BuildView(); Sync(0f); Lights(lights);
+            Destroy(); driverFig = null; BuildView(); Sync(0f); Lights(lights);
         }
 
         public Mods M => mods ?? (mods = new Mods());
@@ -226,6 +227,7 @@ namespace Khaleej
             }
             wheelRot += fsp * dt;
             foreach (var w in view.wheelSteer) w.localRotation = Quaternion.Euler(0, steerV * 26f, 0);
+            CarDriver.Ensure(this);
         }
 
         public void Lights(bool on)
@@ -278,5 +280,11 @@ namespace Khaleej
         public static void Tick(float dt) { t += dt; }
         // 14 s green, 3 s amber, 1 s all red, per direction
         public static bool Green(int dir) { float c = t % 36f; bool ew = dir % 2 == 0; return ew ? c < 14f : c >= 18f && c < 32f; }
+        /// What the signals show for traffic along x (ew) or along z: 0 red, 1 amber, 2 green.
+        public static int State(bool ew)
+        {
+            float c = t % 36f; if (!ew) c = (c + 18f) % 36f;
+            return c < 14f ? 2 : c < 17f ? 1 : 0;
+        }
     }
 }

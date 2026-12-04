@@ -36,6 +36,7 @@ namespace Khaleej
         public Activities activities;
         public Camp camp;
         public Ambient ambient;
+        public TrafficSignals signals;
         public Interior interior;
         public ShopScene scene = new ShopScene();
         public Tawseel tawseel = new Tawseel();
@@ -80,7 +81,7 @@ namespace Khaleej
             if (cam == null) { cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>(); cam.tag = "MainCamera"; }
             rig = new CameraRig(cam);
             day = new DayNight();
-            traffic = new Traffic(); peds = new Peds(); police = new Police(); jobs = new Jobs(); nav = new Nav(); life = new Life(); phone = new PhoneSystem(); garage = new Garage(); shops = new Shops(); activities = new Activities(); camp = new Camp(); ambient = new Ambient(); interior = new Interior(); AudioFx.Ensure();
+            traffic = new Traffic(); peds = new Peds(); police = new Police(); jobs = new Jobs(); nav = new Nav(); life = new Life(); phone = new PhoneSystem(); garage = new Garage(); shops = new Shops(); activities = new Activities(); camp = new Camp(); ambient = new Ambient(); signals = new TrafficSignals(); interior = new Interior(); AudioFx.Ensure();
             player = new PlayerController(st.x, st.z, st.a);
             money = st.money > 0 ? st.money : 500;
             rig.camYaw = st.a;
@@ -94,6 +95,7 @@ namespace Khaleej
 
         void Update()
         {
+            if (hud == null || traffic == null) return;          // scripts recompiled while playing: nothing is set up any more
             float dt = Mathf.Min(Time.deltaTime, .05f);
             // ---- keys that work on every screen (same rules as the web build) ----
             if (GameInput.Down(Btn.Menu) && camp.open && !hud.MenuOpen) camp.Close();
@@ -134,6 +136,7 @@ namespace Khaleej
                     if (GameInput.Down(Btn.Action)) Act();
                     if (GameInput.Down(Btn.Work)) jobs.StartWork();
                     if (GameInput.Down(Btn.Radio) && playerCar != null) Radio.Cycle();
+                    if (GameInput.Down(Btn.Horn) && playerCar != null) Horn();
                 }
                 else if (garage.open && (GameInput.Down(Btn.Garage) || GameInput.Down(Btn.Menu))) garage.Close();
                 garage.Tick(dt); shops.Tick(dt); camp.Tick(dt);
@@ -163,7 +166,7 @@ namespace Khaleej
                 Fx.Tick(dt);
                 police.Tick(dt, this);
                 if (lockT <= 0) jobs.Run(dt);
-                if (waypoint.HasValue && Vector2.Distance(waypoint.Value, Focus) < 30) { waypoint = null; Toast("You have arrived", "Navigation ended"); }
+                if (waypoint.HasValue && !tawseel.Riding && Vector2.Distance(waypoint.Value, Focus) < 30) { waypoint = null; Toast("You have arrived", "Navigation ended"); }
                 nav.Update(this, false, dt);
                 discoverT -= dt; if (discoverT <= 0) { discoverT = .2f; Discover(); }
                 phone.Tick(dt);
@@ -173,7 +176,10 @@ namespace Khaleej
 
             // ---- views ----
             bool night = day.Night;
-            foreach (var c in traffic.cars) { c.Sync(frozen ? 0 : dt); c.Lights(night && !c.dead && c == playerCar); }
+            if (!frozen && Time.frameCount % 10 == 0) PickLitCars(night);
+            foreach (var c in traffic.cars) { c.Sync(frozen ? 0 : dt); c.Lights(night && !c.dead && (c == playerCar || litCars.Contains(c))); }
+            LandmarkInterior.Tick();
+            signals?.Tick();
             peds.SyncAll(frozen ? 0 : dt);
             player.Sync(dt, playerCar == null && !tawseel.Riding);
             var f = Focus;
@@ -222,6 +228,32 @@ namespace Khaleej
                 c.Physics(thr, steer, hb && !(DeviceProfile.Touch && jm > .12f && GameInput.Joystick.y < 0), dt);
             }
             else if (lockT <= 0) player.Control(dt, rig.camYaw, rig.mode == ViewMode.Bird, traffic, life);
+        }
+
+        // ---------------- headlights on the nearest traffic at night (spot lights are costly, so only a few) ----------------
+        readonly HashSet<Car> litCars = new HashSet<Car>(); readonly List<Car> litTmp = new List<Car>();
+        void PickLitCars(bool night)
+        {
+            litCars.Clear(); if (!night) return; var f = Focus; litTmp.Clear();
+            foreach (var c in traffic.cars) if (c != playerCar && !c.dead && !c.parked && c.drv != Driver.None && Rng.Dist(c.x, c.z, f.x, f.y) < 90) litTmp.Add(c);
+            litTmp.Sort((p, q) => Rng.Dist(p.x, p.z, f.x, f.y).CompareTo(Rng.Dist(q.x, q.z, f.x, f.y)));
+            int max = DeviceProfile.Quality == GfxQuality.Low ? 0 : DeviceProfile.Quality == GfxQuality.Medium ? 3 : 5;
+            for (int i = 0; i < litTmp.Count && i < max; i++) litCars.Add(litTmp[i]);
+        }
+
+        // ---------------- horn: traffic stuck behind you or in front gets going, people step aside ----------------
+        float hornCD;
+        void Horn()
+        {
+            var c = playerCar; if (c == null || hornCD > tSec) return; hornCD = tSec + .6f; AudioFx.Horn(c.s.heavy == 1);
+            float fx = Mathf.Cos(c.a), fz = Mathf.Sin(c.a);
+            foreach (var o in traffic.cars)
+            {
+                if (o == c || o.dead || o.drv != Driver.Npc) continue;
+                float dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, l = Mathf.Abs(-dx * fz + dz * fx);
+                if (f > 3 && f < 30 && l < 4) { o.wait = 0; o.yieldT = Mathf.Max(o.yieldT, 2.5f); }
+            }
+            foreach (var q in peds.list) if (q.kind != "camel" && Rng.Dist(q.x, q.z, c.x, c.z) < 18 && World.TAt(q.x, q.z) == World.ROAD) { q.a = Mathf.Atan2(q.z - c.z, q.x - c.x); q.panic = Mathf.Max(q.panic, 1.2f); }
         }
 
         // ---------------- high-beam flash, VIP strobe (port of hbFlash, strobeToggle, rosterTick) ----------------

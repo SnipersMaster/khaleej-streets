@@ -47,6 +47,7 @@ namespace Khaleej
 
         static readonly List<Light> lamps = new List<Light>();
         static readonly List<LandmarkInterior> lit = new List<LandmarkInterior>();
+        static readonly List<KeyValuePair<float, LandmarkInterior>> nearTmp = new List<KeyValuePair<float, LandmarkInterior>>();
         public static int MaxLamps = 4;          // the room the player is in plus the nearest rooms around them
         public static float LookRange = 8f;      // rooms whose centre is this close get lit, so you can see in through an open door
 
@@ -79,7 +80,7 @@ namespace Khaleej
                     if (v.t != null && v.Contains(w, .03f)) { Current = v; break; }
                 if (Current != null) lit.Add(Current);
                 // nearest other rooms (distance from the player to the room's box, measured flat)
-                var near = new List<KeyValuePair<float, LandmarkInterior>>();
+                var near = nearTmp; near.Clear();
                 foreach (var v in all)
                 {
                     if (v.t == null || v == Current) continue;

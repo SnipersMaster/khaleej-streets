@@ -59,6 +59,8 @@ namespace Khaleej
             b = VehicleFactory.LocalBounds(root, inst);
             holder.localPosition -= new Vector3(b.center.x, b.min.y, b.center.z);
             anim = inst.GetComponentInChildren<Animation>();
+            if (anim != null) { anim.cullingType = AnimationCullingType.AlwaysAnimate; anim.playAutomatically = false; }
+            else Debug.LogWarning("Khaleej: hero_body has no legacy Animation component; using the playable graph (set the glTF importer's Animation to Legacy)");
             foreach (var t in inst.GetComponentsInChildren<Transform>(true)) rest.Add((t, t.localPosition, t.localRotation));
             if (anim == null) SetupGraph(inst);
             poser = inst.gameObject.AddComponent<PoseDriver>(); poser.root = root;
@@ -186,7 +188,12 @@ namespace Khaleej
             view.position = Coords.U(x, ey, z);
             view.rotation = Coords.Heading(a);
             if (dresser != null) dresser.Dress(GameManager.I.outfit);
-            if (anim != null) Play(moving ? (running && clipRun != null ? clipRun : clipWalk ?? clipIdle) : clipIdle);
+            if (anim != null)
+            {
+                Play(moving ? (running && clipRun != null ? clipRun : clipWalk ?? clipIdle) : clipIdle);
+                if (current != null && anim[current] != null)
+                    anim[current].speed = current == clipWalk ? Mathf.Clamp(lastSp / 1.6f, .6f, 2.4f) : current == clipRun ? Mathf.Clamp(lastSp / 4.2f, .8f, 1.8f) : 1f;
+            }
             else Blend(moving ? (running ? 2 : 1) : 0, dt);
         }
     

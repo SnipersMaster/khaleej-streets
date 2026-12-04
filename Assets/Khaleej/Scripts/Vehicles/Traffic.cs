@@ -71,7 +71,7 @@ namespace Khaleej
             for (int i = cars.Count - 1; i >= 0; i--)
             {
                 var c = cars[i];
-                if (c == g.playerCar || c.keep) continue;
+                if (c == g.playerCar || c == g.lastCar || c.keep) continue;   // the car you last drove stays where you left it
                 if (c.parked && c.drv != Driver.None) c.parked = false;
                 float d = Rng.Dist(c.x, c.z, tg.x, tg.y);
                 if (d > (c.chase ? 650 : 430) || (c.dead && c.deadT > 30 && d > 120)) Remove(c);

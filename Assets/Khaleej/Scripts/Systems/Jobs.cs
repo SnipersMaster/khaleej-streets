@@ -391,7 +391,11 @@ namespace Khaleej
                     break;
                 case "unload":
                     if (here && car != null && car == m.cargoCar && stopped) { st.prog += dt; if (st.prog > 2) StageDone("Delivered"); }
-                    else if (here && car != null && car != m.cargoCar && !st.warned) { st.warned = true; G.Toast("The cargo is in the other car", "Go back for it"); }
+                    else
+                    {
+                        st.prog = 0;
+                        if (here && car != null && car != m.cargoCar && !st.warned) { st.warned = true; G.Toast("The cargo is in the other car", "Go back for it"); }
+                    }
                     break;
                 case "pax":
                     if (m.paxPed == null && d < 160) { var q = G.peds.Make(st.t.x, st.t.z, m.paxKind ?? "thobe"); q.idle = 1e9f; q.keep = true; m.paxPed = q; }

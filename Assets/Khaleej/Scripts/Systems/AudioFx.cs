@@ -31,6 +31,12 @@ namespace Khaleej
             src.clip = AudioClip.Create("synth", rate, 1, rate, false); src.Play();
         }
 
+        /// Car horn: two detuned square tones (lower and longer for trucks and buses).
+        public static void Horn(bool heavy)
+        {
+            Ensure(); float f = heavy ? 220 : 415, d = heavy ? .7f : .38f;
+            I.Add(1, f, 0, d, .07f, false); I.Add(1, f * 1.26f, 0, d, .06f, false);
+        }
         public static void Chime()
         {
             Ensure(); for (int i = 0; i < 3; i++) I.Add(2, new[] { 784f, 988f, 1319f }[i], 0, .35f, .12f, false, -i * .09f);

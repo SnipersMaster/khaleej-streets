@@ -47,11 +47,11 @@ namespace Khaleej
                     {
                         calm = 0; wanted--;
                         if (wanted > 0) g.Toast("Police easing off", Stars(wanted) + " · " + Content.WantDesc[wanted]);
-                        if (wanted == 0) { g.Toast("You lost the police", null); foreach (var c in g.traffic.cars) if (c.chase) { c.chase = false; c.hasAi = false; } }
+                        if (wanted == 0) { g.Toast("You lost the police", null); foreach (var c in g.traffic.cars) if (c.chase) EndChase(c); }
                     }
                 }
                 else calm = Mathf.Max(0, calm - dt * .5f);
-                float sp = g.playerCar != null ? g.playerCar.Speed : 0;
+                float sp = g.playerCar != null ? g.playerCar.Speed : (g.player.moving && g.player.running ? 6.5f : 0);
                 if (close && sp < 3 && g.lockT <= 0) bustT += dt; else bustT = Mathf.Max(0, bustT - dt * .5f);
                 if (bustT > 1.8f) Busted(g);
             }
@@ -120,7 +120,9 @@ namespace Khaleej
             g.life.Fail("Arrested", "Fine $" + fine, fine, null);
         }
 
-        public void Clear(GameManager g) { wanted = 0; bustT = 0; foreach (var c in g.traffic.cars) if (c.chase) { c.chase = false; c.hasAi = false; } }
+        public void Clear(GameManager g) { wanted = 0; bustT = 0; foreach (var c in g.traffic.cars) if (c.chase) EndChase(c); }
+        /// Back to normal patrol: the chase boost to top speed and acceleration is removed again.
+        static void EndChase(Car c) { c.chase = false; c.hasAi = false; if (c.sBase != null) { c.s = c.sBase; c.sBase = null; } }
 
         static VehicleSpec Clone(VehicleSpec s) => JsonUtility.FromJson<VehicleSpec>(JsonUtility.ToJson(s));
     }

@@ -44,7 +44,6 @@ namespace Khaleej
 
         void Update()
         {
-            LandmarkInterior.Tick();
             var gm = GameManager.I;
             if (gm == null || gm.player == null) return;
             Vector3 f = Coords.U(gm.Focus, 0f);
