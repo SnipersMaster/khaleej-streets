@@ -153,6 +153,7 @@ namespace Khaleej
                     sd = Mathf.Max(sd, -Box(p, new Vector2(64, 60), new Vector2(14, 3), 2));
                     break;
                 case "tawseel":      // car
+                case "sayyarati":
                     {
                         float body = Mathf.Min(Box(p, new Vector2(64, 58), new Vector2(42, 14), 10), Box(p, new Vector2(64, 76), new Vector2(26, 14), 11));
                         float wells = Mathf.Min(Circle(p, new Vector2(40, 44), 14), Circle(p, new Vector2(88, 44), 14));

@@ -25,7 +25,7 @@ namespace Khaleej
         Texture2D mapTex;
         public Texture2D MapTex => mapTex;
         public RectTransform Root => root;
-        Image nosFill;
+        Image nosFill, fuelFill, enFill; Text limT, enL, infoT; RectTransform limRt;
         public bool MapOpen => mapPanel != null && mapPanel.gameObject.activeSelf;
         public bool MenuOpen => menu != null && menu.gameObject.activeSelf;
         public bool CafeOpen => cafeRt != null && cafeRt.gameObject.activeSelf;
@@ -60,15 +60,17 @@ namespace Khaleej
             UIKit.Img(locRt, UIKit.Panel, UIKit.Round); loc = UIKit.Label(locRt, "", 14, TextAnchor.MiddleLeft, null, FontStyle.Bold); ((RectTransform)loc.transform).offsetMin = new Vector2(9, 0);
 
             // ---- top right ----
-            tr = UIKit.R(root, "tr", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-10, -10), new Vector2(200, 230));
+            tr = UIKit.R(root, "tr", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-10, -10), new Vector2(200, 282));
             var mb = UIKit.MakeButton(tr, "Menu", () => g.OpenMenu(), new Vector2(96, 32), UIKit.Panel, 14);
             Pin((RectTransform)mb.transform, 0);
             clock = Chip(tr, 40, 30, 20); money = Chip(tr, 76, 36, 26); money.color = new Color(.62f, .94f, .66f);
             hpFill = Bar(tr, 118, "♥", new Color(1, .35f, .35f), out wtL);
             hgFill = Bar(tr, 144, "FOOD", new Color(.95f, .76f, .19f), out hgL);
-            var st = UIKit.R(tr, "stars", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, -170), new Vector2(150, 24));
+            enFill = Bar(tr, 170, "ZZZ", new Color(.55f, .75f, 1f), out enL);
+            var st = UIKit.R(tr, "stars", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, -196), new Vector2(150, 24));
             starsT = UIKit.Label(st, "", 20, TextAnchor.MiddleRight, new Color(1, .85f, .3f), FontStyle.Bold);
-            lmk = Chip(tr, 196, 24, 13);
+            lmk = Chip(tr, 222, 24, 13);
+            infoT = Chip(tr, 250, 24, 11); ((RectTransform)infoT.transform.parent).sizeDelta = new Vector2(190, 24);
 
             // ---- top centre: job and GPS ----
             misRt = UIKit.R(root, "mis", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -10), new Vector2(480, 46));
@@ -84,11 +86,18 @@ namespace Khaleej
             var nxr = (RectTransform)nx.transform; nxr.anchorMin = nxr.anchorMax = new Vector2(1, .5f); nxr.pivot = new Vector2(1, .5f); nxr.anchoredPosition = new Vector2(-6, 0);
 
             // ---- bottom right: speed ----
-            br = UIKit.R(root, "br", new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-14, 14), new Vector2(170, 66));
+            br = UIKit.R(root, "br", new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-14, 14), new Vector2(170, 76));
             if (DeviceProfile.Touch) { br.anchorMin = br.anchorMax = new Vector2(1, 1); br.pivot = new Vector2(1, 1); br.anchoredPosition = new Vector2(-220, -10); }
             UIKit.Img(br, UIKit.Panel, UIKit.Round);
             spd = UIKit.Label(br, "0", 28, TextAnchor.UpperCenter, null, FontStyle.Bold); ((RectTransform)spd.transform).offsetMax = new Vector2(0, -4);
-            carName = UIKit.Label(br, "", 11, TextAnchor.LowerCenter, new Color(1, 1, 1, .8f)); ((RectTransform)carName.transform).offsetMin = new Vector2(0, 12);
+            carName = UIKit.Label(br, "", 11, TextAnchor.LowerCenter, new Color(1, 1, 1, .8f)); ((RectTransform)carName.transform).offsetMin = new Vector2(0, 20);
+            var fb = UIKit.R(br, "fuel", new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), new Vector2(0, 13), new Vector2(-20, 4)); UIKit.Img(fb, new Color(0, 0, 0, .4f));
+            var ff = UIKit.R(fb, "f", Vector2.zero, Vector2.one, new Vector2(0, .5f), Vector2.zero, Vector2.zero); fuelFill = UIKit.Img(ff, new Color(1, .62f, .2f));
+            // speed-limit sign to the left of the speed panel
+            limRt = UIKit.R(br, "limit", new Vector2(0, 1), new Vector2(0, 1), new Vector2(1, 1), new Vector2(-6, 0), new Vector2(44, 44));
+            UIKit.Img(limRt, new Color(.86f, .1f, .1f), UIKit.Circle);
+            var lw = UIKit.R(limRt, "w", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(34, 34)); UIKit.Img(lw, Color.white, UIKit.Circle);
+            limT = UIKit.Label(lw, "", 15, TextAnchor.MiddleCenter, new Color(.08f, .08f, .1f), FontStyle.Bold); var lsh = limT.GetComponent<Shadow>(); if (lsh) lsh.enabled = false;
             var chb = UIKit.R(br, "hp", new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), new Vector2(0, 6), new Vector2(-20, 5)); UIKit.Img(chb, new Color(0, 0, 0, .4f));
             var chf = UIKit.R(chb, "f", Vector2.zero, Vector2.one, new Vector2(0, .5f), Vector2.zero, Vector2.zero); carHp = UIKit.Img(chf, new Color(.49f, .88f, .54f));
             var nb = UIKit.R(br, "nos", new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), new Vector2(0, 0), new Vector2(-20, 4)); UIKit.Img(nb, new Color(0, 0, 0, .4f));
@@ -419,6 +428,16 @@ namespace Khaleej
             starsT.text = Police.Stars(w) + "<color=#ffffff40>" + Police.Stars(5 - w) + "</color>";
             starsT.enabled = !(w > 0 && g.police.seen && Time.time % .5f < .2f);
             lmk.text = "Landmarks " + g.found.Count + "/" + GameData.W.landmarks.Length;
+            if (g.daily != null)
+            {
+                float en = g.daily.energy; Fill(enFill, en / 100f, en > 40 ? new Color(.55f, .75f, 1f) : en > 15 ? new Color(1, .54f, .24f) : new Color(1, .16f, .16f));
+                enL.text = en > 70 ? "Rested" : en > 40 ? "OK" : en > 15 ? "Tired" : "Exhausted";
+                if (Time.frameCount % 20 == 0)
+                {
+                    var np = g.daily.NextPrayer;
+                    infoT.text = g.daily.DayName.Substring(0, 3) + " · " + Weather.Temp(g.day) + "° " + Weather.Label + " · " + np.n + " " + DailyLife.Hhmm(np.tod) + (g.law.points > 0 || g.law.Suspended ? " · " + (g.law.Suspended ? "<color=#ff6b5a>NO LICENCE</color>" : g.law.points + " pts") : "");
+                }
+            }
 
             var mt = g.jobs.Text(); misRt.gameObject.SetActive(mt != null); if (mt != null) mis.text = mt;
             NavPanel(g);
@@ -428,6 +447,10 @@ namespace Khaleej
                 spd.text = Mathf.RoundToInt(Mathf.Abs(c.FwdSpeed) * 3.6f) + "<size=12> km/h</size>"; carName.text = c.s.name;
                 Fill(carHp, Mathf.Clamp01(c.hp / 100f), c.hp > 50 ? new Color(.49f, .88f, .54f) : c.hp > 25 ? new Color(.95f, .76f, .19f) : new Color(1, .35f, .29f));
                 bool hasNos = c.mods != null && c.mods.nitro; nosFill.transform.parent.gameObject.SetActive(hasNos); if (hasNos) Fill(nosFill, c.nos, new Color(.3f, .75f, 1f));
+                Fill(fuelFill, c.fuel, c.fuel > .2f ? new Color(1, .62f, .2f) : (Time.time % .8f < .4f ? new Color(1, .2f, .15f) : new Color(.5f, .1f, .08f)));
+                int lim = g.law != null ? g.law.Limit : 0; limRt.gameObject.SetActive(lim > 0); if (lim > 0) limT.text = lim.ToString();
+                if (lim > 0) { int kmh = Mathf.RoundToInt(Mathf.Abs(c.FwdSpeed) * 3.6f); spd.color = kmh > lim + 20 ? new Color(1, .35f, .3f) : kmh > lim ? new Color(1, .8f, .3f) : Color.white; } else spd.color = Color.white;
+                carName.text = c.s.name + (c.fuel <= 0 ? " · <color=#ff6b5a>EMPTY</color>" : c.flat != 0 ? " · <color=#ffb347>FLAT</color>" : c.stallT > 0 ? " · <color=#ff6b5a>STALLED</color>" : "");
             }
 
             // buttons and hint (port of hud())

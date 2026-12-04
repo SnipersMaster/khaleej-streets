@@ -130,8 +130,8 @@ namespace Khaleej
         {
             if (G.police.wanted > 0) { G.Toast("You cannot rest while wanted", null); return; }
             if (Violation()) { G.Later(2.7f, () => G.Toast("The police woke you up", "No camping here")); return; }
-            bool night = G.day.tod >= .75f || G.day.tod < .25f; if (night && G.day.tod >= .75f) G.phone.dayN++;
-            G.day.tod = night ? .27f : .75f; G.life.hp = 100; G.life.hunger = Mathf.Max(5, G.life.hunger - 18); fireOn = false;
+            bool night = G.day.tod >= .75f || G.day.tod < .25f;          // the day counter moves on by itself when the clock passes midnight
+            G.day.tod = night ? .27f : .75f; G.life.hp = 100; G.life.hunger = Mathf.Max(5, G.life.hunger - 18); fireOn = false; G.daily.Sleep();
             G.Toast(night ? "You wake at sunrise" : "You rest until sunset", "Fully rested · checkpoint saved"); Close(); G.Save(false);
         }
 

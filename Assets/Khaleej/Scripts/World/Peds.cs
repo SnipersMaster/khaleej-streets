@@ -80,19 +80,30 @@ namespace Khaleej
                 }
                 var pc = g.playerCar;
                 if (p.kind != "camel" && pc != null && Rng.Dist(p.x, p.z, pc.x, pc.z) < 25 && pc.Speed > 14) p.panic = Mathf.Max(p.panic, 2.5f);
-                float sp = p.kind == "camel" ? 1 : 1.3f; p.moving = true;
+                bool onRoad = p.kind != "camel" && World.TAt(p.x, p.z) == World.ROAD;
+                float sp = p.kind == "camel" ? 1 : onRoad ? 1.8f : 1.3f; p.moving = true;
                 if (p.panic > 0) { p.panic -= dt; sp = 4.6f; p.a = Mathf.Atan2(p.z - tg.y, p.x - tg.x) + Mathf.Sin(p.id + g.tSec) * .5f; }
                 else
                 {
                     p.tm -= dt;
+                    if (onRoad) p.tm = Mathf.Max(p.tm, .5f);           // crossing: no wandering about mid-road
                     if (p.tm <= 0) { p.tm = Rng.MR(1.5f, 4.5f); p.a += Rng.MR(-1.1f, 1.1f); if (Random.value < .18f) p.idle = Rng.MR(1, 3.5f); }
                     if (p.idle > 0) { p.idle -= dt; p.moving = false; continue; }
                 }
                 float nx = p.x + Mathf.Cos(p.a) * sp * dt, nz = p.z + Mathf.Sin(p.a) * sp * dt; int t = World.TAt(nx, nz);
-                if (t == World.SEA || (p.kind == "camel" && World.CityAt(nx, nz) >= 0) || (p.panic <= 0 && p.kind != "camel" && t == World.ROAD && World.TAt(p.x, p.z) != World.ROAD && Random.value < .97f)) { p.a += Mathf.PI * Rng.MR(.6f, 1.4f); continue; }
+                if (t == World.SEA || (p.kind == "camel" && World.CityAt(nx, nz) >= 0) || (p.panic <= 0 && p.kind != "camel" && t == World.ROAD && World.TAt(p.x, p.z) != World.ROAD && !CrossHere(p, g))) { p.a += Mathf.PI * Rng.MR(.6f, 1.4f); continue; }
                 p.x = nx; p.z = nz; p.walk += sp * dt * 1.6f;
                 if (World.PointBlocked(p.x, p.z, .5f)) { float vx1 = 0, vz1 = 0; World.CollideB(ref p.x, ref p.z, ref vx1, ref vz1, false, .5f, 0); p.a += Rng.MR(1, 2.5f); }
             }
+        }
+
+        /// Stepping off the kerb: now and then, square to the road, and not with a car bearing down.
+        static bool CrossHere(Ped p, GameManager g)
+        {
+            if (Random.value > .04f) return false;
+            float sx = Mathf.Round(Mathf.Cos(p.a)), sz = Mathf.Round(Mathf.Sin(p.a)); if (Mathf.Abs(sx) + Mathf.Abs(sz) != 1) return false;
+            foreach (var c in g.traffic.cars) if (!c.parked && c.Speed > 3 && Rng.Dist(c.x, c.z, p.x, p.z) < 22 + c.Speed) return false;
+            p.a = Mathf.Atan2(sz, sx); return true;
         }
 
         void Spawn(Vector2 tg)
@@ -127,6 +138,7 @@ namespace Khaleej
                     if (!c.InBox(p.x, p.z, p.kind == "camel" ? .7f : .25f)) continue;
                     // a slow knock gets you up again in a few seconds; a fast hit leaves the person lying in the road
                     p.down = p.kind == "camel" ? 1.6f : sp > 12 ? 25f : 2.8f; p.vx = c.vx * .7f; p.vz = c.vz * .7f;
+                    if (p.kind != "camel" && sp > 12) g.emergency?.OnPedDown(p);
                     float k = p.kind == "camel" ? .5f : .85f; c.vx *= k; c.vz *= k;
                     if (p.kind == "camel") c.Damage(18);
                     if (c == g.playerCar)

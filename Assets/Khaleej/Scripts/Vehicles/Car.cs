@@ -22,6 +22,8 @@ namespace Khaleej
         public bool chase, flee, keep, parked, locked, coast;
         public VehicleSpec sBase;
         public float rev, stuck, deadT, id = Random.value * 1000f;
+        // realism: fuel (0..1 of the tank), ownership, punctured tyres (bits 1 FL, 2 FR, 4 RL, 8 RR), engine stalls, honking
+        public float fuel = Random.Range(.35f, .95f), reportAt = -1, stallT, blockT, burnT; public bool owned, stolen, reported, resprayed, insured, responder; public int flat;
         // AI
         public bool hasAi; public int aiTx, aiTy, aiDir; public float aiCruise = 11;
 
@@ -53,17 +55,22 @@ namespace Khaleej
         public float Speed => Mathf.Sqrt(vx * vx + vz * vz);
 
         // ---------------- player / free physics (port of physics() and moveCar()) ----------------
+        public float thrIn;     // last throttle input (fuel use)
         public void Physics(float thr, float steer, bool hb, float dt)
         {
+            thrIn = thr;
             float fx = Mathf.Cos(a), fz = Mathf.Sin(a);
             float fs = vx * fx + vz * fz, ls = -vx * fz + vz * fx;
             bool off = World.Offroad(x, z), bo = boost && thr > 0;
-            float max = s.max * (off ? s.off : 1) * (bo ? 1.35f : 1);
-            if (thr > 0) { if (fs < -1) fs += s.acc * 2.2f * thr * dt; else if (fs < max) fs += s.acc * thr * dt * (bo ? 2.2f : 1); }
+            float eng = hp < 40 ? Mathf.Lerp(.55f, 1f, hp / 40f) : 1f, tyre = flat != 0 ? .68f : 1f;
+            float max = s.max * (off ? s.off : 1) * (bo ? 1.35f : 1) * eng * tyre;
+            if (thr > 0) { if (fs < -1) fs += s.acc * 2.2f * thr * dt; else if (fs < max) fs += s.acc * eng * thr * dt * (bo ? 2.2f : 1); }
             else if (thr < 0) { if (fs > 1) fs += s.acc * 2.4f * thr * dt; else if (fs > -max * .35f) fs += s.acc * .7f * thr * dt; }
             else fs *= Mathf.Exp(-.35f * dt);
             if (fs > max) fs -= (fs - max) * 3 * dt;
             float grip = off ? s.grip * (s.offGrip > 0 ? s.offGrip : .6f) : s.grip;
+            if (flat != 0) { grip *= .72f; float pull = (((flat & 1) != 0 || (flat & 4) != 0) ? -1 : 0) + (((flat & 2) != 0 || (flat & 8) != 0) ? 1 : 0); a += pull * .05f * dt * Mathf.Clamp(fs / 10, -1, 1); }
+            grip *= Weather.GripK;
             if (hb) { fs *= Mathf.Exp(-1.1f * dt); grip = 1.1f; }
             ls *= Mathf.Exp(-grip * dt);
             steerV += (steer - steerV) * Mathf.Min(1, dt * 7);
@@ -86,6 +93,11 @@ namespace Khaleej
             else { x = nx; z = nz; }
             bump = Mathf.Max(bump, CollideStatic());
             if (bump > 9) Damage((bump - 9) * 2.5f);
+            // a hard hit can burst a tyre
+            if (bump > 14 && flat != 15 && Random.value < .3f)
+            {
+                int bit = 1 << Random.Range(0, 4); if ((flat & bit) == 0) { flat |= bit; if (drv == Driver.Player) GameManager.I.Toast("Tyre burst!", "The car pulls to one side · repair it at Al-Khaleej Garage"); }
+            }
         }
 
         /// The body as a chain of circles against buildings and walls (port of carCollideB).
@@ -111,6 +123,7 @@ namespace Khaleej
             d *= ModData.DamageFactor(mods);
             hp -= d;
             if (drv == Driver.Player && d > 4) GameManager.I.life.Hurt(d * .35f, "accident");
+            GameManager.I.emergency?.OnCrash(this, d);
             GameManager.I.jobs?.Hit(this, d);
             if (d > 3 && drv == Driver.Player) GameManager.I.Shake(Mathf.Min(1.2f, d * .06f));
             if (hp <= 0) Explode();
@@ -118,7 +131,7 @@ namespace Khaleej
 
         void Explode()
         {
-            dead = true; hp = 0; vx *= .3f; vz *= .3f;
+            dead = true; hp = 0; vx *= .3f; vz *= .3f; burnT = 90;
             foreach (var m in view.paint) VehicleFactory.SetColour(m, new Color(.17f, .16f, .15f));
             foreach (var r in view.root.GetComponentsInChildren<Renderer>())
             {
@@ -126,6 +139,7 @@ namespace Khaleej
                 for (int i = 0; i < mats.Length; i++) VehicleFactory.SetColour(mats[i], new Color(.17f, .16f, .15f));
                 r.materials = mats;
             }
+            GameManager.I.emergency?.OnFire(this);
             if (drv == Driver.Player) GameManager.I.OnPlayerCarDestroyed(this);
             if (drv != Driver.Player) drv = Driver.None;
         }
@@ -169,21 +183,25 @@ namespace Khaleej
             aiCruise = World.Inb(nx, ny) && World.CID[World.I(nx, ny)] >= 0 ? 11 : 21;
         }
 
-        public void AiDrive(float dt, System.Collections.Generic.List<Car> cars, Vector2 playerPos, bool playerOnFoot)
+        public void AiDrive(float dt, System.Collections.Generic.List<Car> cars, Vector2 playerPos, bool playerOnFoot, System.Collections.Generic.List<Ped> peds = null)
         {
             if (!hasAi) { InitAI(); if (!hasAi) { spd *= .9f; return; } }
             float tx = (aiTx + .5f) * World.TS, tz = (aiTy + .5f) * World.TS, dx = tx - x, dz = tz - z, d = Mathf.Sqrt(dx * dx + dz * dz);
             if (d < 4) { NextTile(); return; }
             float df = World.AngDiff(Mathf.Atan2(dz, dx), a);
             a += Mathf.Clamp(df, -2.4f * dt, 2.4f * dt);
-            float cruise = aiCruise * (type == "scooter" ? 1.45f : 1);
+            float cruise = aiCruise * (type == "scooter" ? 1.45f : 1) * Weather.TrafficK;
             if (Mathf.Abs(df) > .6f) cruise *= .45f;
             float fx = Mathf.Cos(a), fz = Mathf.Sin(a), look = 16 + (s.L > 6 ? 4 : 0);
             bool Block(float ox, float oz) { ox -= x; oz -= z; float f = ox * fx + oz * fz; return f > 0 && f < look && Mathf.Abs(-ox * fz + oz * fx) < 3; }
             // traffic lights at city junctions
             int cx = Mathf.FloorToInt(x / World.TS), cy = Mathf.FloorToInt(z / World.TS);
             if (type != "scooter" && World.IsCore(aiTx, aiTy) && !World.IsCore(cx, cy) && d < 16 && !TrafficLights.Green(aiDir)) cruise = 0;
-            foreach (var o in cars) { if (o == this || Mathf.Abs(o.x - x) > 20 || Mathf.Abs(o.z - z) > 20) continue; if (Block(o.x, o.z)) { cruise = 0; break; } }
+            bool byPlayer = false;
+            foreach (var o in cars) { if (o == this || Mathf.Abs(o.x - x) > 20 || Mathf.Abs(o.z - z) > 20) continue; if (Block(o.x, o.z)) { cruise = 0; byPlayer = o.drv == Driver.Player; break; } }
+            if (peds != null && cruise > 0) foreach (var p in peds) { if (Mathf.Abs(p.x - x) > 18 || Mathf.Abs(p.z - z) > 18) continue; if (Block(p.x, p.z)) { cruise = 0; break; } }
+            // stuck behind the player for a few seconds: lean on the horn
+            if (byPlayer && Speed < 1) { blockT += dt; if (blockT > 3.5f) { blockT = -5; if (Rng.Dist(x, z, GameManager.I.Focus.x, GameManager.I.Focus.y) < 45) AudioFx.Horn(s.heavy == 1); } } else if (!byPlayer) blockT = Mathf.Min(blockT, 0);
             if (playerOnFoot && Block(playerPos.x, playerPos.y)) cruise = 0;
             if (wait > 0) { wait -= dt; cruise = 0; }
             // high-beam flash and VIP strobe: move over and slow down, or wobble when dazzled (aiMods)
@@ -218,7 +236,8 @@ namespace Khaleej
             var t = view.root;
             t.position = Coords.U(x, ey + bounce, z);
             // nose up = negative pitch about the car's right axis in Unity
-            t.rotation = Coords.Heading(a) * Quaternion.Euler(-(pitch + epitch) * Mathf.Rad2Deg, 0, -roll * Mathf.Rad2Deg);
+            float fr = flat == 0 ? 0 : ((((flat & 1) != 0 || (flat & 4) != 0) ? .035f : 0) - (((flat & 2) != 0 || (flat & 8) != 0) ? .035f : 0)), fp = flat == 0 ? 0 : (((flat & 3) != 0 ? .02f : 0) - ((flat & 12) != 0 ? .02f : 0));
+            t.rotation = Coords.Heading(a) * Quaternion.Euler(-(pitch + epitch - fp) * Mathf.Rad2Deg, 0, -(roll + fr) * Mathf.Rad2Deg);
             float fsp = drv == Driver.Npc ? spd : FwdSpeed;
             for (int i = 0; i < view.wheelSpin.Count; i++)
             {

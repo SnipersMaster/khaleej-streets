@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace Khaleej
 {
-    [Serializable] public class StoredCar { public string type; public int col; public Mods mods; public float hp = 100; }
+    [Serializable] public class StoredCar { public string type; public int col; public Mods mods; public float hp = 100, fuel = 1; }
     [Serializable] public class HomeSave { public string city; public List<StoredCar> cars = new List<StoredCar>(); }
 
     public class Shops
@@ -408,7 +408,7 @@ namespace Khaleej
             }
         }
 
-        static StoredCar Rec(Car c) => new StoredCar { type = c.type, col = (Mathf.RoundToInt(c.col.r * 255) << 16) | (Mathf.RoundToInt(c.col.g * 255) << 8) | Mathf.RoundToInt(c.col.b * 255), mods = c.mods != null ? c.mods.Clone() : null, hp = Mathf.Max(30, Mathf.Round(c.hp)) };
+        static StoredCar Rec(Car c) => new StoredCar { type = c.type, col = (Mathf.RoundToInt(c.col.r * 255) << 16) | (Mathf.RoundToInt(c.col.g * 255) << 8) | Mathf.RoundToInt(c.col.b * 255), mods = c.mods != null ? c.mods.Clone() : null, hp = Mathf.Max(30, Mathf.Round(c.hp)), fuel = c.fuel };
         void StoreCar(ShopPoint H)
         {
             var c = G.playerCar; if (c == null) return; var Ls = HomeOf(H).cars; Ls.Add(Rec(c));
@@ -420,14 +420,14 @@ namespace Khaleej
             var Ls = HomeOf(H).cars; if (i >= Ls.Count) return; var r = Ls[i]; Ls.RemoveAt(i);
             float a = Mathf.Atan2(H.z - H.cz, H.x - H.cx);
             var c = G.traffic.Spawn(r.type, H.x, H.z, a, Driver.Player, GameData.Hex(r.col), r.mods);
-            c.hp = r.hp; c.keep = true; c.nos = 1; G.player.x = H.x; G.player.z = H.z; G.playerCar = c; G.lastCar = c; G.rig.camYaw = a;
+            c.hp = r.hp; c.fuel = r.fuel; c.keep = true; c.nos = 1; G.owner.Adopt(c); G.player.x = H.x; G.player.z = H.z; G.playerCar = c; G.lastCar = c; G.rig.camYaw = a;
             G.Toast(c.s.name, "Out of your garage");
         }
         void Sleep()
         {
             if (G.police.wanted > 0) { G.Toast("You cannot sleep while wanted", "Lose the police first"); return; }
-            bool night = G.day.tod >= .75f || G.day.tod < .25f; if (night && G.day.tod >= .75f) G.phone.dayN++;
-            G.day.tod = night ? .27f : .75f; G.life.hp = 100; G.life.hunger = Mathf.Max(10, G.life.hunger - 15);
+            bool night = G.day.tod >= .75f || G.day.tod < .25f;          // the day counter moves on by itself when the clock passes midnight
+            G.day.tod = night ? .27f : .75f; G.life.hp = 100; G.life.hunger = Mathf.Max(10, G.life.hunger - 15); G.daily.Sleep();
             G.Toast(night ? "You wake up at sunrise" : "You nap until sunset", "Fully rested · checkpoint saved"); G.Save(false); dirty = true;
         }
     }

@@ -78,7 +78,10 @@ namespace Khaleej
             }
             bool inC = World.CityAt(tg.x, tg.y) >= 0; int npc = 0, parkedN = 0;
             foreach (var c in cars) { if (c.chase) { } else if (c.drv == Driver.Npc || c.drv == Driver.Cop) npc++; if (c.parked) parkedN++; }
-            if (npc < (inC ? DeviceProfile.TrafficCity : 8) && TryRoadSpot(tg, 120, 280, out float px, out float pz))
+            // rush hour, quiet nights, Friday mornings, prayer time in Saudi cities
+            float busy = g.daily != null ? g.daily.TrafficK : 1; if (DeviceProfile.Touch) busy = Mathf.Min(busy, 1);
+            int cap = Mathf.Max(2, Mathf.RoundToInt((inC ? DeviceProfile.TrafficCity : 8) * busy));
+            if (npc < cap && TryRoadSpot(tg, 120, 280, out float px, out float pz))
             {
                 float r = Random.value;
                 string type = !inC && r < .22f ? "truck" : r < .07f ? "police" : r < .2f ? "taxi" : r < .4f ? "suv" : r < .48f ? "pickup" : r < .55f ? "sports" : r < .66f ? "lux" : r < .71f ? "bus" : r < .76f ? "truck" : r < .84f ? "van" : r < .9f ? "hatch" : r < .93f ? Rng.Pick(new[] { "utility", "dcab", "softtop", "retro" }) : "sedan";

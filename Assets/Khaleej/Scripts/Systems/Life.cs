@@ -105,7 +105,7 @@ namespace Khaleej
         {
             var F = Content.Food[f.k];
             if (G.money < F.price) { G.Toast("Not enough money", null); return; }
-            G.money -= F.price; G.phone.AddTxn(-F.price, F.item + " at " + F.n);
+            G.money -= F.price; G.phone.AddTxn(-F.price, F.item + " at " + F.n); G.daily.Drink(F.item);
             string before = Content.WeightStage(weight); float extra = Eat(f.k);
             float hpGain = Mathf.Min(100 - hp, Mathf.Round(F.hp * .6f)); hp += hpGain;
             string pre = G.playerCar != null ? "Brought to your window: " : "";
@@ -122,6 +122,7 @@ namespace Khaleej
         /// A menu item from a café or a Lugma delivery.
         public void ApplyMeal(Content.MenuItem m, string pre)
         {
+            G.daily.Drink(m.name);
             string before = Content.WeightStage(weight); float used = Mathf.Min(100 - hunger, m.fill), extra = m.fill - used; hunger += used;
             float g = Mathf.Min(100 - hp, m.hp); hp += g;
             if (extra > 0) { weight = Mathf.Min(100, weight + extra * .3f + .5f); string after = Content.WeightStage(weight); G.Toast((pre ?? "") + m.name, "You were not hungry · weight up" + (after != before ? " · now " + after : "")); }

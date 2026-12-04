@@ -25,6 +25,9 @@ namespace Khaleej
         GameManager G => GameManager.I;
         static int Key(float x, float z) => Mathf.FloorToInt(x / World.CHM) + Mathf.FloorToInt(z / World.CHM) * 64;
 
+        /// Fuel stations: the pumps from the map, grouped into forecourts.
+        public static readonly List<Vector2> Stations = new List<Vector2>();
+
         public StreetFurniture()
         {
             var ta = Resources.Load<TextAsset>("Data/sf"); if (ta == null) return;
@@ -36,6 +39,11 @@ namespace Khaleej
                 string k = (string)e[0]; if (!INFO.ContainsKey(k)) continue;
                 var s = new SF { k = k, x = (float)(double)e[1], z = (float)(double)e[2], a = (float)(double)e[3], course = (double)e[4] > 0, r = INFO[k].r };
                 int key = Key(s.x, s.z); if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<SF>(); l.Add(s);
+                if (k == "pump")
+                {
+                    int hit = -1; for (int i = 0; i < Stations.Count; i++) if (Mathf.Abs(Stations[i].x - s.x) < 40 && Mathf.Abs(Stations[i].y - s.z) < 40) { hit = i; break; }
+                    if (hit < 0) Stations.Add(new Vector2(s.x, s.z));
+                }
             }
         }
 

@@ -70,3 +70,27 @@ Spaces and dashes are ignored, so **800-1000** and **8001000** both work.
 - Combine cheats for a quick desert trip: dial **800 72327**, get in, text **SUNSET**, then drive out to open sand and camp.
 - Unlocked clothes and gear are saved with your game. Cheat cars are saved only if you're driving them or park them in a mansion garage.
 - **SAFEMODE** only lasts until you reload the game.
+
+---
+
+## 🚨 Emergency numbers (dial in Calls, not cheats)
+
+| Number | Service |
+|---|---|
+| **999** | Police patrol to your location |
+| **998** | Ambulance (paramedics treat you for free) |
+| **997** | Civil Defence fire engine |
+
+Calling when there's no emergency costs a **$100 fine**.
+
+## 🌦 Realism wishes (text to 7000)
+
+| Message | Name | What it does |
+|---|---|---|
+| **FUEL** | Full tank | Fills the tank of the car you're in |
+| **SHAMAL** | Sandstorm | A sandstorm blows in |
+| **MATAR** | Rain | Rain is on the way |
+| **SAHW** | Clear skies | The weather clears |
+| **NASHAT** | Wide awake | Energy back to 100% |
+
+**999 0** (Police clear) now also wipes your licence points and traffic record.

@@ -17,7 +17,8 @@ namespace Khaleej
             var c0 = G.playerCar; float px = c0 != null ? c0.x : G.player.x, pz = c0 != null ? c0.z : G.player.z, a = c0 != null ? c0.a : G.player.a;
             float x = px + Mathf.Cos(a + 1.57f) * 5, z = pz + Mathf.Sin(a + 1.57f) * 5; var rp = G.jobs.ReachPt(new Place(x, z, "", ""));
             Mods m = null; if (mods != null) { m = new Mods(); mods(m); }
-            var c = G.traffic.Spawn(type, rp.x, rp.z, a, Driver.None, GameData.Hex(col), m); c.keep = true; c.parked = true; if (m != null) c.nos = 1;
+            var c = G.traffic.Spawn(type, rp.x, rp.z, a, Driver.None, GameData.Hex(col), m); c.keep = true; c.parked = true; c.fuel = 1; if (m != null) c.nos = 1;
+            G.owner.Adopt(c);
             return c;
         }
         static void MaxCar(Car c)
@@ -37,7 +38,7 @@ namespace Khaleej
         static readonly Dictionary<string, (string name, Func<string> run)> Dial = new Dictionary<string, (string, Func<string>)>
         {
             { "8001000", ("Rich uncle", () => { G.money += 100000; G.phone.AddTxn(100000, "Gift from a rich uncle"); return "+$100,000"; }) },
-            { "9990", ("Police clear", () => { G.police.Clear(G); return "Your record is clean"; }) },
+            { "9990", ("Police clear", () => { G.police.Clear(G); G.law.Clear(); return "Your record and licence are clean"; }) },
             { "99955555", ("Most wanted", () => { G.police.wanted = 5; return "5 stars. Good luck"; }) },
             { "8007873", ("Saqr GT-R", () => { SpawnForPlayer("super", 0xf2b705); return "A Saqr GT-R is parked beside you"; }) },
             { "80072327", ("Safari 4x4", () => { var c = SpawnForPlayer("cruiser70", 0xd8ccb0); MaxCar(c); CampKit(c); return "Fully kitted Bedu 70 beside you"; }) },
@@ -64,6 +65,11 @@ namespace Khaleej
 
         static readonly Dictionary<string, (string name, Func<string> run)> Texts = new Dictionary<string, (string, Func<string>)>
         {
+            { "FUEL", ("Full tank", () => { var c = G.playerCar; if (c == null) return null; c.fuel = 1; return "Tank filled to the brim"; }) },
+            { "SHAMAL", ("Sandstorm", () => { Weather.Force(Weather.Kind.Dust); return "A shamal is blowing in"; }) },
+            { "MATAR", ("Rain", () => { Weather.Force(Weather.Kind.Rain); return "Clouds gather · rain is coming"; }) },
+            { "SAHW", ("Clear skies", () => { Weather.Force(Weather.Kind.Clear); return "The sky clears"; }) },
+            { "NASHAT", ("Wide awake", () => { G.daily.Sleep(); return "Energy 100%"; }) },
             { "FIT", ("Athletic body", () => { G.life.weight = 0; G.life.fit = 100; return "You feel light and strong"; }) },
             { "KABSA", ("Heavy body", () => { G.life.weight = 95; G.life.fit = 0; return "Too much kabsa…"; }) },
             { "BISHT", ("Full wardrobe", () =>
@@ -106,6 +112,8 @@ namespace Khaleej
             string n = Clean(raw);
             if (n.Length == 6 && n[0] == '*' && n[5] == '#' && int.TryParse(n.Substring(1, 2), out int h) && int.TryParse(n.Substring(3, 2), out int mi) && h < 24 && mi < 60)
             { G.day.tod = ((h + mi / 60f) / 24 + 1) % 1; return new Result { ok = true, name = "Clock", t = "Time set to " + n.Substring(1, 2) + ":" + n.Substring(3, 2), how = "Dialled " + raw }; }
+            // emergency numbers (UAE / Gulf): 999 police, 998 ambulance, 997 civil defence (fire)
+            if (n == "999" || n == "998" || n == "997" || n == "112") return new Result { ok = false, name = n == "998" ? "Ambulance · 998" : n == "997" ? "Civil Defence · 997" : "Police · 999", t = G.emergency.Dial(n == "998" ? "ambulance" : n == "997" ? "fire" : "police"), how = "plain" };
             if (!Dial.TryGetValue(n, out var c)) return new Result { ok = false, t = "The number you have dialled is not in service" };
             return new Result { ok = true, name = c.name, t = c.run(), how = "Dialled " + raw };
         }
@@ -119,6 +127,6 @@ namespace Khaleej
             return new Result { ok = true, name = c.name, t = r, how = "Texted " + k + " to 7000 · شبيك لبيك!" };
         }
 
-        public static void Show(Result r, string who) { if (!r.ok) G.Toast(who, r.t); else G.hud.Cheat(r.name, r.t, r.how); }
+        public static void Show(Result r, string who) { if (r.how == "plain") { G.Toast(r.name, r.t); return; } if (!r.ok) G.Toast(who, r.t); else G.hud.Cheat(r.name, r.t, r.how); }
     }
 }

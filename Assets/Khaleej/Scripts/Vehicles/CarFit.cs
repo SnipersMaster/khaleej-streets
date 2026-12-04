@@ -169,14 +169,14 @@ namespace Khaleej
             }
         }
 
-        static readonly Dictionary<(int mesh, int sub), Mesh> wsCache = new Dictionary<(int, int), Mesh>();
+        static readonly Dictionary<(Mesh mesh, int sub), Mesh> wsCache = new Dictionary<(Mesh, int), Mesh>();
         /// Moves the forward-facing glass in the front half of the car (the windscreen) out of submesh `sub` into a new
         /// last submesh. Returns false when that submesh has no windscreen. Split meshes are shared per model.
         static bool SplitWindscreen(MeshFilter mf, Transform car, int sub)
         {
             var src = mf.sharedMesh;
-            if (wsCache.TryGetValue((src.GetInstanceID(), sub), out var done)) { if (done == null) return false; mf.sharedMesh = done; return true; }
-            if (!src.isReadable) { wsCache[(src.GetInstanceID(), sub)] = null; return false; }
+            if (wsCache.TryGetValue((src, sub), out var done)) { if (done == null) return false; mf.sharedMesh = done; return true; }
+            if (!src.isReadable) { wsCache[(src, sub)] = null; return false; }
             var vs = src.vertices; var tri = src.GetTriangles(sub);
             var keep = new List<int>(tri.Length); var ws = new List<int>();
             var M = car.worldToLocalMatrix * mf.transform.localToWorldMatrix;
@@ -188,11 +188,11 @@ namespace Khaleej
                 bool front = ctr.z > 0f && Mathf.Abs(n.z) > .35f && Mathf.Abs(n.x) < .75f;     // car root faces +Z
                 var dst = front ? ws : keep; dst.Add(tri[t]); dst.Add(tri[t + 1]); dst.Add(tri[t + 2]);
             }
-            if (ws.Count == 0) { wsCache[(src.GetInstanceID(), sub)] = null; return false; }
+            if (ws.Count == 0) { wsCache[(src, sub)] = null; return false; }
             var m = UnityEngine.Object.Instantiate(src); m.name = src.name + "_ws";
             m.subMeshCount = src.subMeshCount + 1;
             m.SetTriangles(keep, sub); m.SetTriangles(ws, src.subMeshCount);
-            wsCache[(src.GetInstanceID(), sub)] = m; mf.sharedMesh = m;
+            wsCache[(src, sub)] = m; mf.sharedMesh = m;
             return true;
         }
 

@@ -1,0 +1,1843 @@
+From c4f09738916d9bd705e2a8d13266ebf4bd387a68 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 08:55:14 +0400
+Subject: [PATCH 1/2] Realism: traffic law, fuel, car ownership, visible
+ damage, smarter traffic, emergency services, daily life, weather
+
+- TrafficLaw: speed limits + HUD sign, speed/red-light cameras, black points, suspension, pull-over tickets, phone-at-wheel
+- Fuel: tanks, consumption, station refuel (F), low-fuel routing, roadside delivery
+- Ownership: Sayyarati phone app (dealer, my cars, insurance, impound, licence), stolen-car reports
+- CarWear: smoke/fire by health, power loss, stalls, burst tyres (pull), garage tyres/fuel
+- Traffic: time-of-day/Friday/prayer density, peds cross roads, NPCs stop for peds and honk
+- Emergency: ambulance/police/fire dispatch, paramedic treatment, 999/998/997
+- DailyLife: prayer times + KSA closures, opening hours, energy/fatigue, weekly bills
+- Weather: haze/sandstorm/fog/rain/khareef with fog, light, particles, grip, traffic
+- Fix: sleeping counted the day twice
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011BuzFuT7L4qSBcdZkBRxwG
+---
+ Assets/Khaleej/Scripts/GameManager.cs         |  43 ++++-
+ Assets/Khaleej/Scripts/Systems/Camp.cs        |   4 +-
+ Assets/Khaleej/Scripts/Systems/Cheats.cs      |  14 +-
+ Assets/Khaleej/Scripts/Systems/DailyLife.cs   | 124 ++++++++++++
+ Assets/Khaleej/Scripts/Systems/Emergency.cs   | 167 ++++++++++++++++
+ Assets/Khaleej/Scripts/Systems/Fuel.cs        | 104 ++++++++++
+ Assets/Khaleej/Scripts/Systems/Garage.cs      |   8 +-
+ Assets/Khaleej/Scripts/Systems/Life.cs        |   3 +-
+ Assets/Khaleej/Scripts/Systems/Ownership.cs   | 182 ++++++++++++++++++
+ Assets/Khaleej/Scripts/Systems/Shops.cs       |  10 +-
+ Assets/Khaleej/Scripts/Systems/TrafficLaw.cs  | 180 +++++++++++++++++
+ Assets/Khaleej/Scripts/UI/HUD.cs              |  35 +++-
+ Assets/Khaleej/Scripts/UI/PhoneArt.cs         |   1 +
+ Assets/Khaleej/Scripts/UI/PhoneUI.cs          |  70 ++++++-
+ Assets/Khaleej/Scripts/Vehicles/Car.cs        |  33 +++-
+ Assets/Khaleej/Scripts/Vehicles/CarWear.cs    |  39 ++++
+ Assets/Khaleej/Scripts/Vehicles/Police.cs     |   1 +
+ Assets/Khaleej/Scripts/Vehicles/Traffic.cs    |   5 +-
+ Assets/Khaleej/Scripts/World/Peds.cs          |  16 +-
+ .../Khaleej/Scripts/World/StreetFurniture.cs  |   8 +
+ Assets/Khaleej/Scripts/World/Weather.cs       | 137 +++++++++++++
+ Khaleej-Streets-Cheat-Codes.md                |  24 +++
+ README.md                                     |  11 ++
+ 23 files changed, 1184 insertions(+), 35 deletions(-)
+ create mode 100644 Assets/Khaleej/Scripts/Systems/DailyLife.cs
+ create mode 100644 Assets/Khaleej/Scripts/Systems/Emergency.cs
+ create mode 100644 Assets/Khaleej/Scripts/Systems/Fuel.cs
+ create mode 100644 Assets/Khaleej/Scripts/Systems/Ownership.cs
+ create mode 100644 Assets/Khaleej/Scripts/Systems/TrafficLaw.cs
+ create mode 100644 Assets/Khaleej/Scripts/Vehicles/CarWear.cs
+ create mode 100644 Assets/Khaleej/Scripts/World/Weather.cs
+
+diff --git a/Assets/Khaleej/Scripts/GameManager.cs b/Assets/Khaleej/Scripts/GameManager.cs
+index 1aebc51..818807c 100644
+--- a/Assets/Khaleej/Scripts/GameManager.cs
++++ b/Assets/Khaleej/Scripts/GameManager.cs
+@@ -15,6 +15,8 @@ namespace Khaleej
+         public Outfit outfit; public string[] wardrobe; public HomeSave[] homes; public float fitness;
+         public string when, city;
+         public float rep; public bool falcon; public int chopStage; public int[] chopGot; public int radio = 1;
++        // realism
++        public OwnedCar[] owned; public int drivingId; public float carFuel, energy; public int carFlat, billDay, lawPts, lawSusp, lawClean; public string[] lawRec;
+     }
+ 
+     [DefaultExecutionOrder(-50)]
+@@ -37,6 +39,7 @@ namespace Khaleej
+         public Camp camp;
+         public Ambient ambient;
+         public TrafficSignals signals;
++        public TrafficLaw law; public Fuel fuel; public Ownership owner; public Emergency emergency; public DailyLife daily;
+         public Interior interior;
+         public ShopScene scene = new ShopScene();
+         public Tawseel tawseel = new Tawseel();
+@@ -82,6 +85,7 @@ namespace Khaleej
+             rig = new CameraRig(cam);
+             day = new DayNight();
+             traffic = new Traffic(); peds = new Peds(); police = new Police(); jobs = new Jobs(); nav = new Nav(); life = new Life(); phone = new PhoneSystem(); garage = new Garage(); shops = new Shops(); activities = new Activities(); camp = new Camp(); ambient = new Ambient(); signals = new TrafficSignals(); interior = new Interior(); AudioFx.Ensure();
++            law = new TrafficLaw(); fuel = new Fuel(); owner = new Ownership(); emergency = new Emergency(); daily = new DailyLife();
+             player = new PlayerController(st.x, st.z, st.a);
+             money = st.money > 0 ? st.money : 500;
+             rig.camYaw = st.a;
+@@ -152,7 +156,8 @@ namespace Khaleej
+                     if (c.flee) Police.Flee(c, dt, this);
+                     else if (c.chase) police.Drive(c, dt, this);
+                     else if (c == tawseel.car) tawseel.Drive(c, dt);
+-                    else if (c.drv == Driver.Npc || c.drv == Driver.Cop) c.AiDrive(dt, traffic.cars, new Vector2(player.x, player.z), playerCar == null);
++                    else if (c.responder) { }                       // ambulances, fire engines: Emergency drives them
++                    else if (c.drv == Driver.Npc || c.drv == Driver.Cop) c.AiDrive(dt, traffic.cars, new Vector2(player.x, player.z), playerCar == null, peds.list);
+                     else if (c.coast || Mathf.Abs(c.vx) + Mathf.Abs(c.vz) > .05f) { c.Physics(0, 0, !c.coast, dt); if (c.coast && c.Speed < .5f) c.coast = false; }
+                 }
+                 traffic.Collide(this);
+@@ -160,7 +165,9 @@ namespace Khaleej
+                 peds.Tick(dt, this);
+                 peds.CarHits(traffic.cars, this);
+                 day.Tick(dt, Vector3.zero);
++                Weather.Tick(dt, this);
+                 life.Tick(dt);
++                daily.Tick(dt); fuel.Tick(dt); law.Tick(dt, this); owner.Tick(dt); emergency.Tick(dt); CarWear.Tick(dt, this);
+                 ambient.Tick(dt);
+                 sf.Tick(dt);
+                 Fx.Tick(dt);
+@@ -225,6 +232,7 @@ namespace Khaleej
+                 }
+                 else c.boost = false;
+                 if (lockT > 0) thr = steer = 0;
++                if (c.fuel <= 0 || c.stallT > 0) { thr = 0; c.boost = false; }      // empty tank or a stalled engine
+                 c.Physics(thr, steer, hb && !(DeviceProfile.Touch && jm > .12f && GameInput.Joystick.y < 0), dt);
+             }
+             else if (lockT <= 0) player.Control(dt, rig.camYaw, rig.mode == ViewMode.Bird, traffic, life);
+@@ -320,6 +328,7 @@ namespace Khaleej
+             bool jack = best.drv == Driver.Npc || best.drv == Driver.Cop;
+             if (jack && Mathf.Max(best.Speed, best.spd) > 3.5f) { Toast("Too fast to carjack", "Wait until it stops"); return; }
+             float fx = Mathf.Cos(best.a), fz = Mathf.Sin(best.a), rx = -fz, rz = fx;
++            bool wasLocked = best.locked;
+             if (jack)
+             {
+                 bool cop = best.drv == Driver.Cop;
+@@ -338,11 +347,12 @@ namespace Khaleej
+                 Toast("Window smashed", "The alarm is going off");
+             }
+             if ((best.type == "police" || best.type == "interceptor") && !jack) police.AddWanted(2, "Stole a police car", 1.5f, false);
++            owner.OnEnter(best, jack, wasLocked);
+             playerCar = best; lastCar = best;
+             best.drv = Driver.Player; best.parked = false; best.hasAi = false; best.chase = false; best.coast = false;
+             rig.camYaw = best.a; rig.lookOff = 0;
+             var s = best.s;
+-            Toast(s.name, (string.IsNullOrEmpty(s.cls) ? "" : s.cls + " · ") + (s.off >= .8f ? "Good off-road" : s.off < .45f ? "Fast on asphalt, poor in sand" : ""));
++            Toast(s.name, (string.IsNullOrEmpty(s.cls) ? "" : s.cls + " · ") + (s.off >= .8f ? "Good off-road" : s.off < .45f ? "Fast on asphalt, poor in sand" : "") + " · fuel " + Mathf.RoundToInt(best.fuel * 100) + "%" + (best.owned ? "" : " · not your car"));
+         }
+ 
+         void BeginExit()
+@@ -387,6 +397,7 @@ namespace Khaleej
+         // ---------------- shops and services ----------------
+         public string ActLabel()
+         {
++            var fl = fuel.Label() ?? emergency.Label(); if (fl != null) return fl;
+             if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; return playerCar != null ? F.item.Split(' ')[0] + " $" + F.price : "Enter " + F.n.Split(' ')[0]; }
+             if (life.nearHosp != null) return "Heal $" + life.HealCost;
+             if (activities.ActLabelOverride(out var rel)) return rel;
+@@ -397,10 +408,12 @@ namespace Khaleej
+         void Act()
+         {
+             if (tawseel.Riding) return;
++            if (fuel.Act() || emergency.Act()) return;
++            if (life.nearFood != null && Closed(playerCar != null ? "drive" : "cafe", life.nearFood.city)) return;
+             if (life.nearFood != null) { if (playerCar != null) life.BuyFood(life.nearFood); else { var F = life.nearFood; scene.Start("cafe-" + F.k, F.city, () => hud.OpenCafe(F, this)); } return; }
+             if (life.nearHosp != null) { life.Heal(); return; }
+             if (activities.act != null && activities.act.k == "drones") { activities.TryAct(this); return; }
+-            if (shops.near != null) { shops.Open(); return; }
++            if (shops.near != null) { if (Closed(shops.nearKind, shops.near.city)) return; shops.Open(); return; }
+             if (camp.near != null) { camp.Open(); return; }
+             if (activities.TryAct(this)) return;
+         }
+@@ -413,11 +426,21 @@ namespace Khaleej
+             if (garage.near != null) hint = (touch ? "Tap Garage" : "Press G") + " · repair, respray, tuning" + (police.wanted > 0 ? " · a respray can lose the police" : "");
+             if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; hint = F.n + " · " + F.item + " +" + F.hp + " health" + (touch ? "" : " · press F"); }
+             if (life.nearHosp != null) hint = "Hospital · full treatment $" + life.HealCost + (touch ? "" : " · press F");
++            if (shops.near != null) { var why = daily.Closed(shops.nearKind, shops.near.city); if (why != null) hint = why; }
++            var rh = fuel.Hint() ?? emergency.Hint(); if (rh != null) hint = rh;
++            if (c != null && hint == null && c.stolen && c.reported && !c.resprayed) hint = "This car is reported stolen · avoid patrols or get a respray";
+             if (c != null && Jobs.IsWork(c.type) && jobs.mission == null && hint == null) hint = (touch ? "Tap " : "Press Q for ") + Content.Work[c.type] + (touch ? " to start work" : "");
+             else if (jobs.mission == null && tSec < 60 && hint == null) hint = touch ? "Tap Phone · Mirsal for jobs, Map for GPS" : "Press P for your phone · Mirsal has jobs, M opens the map";
+             return hint;
+         }
+ 
++        /// Opening hours and prayer closures: true (and a toast) when the place is shut.
++        public bool Closed(string kind, string city)
++        {
++            var why = daily.Closed(kind, city); if (why == null) return false;
++            Toast(why, kind == "cafe" ? "Drive-throughs serve around the clock" : null); return true;
++        }
++
+         static string ShopName(string t)
+         {
+             switch (t)
+@@ -474,7 +497,7 @@ namespace Khaleej
+         public void NewGame()
+         {
+             PlayerPrefs.DeleteKey(SaveKey);
+-            tawseel.Clear();
++            tawseel.Clear(); owner.Clear(); emergency.Clear(); law.Clear(); daily.energy = 100; daily.billDay = 1; Weather.Reset();
+             if (jobs.mission != null) jobs.FinishJob(false, "");
+             foreach (var c in new List<Car>(traffic.cars)) traffic.Remove(c);
+             shops.Close(); camp.Close(); activities.rep = 0; activities.falcon = false; activities.chopStage = 0; activities.chopGot.Clear();
+@@ -492,7 +515,9 @@ namespace Khaleej
+                 hunger = life.hunger, hp = Mathf.Max(1, life.hp), weight = life.weight, fit = life.fit, dayN = phone.dayN, txns = phone.txns.ToArray(),
+                 outfit = outfit, wardrobe = new List<string>(wardrobe).ToArray(), homes = homes.ToArray(),
+                 rep = activities.rep, falcon = activities.falcon, chopStage = activities.chopStage, chopGot = activities.chopGot.ToArray(), radio = Radio.idx };
+-            if (playerCar != null) { s.x = playerCar.x; s.z = playerCar.z; s.a = playerCar.a; s.carType = playerCar.type; s.carCol = ColToInt(playerCar.col); s.mods = playerCar.mods; }
++            if (playerCar != null) { s.x = playerCar.x; s.z = playerCar.z; s.a = playerCar.a; s.carType = playerCar.type; s.carCol = ColToInt(playerCar.col); s.mods = playerCar.mods; s.carFuel = playerCar.fuel; s.carFlat = playerCar.flat; }
++            s.owned = owner.SaveList(); var dr = playerCar != null ? owner.RecOf(playerCar) : null; s.drivingId = dr != null ? dr.id : 0;
++            s.energy = daily.energy; s.billDay = daily.billDay; s.lawPts = law.points; s.lawSusp = law.suspendTo; s.lawClean = law.cleanDay; s.lawRec = law.record.ToArray();
+             if (waypoint.HasValue) { s.hasWp = true; s.wpx = waypoint.Value.x; s.wpz = waypoint.Value.y; }
+             s.when = DateTime.Now.ToString("o"); s.city = World.NearestCity(s.x, s.z);
+             PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(s)); PlayerPrefs.Save();
+@@ -536,9 +561,15 @@ namespace Khaleej
+             homes.Clear(); if (s.homes != null) homes.AddRange(s.homes);
+             activities.rep = s.rep; activities.falcon = s.falcon; activities.chopStage = s.chopStage == 2 ? 2 : s.chopStage; activities.chopGot.Clear(); if (s.chopGot != null) activities.chopGot.AddRange(s.chopGot); Radio.idx = s.radio;
+             waypoint = s.hasWp ? new Vector2(s.wpx, s.wpz) : (Vector2?)null;
+-            if (s.inCar && !string.IsNullOrEmpty(s.carType) && GameData.Specs.ContainsKey(s.carType))
++            emergency.Clear();
++            daily.energy = s.energy > 0 ? s.energy : 100; daily.billDay = s.billDay > 0 ? s.billDay : phone.dayN;
++            law.Clear(); law.points = s.lawPts; law.suspendTo = s.lawSusp; law.cleanDay = Mathf.Max(1, s.lawClean); if (s.lawRec != null) law.record.AddRange(s.lawRec);
++            var mine = owner.Load(s.owned, s.drivingId);
++            if (mine != null) { playerCar = lastCar = mine; }
++            else if (s.inCar && !string.IsNullOrEmpty(s.carType) && GameData.Specs.ContainsKey(s.carType))
+             {
+                 var c = traffic.Spawn(s.carType, s.x, s.z, s.a, Driver.Player, IntToCol(s.carCol), s.mods != null && (s.mods.AnyVisual || s.mods.engine > 0 || s.mods.grip > 0 || s.mods.armor > 0 || s.mods.nitro || s.mods.flash) ? s.mods : null);
++                c.fuel = s.carFuel > 0 ? s.carFuel : .6f; c.flat = s.carFlat; c.stolen = true; c.reportAt = tSec + 90;
+                 playerCar = lastCar = c;
+             }
+             rig.camYaw = s.a;
+diff --git a/Assets/Khaleej/Scripts/Systems/Camp.cs b/Assets/Khaleej/Scripts/Systems/Camp.cs
+index 6b90327..fc8d77c 100644
+--- a/Assets/Khaleej/Scripts/Systems/Camp.cs
++++ b/Assets/Khaleej/Scripts/Systems/Camp.cs
+@@ -130,8 +130,8 @@ namespace Khaleej
+         {
+             if (G.police.wanted > 0) { G.Toast("You cannot rest while wanted", null); return; }
+             if (Violation()) { G.Later(2.7f, () => G.Toast("The police woke you up", "No camping here")); return; }
+-            bool night = G.day.tod >= .75f || G.day.tod < .25f; if (night && G.day.tod >= .75f) G.phone.dayN++;
+-            G.day.tod = night ? .27f : .75f; G.life.hp = 100; G.life.hunger = Mathf.Max(5, G.life.hunger - 18); fireOn = false;
++            bool night = G.day.tod >= .75f || G.day.tod < .25f;          // the day counter moves on by itself when the clock passes midnight
++            G.day.tod = night ? .27f : .75f; G.life.hp = 100; G.life.hunger = Mathf.Max(5, G.life.hunger - 18); fireOn = false; G.daily.Sleep();
+             G.Toast(night ? "You wake at sunrise" : "You rest until sunset", "Fully rested · checkpoint saved"); Close(); G.Save(false);
+         }
+ 
+diff --git a/Assets/Khaleej/Scripts/Systems/Cheats.cs b/Assets/Khaleej/Scripts/Systems/Cheats.cs
+index a923911..691530d 100644
+--- a/Assets/Khaleej/Scripts/Systems/Cheats.cs
++++ b/Assets/Khaleej/Scripts/Systems/Cheats.cs
+@@ -17,7 +17,8 @@ namespace Khaleej
+             var c0 = G.playerCar; float px = c0 != null ? c0.x : G.player.x, pz = c0 != null ? c0.z : G.player.z, a = c0 != null ? c0.a : G.player.a;
+             float x = px + Mathf.Cos(a + 1.57f) * 5, z = pz + Mathf.Sin(a + 1.57f) * 5; var rp = G.jobs.ReachPt(new Place(x, z, "", ""));
+             Mods m = null; if (mods != null) { m = new Mods(); mods(m); }
+-            var c = G.traffic.Spawn(type, rp.x, rp.z, a, Driver.None, GameData.Hex(col), m); c.keep = true; c.parked = true; if (m != null) c.nos = 1;
++            var c = G.traffic.Spawn(type, rp.x, rp.z, a, Driver.None, GameData.Hex(col), m); c.keep = true; c.parked = true; c.fuel = 1; if (m != null) c.nos = 1;
++            G.owner.Adopt(c);
+             return c;
+         }
+         static void MaxCar(Car c)
+@@ -37,7 +38,7 @@ namespace Khaleej
+         static readonly Dictionary<string, (string name, Func<string> run)> Dial = new Dictionary<string, (string, Func<string>)>
+         {
+             { "8001000", ("Rich uncle", () => { G.money += 100000; G.phone.AddTxn(100000, "Gift from a rich uncle"); return "+$100,000"; }) },
+-            { "9990", ("Police clear", () => { G.police.Clear(G); return "Your record is clean"; }) },
++            { "9990", ("Police clear", () => { G.police.Clear(G); G.law.Clear(); return "Your record and licence are clean"; }) },
+             { "99955555", ("Most wanted", () => { G.police.wanted = 5; return "5 stars. Good luck"; }) },
+             { "8007873", ("Saqr GT-R", () => { SpawnForPlayer("super", 0xf2b705); return "A Saqr GT-R is parked beside you"; }) },
+             { "80072327", ("Safari 4x4", () => { var c = SpawnForPlayer("cruiser70", 0xd8ccb0); MaxCar(c); CampKit(c); return "Fully kitted Bedu 70 beside you"; }) },
+@@ -64,6 +65,11 @@ namespace Khaleej
+ 
+         static readonly Dictionary<string, (string name, Func<string> run)> Texts = new Dictionary<string, (string, Func<string>)>
+         {
++            { "FUEL", ("Full tank", () => { var c = G.playerCar; if (c == null) return null; c.fuel = 1; return "Tank filled to the brim"; }) },
++            { "SHAMAL", ("Sandstorm", () => { Weather.Force(Weather.Kind.Dust); return "A shamal is blowing in"; }) },
++            { "MATAR", ("Rain", () => { Weather.Force(Weather.Kind.Rain); return "Clouds gather · rain is coming"; }) },
++            { "SAHW", ("Clear skies", () => { Weather.Force(Weather.Kind.Clear); return "The sky clears"; }) },
++            { "NASHAT", ("Wide awake", () => { G.daily.Sleep(); return "Energy 100%"; }) },
+             { "FIT", ("Athletic body", () => { G.life.weight = 0; G.life.fit = 100; return "You feel light and strong"; }) },
+             { "KABSA", ("Heavy body", () => { G.life.weight = 95; G.life.fit = 0; return "Too much kabsa…"; }) },
+             { "BISHT", ("Full wardrobe", () =>
+@@ -106,6 +112,8 @@ namespace Khaleej
+             string n = Clean(raw);
+             if (n.Length == 6 && n[0] == '*' && n[5] == '#' && int.TryParse(n.Substring(1, 2), out int h) && int.TryParse(n.Substring(3, 2), out int mi) && h < 24 && mi < 60)
+             { G.day.tod = ((h + mi / 60f) / 24 + 1) % 1; return new Result { ok = true, name = "Clock", t = "Time set to " + n.Substring(1, 2) + ":" + n.Substring(3, 2), how = "Dialled " + raw }; }
++            // emergency numbers (UAE / Gulf): 999 police, 998 ambulance, 997 civil defence (fire)
++            if (n == "999" || n == "998" || n == "997" || n == "112") return new Result { ok = false, name = n == "998" ? "Ambulance · 998" : n == "997" ? "Civil Defence · 997" : "Police · 999", t = G.emergency.Dial(n == "998" ? "ambulance" : n == "997" ? "fire" : "police"), how = "plain" };
+             if (!Dial.TryGetValue(n, out var c)) return new Result { ok = false, t = "The number you have dialled is not in service" };
+             return new Result { ok = true, name = c.name, t = c.run(), how = "Dialled " + raw };
+         }
+@@ -119,6 +127,6 @@ namespace Khaleej
+             return new Result { ok = true, name = c.name, t = r, how = "Texted " + k + " to 7000 · شبيك لبيك!" };
+         }
+ 
+-        public static void Show(Result r, string who) { if (!r.ok) G.Toast(who, r.t); else G.hud.Cheat(r.name, r.t, r.how); }
++        public static void Show(Result r, string who) { if (r.how == "plain") { G.Toast(r.name, r.t); return; } if (!r.ok) G.Toast(who, r.t); else G.hud.Cheat(r.name, r.t, r.how); }
+     }
+ }
+diff --git a/Assets/Khaleej/Scripts/Systems/DailyLife.cs b/Assets/Khaleej/Scripts/Systems/DailyLife.cs
+new file mode 100644
+index 0000000..bd44a28
+--- /dev/null
++++ b/Assets/Khaleej/Scripts/Systems/DailyLife.cs
+@@ -0,0 +1,124 @@
++// Daily life: the five prayer times (with shops in Saudi cities closing for prayer), opening hours,
++// the Friday weekend, energy and tiredness (karak and coffee help, sleep resets it, nodding off at the
++// wheel when exhausted), weekly bills (phone, homes, Takaful insurance) and how busy the roads are.
++using UnityEngine;
++
++namespace Khaleej
++{
++    public class DailyLife
++    {
++        public float energy = 100;
++        public int billDay = 1;
++        int tiredWarn; float nodT = 20, prevTod = -1;
++        GameManager G => GameManager.I;
++
++        // ---------------- clock ----------------
++        public static readonly (string n, float tod)[] Prayers = { ("Fajr", 4.75f / 24), ("Dhuhr", 12.25f / 24), ("Asr", 15.5f / 24), ("Maghrib", 18.17f / 24), ("Isha", 19.5f / 24) };
++        public static readonly string[] Days = { "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday" };
++        public string DayName => Days[(G.phone.dayN) % 7];
++        public bool Friday => G.phone.dayN % 7 == 6;
++        public static string Hhmm(float tod) { float h = tod * 24; int hh = (int)h, mm = (int)((h - hh) * 60); return hh.ToString("00") + ":" + mm.ToString("00"); }
++        public (string n, float tod) NextPrayer
++        {
++            get { float t = G.day.tod; foreach (var p in Prayers) if (p.tod > t) return p; return Prayers[0]; }
++        }
++        static bool Saudi(string city) => city == "Jeddah" || city == "Riyadh";
++        const float PrayerWindow = 25f / 1440f;          // shops stay shut about 25 minutes
++
++        public bool PrayerClosed(string city)
++        {
++            if (!Saudi(city)) return false; float t = G.day.tod;
++            for (int i = 1; i < Prayers.Length; i++) if (t >= Prayers[i].tod && t < Prayers[i].tod + PrayerWindow) return true;
++            return false;
++        }
++
++        /// Null when open, otherwise why it is closed. kinds: gym btq him ksh rah home garage cafe drive hospital
++        public string Closed(string kind, string city)
++        {
++            if (kind == "home" || kind == "hospital") return null;
++            float h = G.day.tod * 24; float open, close;
++            switch (kind)
++            {
++                case "gym": open = 5; close = 24; break;
++                case "btq": case "him": open = Friday ? 14 : 10; close = 22; break;
++                case "ksh": open = Friday ? 14 : 9; close = 23; break;
++                case "rah": open = Friday ? 14 : 8; close = 22; break;
++                case "garage": open = 7; close = 23; break;
++                case "cafe": open = 6; close = 26; break;
++                default: open = 0; close = 24; break;    // drive-throughs never close
++            }
++            bool isOpen = close > 24 ? (h >= open || h < close - 24) : h >= open && h < close;
++            if (!isOpen) return "Closed · opens at " + ((int)open).ToString("00") + ":00" + (Friday && open == 14 ? " on Fridays" : "");
++            if (kind != "hospital" && PrayerClosed(city)) return "Closed for prayer · back in a few minutes";
++            return null;
++        }
++
++        // ---------------- traffic ----------------
++        /// How busy the roads are compared with the daytime normal.
++        public float TrafficK
++        {
++            get
++            {
++                float h = G.day.tod * 24, k;
++                if (h < 5) k = .35f; else if (h < 6.5f) k = .6f; else if (h < 9) k = 1.3f; else if (h < 16.5f) k = 1f; else if (h < 20) k = 1.3f; else if (h < 23) k = 1.05f; else k = .6f;
++                if (Friday && h < 13) k *= .55f;
++                if (Saudi(World.NearestCity(G.Focus.x, G.Focus.y)) && PrayerClosed(World.NearestCity(G.Focus.x, G.Focus.y))) k *= .6f;
++                return k;
++            }
++        }
++
++        // ---------------- per frame ----------------
++        public void Tick(float dt)
++        {
++            float t = G.day.tod;
++            if (prevTod >= 0)
++                foreach (var p in Prayers)
++                    if (prevTod < p.tod && t >= p.tod && t - prevTod < .05f)
++                    {
++                        string city = World.NearestCity(G.Focus.x, G.Focus.y);
++                        G.Toast("Adhan · " + p.n + " " + Hhmm(p.tod), Saudi(city) ? "Shops in " + city + " close for prayer" : (p.n == "Maghrib" ? "Sunset" : p.n == "Fajr" ? "Dawn" : null));
++                    }
++            prevTod = t;
++
++            // energy: a full night's sleep lasts about a day and a half of play
++            bool run = G.playerCar == null && G.player.moving && G.player.running, night = G.day.Night;
++            float rate = 100f / 2700f * (run ? 1.8f : 1) * (night && G.playerCar != null ? 1.3f : 1);
++            if (G.lockT <= 0) energy = Mathf.Max(0, energy - rate * dt);
++            if (energy > 30) tiredWarn = 0;
++            if (energy < 25 && tiredWarn < 1) { tiredWarn = 1; G.Toast("You are getting tired", "Karak or coffee helps · sleep at home or at a camp"); }
++            if (energy < 10 && tiredWarn < 2) { tiredWarn = 2; G.Toast("You are exhausted", "You may nod off at the wheel"); }
++            var c = G.playerCar;
++            if (energy < 10 && c != null && !c.dead && c.Speed > 6)
++            {
++                nodT -= dt;
++                if (nodT <= 0) { nodT = Rng.MR(15, 35); G.hud.Flash(Color.black); c.a += Rng.MR(-.3f, .3f); G.Toast("You nodded off!", "Pull over and rest, or grab a coffee"); }
++            }
++            if (energy <= 0 && G.lockT <= 0)
++            {
++                energy = 70;
++                if (c != null) { c.Damage(15); G.ExitCar(true); }
++                G.life.Fail(c != null ? "You fell asleep at the wheel" : "You collapsed from exhaustion", "Hospital bill $200", 200, "hospital");
++            }
++
++            // weekly bills
++            if (G.phone.dayN >= billDay + 7) { billDay = G.phone.dayN; Bills(); }
++        }
++
++        void Bills()
++        {
++            int phone = 40, homes = G.homes.Count * 150, ins = 0; foreach (var r in G.owner.cars) if (r.insured) ins += Ownership.Premium(r);
++            int total = phone + homes + ins, paid = Mathf.Min(G.money, total); G.money -= paid;
++            if (paid > 0) G.phone.AddTxn(-paid, "Weekly bills · phone" + (homes > 0 ? ", home utilities" : "") + (ins > 0 ? ", Takaful" : ""));
++            G.hud.Notify(Ownership.Bank, "Weekly bills paid: phone $" + phone + (homes > 0 ? ", DEWA/utilities $" + homes : "") + (ins > 0 ? ", Takaful $" + ins : "") + ". Total $" + total + (paid < total ? " (short by $" + (total - paid) + ")" : "") + ".", null);
++            if (paid < total) foreach (var r in G.owner.cars) if (r.insured) { r.insured = false; var car = G.owner.CarOf(r); if (car != null) car.insured = false; }
++        }
++
++        public void Drink(string name)
++        {
++            string n = name.ToLowerInvariant();
++            if (n.Contains("karak") || n.Contains("coffee") || n.Contains("qahwa") || n.Contains("espresso") || n.Contains("latte") || n.Contains("tea") || n.Contains("chai") || n.Contains("energy"))
++            { energy = Mathf.Min(100, energy + 30); G.Later(2.8f, () => G.Toast("Caffeine kicks in", "Energy " + Mathf.RoundToInt(energy) + "%")); }
++        }
++        public void Sleep() { energy = 100; nodT = 20; }
++    }
++}
+diff --git a/Assets/Khaleej/Scripts/Systems/Emergency.cs b/Assets/Khaleej/Scripts/Systems/Emergency.cs
+new file mode 100644
+index 0000000..441bab8
+--- /dev/null
++++ b/Assets/Khaleej/Scripts/Systems/Emergency.cs
+@@ -0,0 +1,167 @@
++// Emergency services: ambulances, police patrols and fire engines dispatched to bad crashes, injured
++// pedestrians and burning wrecks, or when you dial 999 (police), 998 (ambulance) or 997 (fire).
++// Paramedics get injured people back on their feet and treat you for free; firefighters put out wrecks.
++using System.Collections.Generic;
++using UnityEngine;
++
++namespace Khaleej
++{
++    public class Emergency
++    {
++        class Call { public string kind; public Car car; public Vector2 at; public float t, onScene; public Ped crew; public bool arrived; }
++        readonly List<Call> calls = new List<Call>();
++        readonly Dictionary<string, float> cd = new Dictionary<string, float>();
++        float yieldT;
++        GameManager G => GameManager.I;
++
++        public bool Busy(string kind) { foreach (var c in calls) if (c.kind == kind) return true; return false; }
++
++        public void OnCrash(Car c, float d)
++        {
++            if (d < 22 || c.responder || c.dead) return;
++            var f = G.Focus; if (Rng.Dist(c.x, c.z, f.x, f.y) > 260) return;
++            if (c.drv == Driver.Player || Random.value < .5f) Dispatch("ambulance", c.x, c.z, Rng.MR(6, 10));
++            if (Random.value < .5f) Dispatch("police", c.x, c.z, Rng.MR(8, 14));
++        }
++        public void OnFire(Car c) { var f = G.Focus; if (Rng.Dist(c.x, c.z, f.x, f.y) < 300) { Dispatch("fire", c.x, c.z, Rng.MR(8, 14)); Dispatch("ambulance", c.x, c.z, Rng.MR(10, 16)); } }
++        public void OnPedDown(Ped p) { var f = G.Focus; if (Rng.Dist(p.x, p.z, f.x, f.y) < 260) Dispatch("ambulance", p.x, p.z, Rng.MR(6, 12)); }
++
++        /// 999, 998, 997 from the phone keypad.
++        public string Dial(string kind)
++        {
++            var f = G.Focus; bool real = G.life.hp < 70;
++            foreach (var p in G.peds.list) if (p.down > 3 && Rng.Dist(p.x, p.z, f.x, f.y) < 60) real = true;
++            foreach (var c in G.traffic.cars) if ((c.dead || c.hp < 30) && Rng.Dist(c.x, c.z, f.x, f.y) < 60) real = true;
++            if (kind == "police" && G.police.wanted == 0) real = true;      // anyone may ask for a patrol
++            if (!real)
++            {
++                int fine = Mathf.Min(G.money, 100); G.money -= fine; if (fine > 0) G.phone.AddTxn(-fine, "Fine · false emergency call");
++                return "Nothing to report here. Misusing emergency numbers is an offence: $100 fine.";
++            }
++            if (Busy(kind)) return "A unit is already on its way.";
++            Dispatch(kind, f.x, f.y, 3, true);
++            return kind == "police" ? "Shurta: a patrol is on its way to you." : kind == "fire" ? "Civil Defence: a fire engine is on its way." : "Ambulance: paramedics are on their way, stay where you are.";
++        }
++
++        void Dispatch(string kind, float x, float z, float delay, bool force = false)
++        {
++            if (Busy(kind) || calls.Count >= 4) return;
++            if (!force && cd.TryGetValue(kind, out var t) && t > G.tSec) return;
++            cd[kind] = G.tSec + 50;
++            var at = World.NearestRoad(x, z);
++            G.Later(delay, () => Spawn(kind, at));
++        }
++
++        void Spawn(string kind, Vector2 at)
++        {
++            if (Busy(kind)) return;
++            var tr = G.traffic; float px, pz;
++            if (!tr.TryRoadSpot(at, 120, 220, out px, out pz) && !tr.TryRoadSpot(at, 60, 140, out px, out pz)) return;
++            string type = kind == "police" ? "police" : kind == "fire" ? (GameData.Specs.ContainsKey("truck_fuel") ? "truck_dump" : "truck") : "van";
++            var col = kind == "fire" ? new Color(.78f, .1f, .08f) : kind == "ambulance" ? new Color(.96f, .96f, .94f) : (Color?)null;
++            var m = new Mods { strobe = true };
++            var c = tr.Spawn(type, px, pz, Mathf.Atan2(at.y - pz, at.x - px), kind == "police" ? Driver.Cop : Driver.Npc, col, m);
++            c.responder = true; c.keep = true; c.hasAi = true; c.fuel = 1;
++            calls.Add(new Call { kind = kind, car = c, at = at });
++        }
++
++        public void Tick(float dt)
++        {
++            int ph = Mathf.FloorToInt(G.tSec * 8) % 4;
++            yieldT -= dt; bool doYield = yieldT <= 0; if (doYield) yieldT = .5f;
++            for (int i = calls.Count - 1; i >= 0; i--)
++            {
++                var k = calls[i]; var c = k.car;
++                if (c == null || c.dead || c.chase || !G.traffic.cars.Contains(c) || c.drv == Driver.Player) { End(k); calls.RemoveAt(i); continue; }
++                if (c.strobeM != null && c.strobeM.Length >= 2)
++                {
++                    bool red = k.kind != "police"; Color a = red ? new Color(1, .16f, .16f) : new Color(.16f, .42f, 1), b = k.kind == "fire" ? new Color(1, .7f, .1f) : new Color(1, .16f, .16f);
++                    VehicleFactory.SetColour(c.strobeM[0], ph == 0 || ph == 2 ? a : a * .12f); VehicleFactory.SetColour(c.strobeM[1], ph == 1 || ph == 3 ? b : b * .12f);
++                }
++                k.t += dt;
++                if (!k.arrived)
++                {
++                    float d = Rng.Dist(c.x, c.z, k.at.x, k.at.y);
++                    if (d < 13) { k.arrived = true; Arrive(k); }
++                    else if (k.t > 40 && d > 50) { k.t = 0; if (G.traffic.TryRoadSpot(k.at, 30, 60, out float px, out float pz)) { c.x = px; c.z = pz; c.vx = c.vz = 0; c.a = Mathf.Atan2(k.at.y - pz, k.at.x - px); } }
++                    else Drive(c, k.at, d, dt);
++                    if (doYield) foreach (var o in G.traffic.cars)
++                        {
++                            if (o == c || o.drv != Driver.Npc || o.responder || o.parked) continue;
++                            float dx = o.x - c.x, dz = o.z - c.z, fx = Mathf.Cos(c.a), fz = Mathf.Sin(c.a), fw = dx * fx + dz * fz;
++                            if (fw > 3 && fw < 60 && Mathf.Abs(-dx * fz + dz * fx) < 7) o.yieldT = Mathf.Max(o.yieldT, 2.5f);
++                        }
++                }
++                else
++                {
++                    c.Physics(0, 0, true, dt);
++                    k.onScene -= dt; Work(k, dt);
++                    if (k.onScene <= 0) { End(k); calls.RemoveAt(i); }
++                }
++            }
++        }
++
++        void Drive(Car c, Vector2 at, float d, float dt)
++        {
++            float df = World.AngDiff(Mathf.Atan2(at.y - c.z, at.x - c.x), c.a), thr = d < 45 ? .45f : 1, steer = Mathf.Clamp(df * 2.4f, -1, 1);
++            if (c.rev > 0) { c.rev -= dt; thr = -1; steer = -steer; }
++            else
++            {
++                if (c.Speed < 1.5f) { c.stuck += dt; if (c.stuck > 1.2f) { c.rev = .9f; c.stuck = 0; } } else c.stuck = 0;
++                if (Mathf.Abs(df) > 1.4f && d < 40) { thr = -.5f; steer = -steer; }
++                if (c.Speed > (d < 45 ? 9 : 24)) thr = 0;
++            }
++            c.Physics(thr, steer, false, dt);
++        }
++
++        void Arrive(Call k)
++        {
++            var c = k.car; float sx = -Mathf.Sin(c.a), sz = Mathf.Cos(c.a);
++            k.crew = G.peds.Make(c.x + sx * (c.s.W / 2 + 1.2f), c.z + sz * (c.s.W / 2 + 1.2f), k.kind == "police" ? "officer" : "worker");
++            k.crew.keep = true; k.crew.idle = 999; k.crew.a = Mathf.Atan2(k.at.y - k.crew.z, k.at.x - k.crew.x);
++            k.onScene = k.kind == "police" ? 25 : 35;
++            var f = G.Focus;
++            if (Rng.Dist(c.x, c.z, f.x, f.y) < 120) G.Toast(k.kind == "ambulance" ? "Paramedics on scene" : k.kind == "fire" ? "Civil Defence on scene" : "Police patrol on scene", k.kind == "ambulance" && G.playerCar == null && G.life.hp < 90 ? "Walk up to them for free treatment" : null);
++        }
++
++        void Work(Call k, float dt)
++        {
++            if (k.crew != null) { k.crew.idle = 999; k.crew.panic = 0; }
++            if (k.kind == "ambulance")
++                foreach (var p in G.peds.list) if (p.down > 1.5f && Rng.Dist(p.x, p.z, k.at.x, k.at.y) < 30) p.down = Mathf.Max(1.5f, p.down - dt * 3);
++            if (k.kind == "fire")
++                foreach (var o in G.traffic.cars) if (o.burnT > 0 && Rng.Dist(o.x, o.z, k.at.x, k.at.y) < 35)
++                    {
++                        o.burnT = Mathf.Max(0, o.burnT - dt * 8);
++                        if (Random.value < .3f) Fx.Puff(o.x + Rng.MR(-1, 1), 1, o.z + Rng.MR(-1, 1), new Color(.92f, .94f, .96f), .6f, 2.2f, 1.4f);
++                    }
++        }
++
++        void End(Call k)
++        {
++            if (k.crew != null) { G.peds.Remove(k.crew); k.crew = null; }
++            var c = k.car; if (c == null) return;
++            c.responder = false; c.keep = false; c.hasAi = false; c.chase = false;
++            if (c.drv == Driver.Player) return;
++            c.strobeOn = false;
++        }
++
++        /// A paramedic standing next to you.
++        public bool NearMedic(out Ped medic)
++        {
++            medic = null; if (G.playerCar != null) return false;
++            foreach (var k in calls) if (k.kind == "ambulance" && k.arrived && k.crew != null && Rng.Dist(k.crew.x, k.crew.z, G.player.x, G.player.z) < 4.5f) { medic = k.crew; return true; }
++            return false;
++        }
++        public string Label() => NearMedic(out _) ? (G.life.hp < 99 ? "Get treated" : null) : null;
++        public string Hint() => NearMedic(out _) ? "Paramedic · free first aid on the spot" + (DeviceProfile.Touch ? "" : " · press F") : null;
++        public bool Act()
++        {
++            if (!NearMedic(out _)) return false;
++            if (G.life.hp >= 99) { G.Toast("You are fine", "The paramedic waves you on"); return true; }
++            G.life.hp = Mathf.Max(G.life.hp, 95); G.Toast("Treated by paramedics", "Health " + Mathf.RoundToInt(G.life.hp) + "% · no charge"); return true;
++        }
++
++        public void Clear() { foreach (var k in calls) End(k); calls.Clear(); }
++    }
++}
+diff --git a/Assets/Khaleej/Scripts/Systems/Fuel.cs b/Assets/Khaleej/Scripts/Systems/Fuel.cs
+new file mode 100644
+index 0000000..6688142
+--- /dev/null
++++ b/Assets/Khaleej/Scripts/Systems/Fuel.cs
+@@ -0,0 +1,104 @@
++// Fuel: every car has a tank and burns fuel with distance and throttle (more off-road and on nitro).
++// Low-fuel warnings route you to the nearest station; fill up at the pumps with F; run dry and you
++// coast to a stop and can call a roadside fuel delivery.
++using UnityEngine;
++
++namespace Khaleej
++{
++    public class Fuel
++    {
++        public const float PricePerLitre = .7f;
++        int warned; bool deliveryComing;
++        public Vector2? nearStation;
++        GameManager G => GameManager.I;
++
++        public static float Tank(Car c) => Tank(c.type);
++        public static float Tank(string type)
++        {
++            switch (type)
++            {
++                case "scooter": return 12; case "hatch": return 45; case "bus": return 300;
++                case "truck": case "truck_fuel": case "truck_dump": case "truck_garbr": case "truck_garbs": return 400;
++                case "suv": case "luxsuv": case "monarch": case "patriot": case "expedition": case "cruiser70": case "jabal": case "shas": return 90;
++                case "pickup": case "dcab": case "utility": case "retro": case "softtop": case "limo": return 80;
++                case "super": case "hyper": case "gt": case "sleeper": case "interceptor": return 75;
++                default: return 60;
++            }
++        }
++        /// Metres a full tank lasts at a steady cruise (the map is small, so ranges are short).
++        public static float Range(Car c)
++        {
++            float r = 5200; if (c.type == "scooter") r = 3800; else if (c.s.heavy == 1 || c.type.StartsWith("truck") || c.type == "bus") r = 6500;
++            if (c.s.max > 47) r *= .7f; else if (c.s.lux == 1) r *= .9f;
++            return r;
++        }
++        public static int FillCost(Car c) => Mathf.CeilToInt((1 - c.fuel) * Tank(c) * PricePerLitre);
++        public static Vector2? Nearest(float x, float z)
++        {
++            Vector2? best = null; float bd = 1e9f;
++            foreach (var s in StreetFurniture.Stations) { float d = Rng.Dist(s.x, s.y, x, z); if (d < bd) { bd = d; best = s; } }
++            return best;
++        }
++
++        public void Tick(float dt)
++        {
++            var c = G.playerCar; nearStation = null;
++            if (c == null || c.dead) return;
++            float burn = c.Speed * dt / Range(c) * (1 + Mathf.Max(0, c.thrIn) * .5f + (World.Offroad(c.x, c.z) ? .4f : 0) + (c.boost ? 1.5f : 0)) + dt / 3600f;
++            if (c.responder) burn = 0;
++            c.fuel = Mathf.Max(0, c.fuel - burn);
++            if (c.fuel > .2f) warned = 0;
++            if (c.fuel < .15f && warned < 1) { warned = 1; Warn(c, "Low fuel", "15% left"); }
++            if (c.fuel < .05f && warned < 2) { warned = 2; Warn(c, "Fuel warning light", "Almost empty"); }
++            if (c.fuel <= 0 && warned < 3) { warned = 3; G.Toast("Out of fuel", "Press F for a roadside fuel delivery · $60"); }
++            if (c.Speed < 1.5f) foreach (var s in StreetFurniture.Stations) if (Mathf.Abs(s.x - c.x) < 18 && Mathf.Abs(s.y - c.z) < 18) { nearStation = s; break; }
++        }
++
++        void Warn(Car c, string t, string sub)
++        {
++            var n = Nearest(c.x, c.z); if (n == null) { G.Toast(t, sub); return; }
++            float d = Rng.Dist(n.Value.x, n.Value.y, c.x, c.z);
++            if (G.jobs.mission == null && !G.waypoint.HasValue) { G.SetWaypoint(n.Value); G.Toast(t, sub + " · nearest station " + (d / 1000f).ToString("0.0") + " km · route set"); }
++            else G.Toast(t, sub + " · nearest station " + (d / 1000f).ToString("0.0") + " km");
++        }
++
++        public string Label()
++        {
++            var c = G.playerCar; if (c == null) return null;
++            if (nearStation != null) return c.fuel > .97f ? "Tank full" : "Fill up $" + FillCost(c);
++            if (c.fuel <= 0 && c.Speed < 1 && !deliveryComing) return "Fuel delivery $60";
++            return null;
++        }
++        public string Hint()
++        {
++            var c = G.playerCar; if (c == null) return null; string f = DeviceProfile.Touch ? "" : " · press F";
++            if (nearStation != null) return "Fuel station · " + Mathf.RoundToInt(c.fuel * 100) + "% in the tank · " + Mathf.RoundToInt((1 - c.fuel) * Tank(c)) + " L at $" + PricePerLitre.ToString("0.00") + f;
++            if (c.fuel <= 0) return deliveryComing ? "Fuel delivery on the way…" : "Out of fuel · roadside delivery brings 20 litres for $60" + f;
++            return null;
++        }
++
++        public bool Act()
++        {
++            var c = G.playerCar; if (c == null) return false;
++            if (nearStation != null)
++            {
++                if (c.fuel > .97f) { G.Toast("The tank is full", null); return true; }
++                int cost = FillCost(c); float k = 1;
++                if (G.money < cost) { if (G.money < 5) { G.Toast("Not enough money", "A full tank costs $" + cost); return true; } k = G.money / (float)cost; cost = G.money; }
++                float add = (1 - c.fuel) * k; G.money -= cost; G.phone.AddTxn(-cost, "Fuel · " + Mathf.RoundToInt(add * Tank(c)) + " L");
++                c.fuel = Mathf.Min(1, c.fuel + add); AudioFx.Chime();
++                G.Toast(k < 1 ? "Partly filled" : "Tank full", Mathf.RoundToInt(add * Tank(c)) + " litres · $" + cost); warned = 0;
++                return true;
++            }
++            if (c.fuel <= 0 && c.Speed < 1 && !deliveryComing)
++            {
++                if (G.money < 60) { G.Toast("Not enough money", "Roadside fuel costs $60"); return true; }
++                G.money -= 60; G.phone.AddTxn(-60, "Roadside fuel delivery"); deliveryComing = true;
++                G.Toast("Fuel delivery booked", "A truck is on its way · about 20 seconds");
++                var car = c; G.Later(20, () => { deliveryComing = false; if (car != null && !car.dead) { car.fuel = Mathf.Max(car.fuel, Mathf.Min(1, 20 / Tank(car))); G.Toast("Fuel delivered", "20 litres · find a station soon"); warned = 1; } });
++                return true;
++            }
++            return false;
++        }
++    }
++}
+diff --git a/Assets/Khaleej/Scripts/Systems/Garage.cs b/Assets/Khaleej/Scripts/Systems/Garage.cs
+index a33e303..3f0413e 100644
+--- a/Assets/Khaleej/Scripts/Systems/Garage.cs
++++ b/Assets/Khaleej/Scripts/Systems/Garage.cs
+@@ -30,6 +30,7 @@ namespace Khaleej
+         public void Open()
+         {
+             var c = G.playerCar; if (c == null || near == null || G.lockT > 0) return;
++            if (G.Closed("garage", near.city)) return;
+             open = true; c.vx = c.vz = 0; prev = null; spin = 0; tab = "care"; Snap(c); uiReady = false;
+             G.scene.Start("garage", near.city, () => { uiReady = true; dirty = true; });
+         }
+@@ -76,6 +77,7 @@ namespace Khaleej
+ 
+         void PaintBought(Car c)
+         {
++            if (c.stolen && !c.resprayed) { c.resprayed = true; G.Later(1.2f, () => G.Toast("New paint, new plates", "Patrols no longer recognise this stolen car")); }
+             if (G.police.wanted > 0)
+             {
+                 bool seen = false; foreach (var o in G.traffic.cars) if (o.chase && !o.dead && Rng.Dist(o.x, o.z, c.x, c.z) < 90) seen = true;
+@@ -146,7 +148,11 @@ namespace Khaleej
+             {
+                 int cost = Mathf.RoundToInt((100 - c.hp) * 12 / 10) * 10;
+                 UIB.Head(L, "Repair");
+-                UIB.Item(L, "Full repair", "Fix the engine, body and smoke", c.hp >= 100 ? "Owned" : Rng.Money(cost), c.hp < 100, false, null, () => { if (!Pay(cost, "Repair")) return; c.hp = 100; G.Toast("Car repaired", null); dirty = true; });
++                UIB.Item(L, "Full repair", "Fix the engine, body and smoke", c.hp >= 100 ? "Owned" : Rng.Money(cost), c.hp < 100, false, null, () => { if (!Pay(cost, "Repair")) return; c.hp = 100; c.stallT = 0; G.Toast("Car repaired", null); dirty = true; });
++                int flats = 0; for (int b = 0; b < 4; b++) if ((c.flat & (1 << b)) != 0) flats++;
++                UIB.Item(L, "New tyres", flats > 0 ? flats + " burst tyre" + (flats > 1 ? "s" : "") + " · the car pulls to one side" : "All four tyres are fine", flats == 0 ? "Owned" : Rng.Money(flats * 90), flats > 0, false, null, () => { if (!Pay(flats * 90, "Tyres")) return; c.flat = 0; G.Toast("New tyres fitted", null); dirty = true; });
++                int fuelCost = Fuel.FillCost(c);
++                UIB.Item(L, "Fill the tank", Mathf.RoundToInt(c.fuel * 100) + "% now · garage price", c.fuel > .97f ? "Full" : Rng.Money(fuelCost + 10), c.fuel <= .97f, false, null, () => { if (!Pay(fuelCost + 10, "Fuel")) return; c.fuel = 1; G.Toast("Tank filled", null); dirty = true; });
+                 UIB.Head(L, G.police.wanted > 0 ? "Respray · lose the police (if they did not see you)" : "Respray · tap to preview");
+                 foreach (var (n, col) in ModData.Paints) { var cc = GameData.Hex(col); It(n + " paint", "", 250, Same(oc, cc), (mm, car) => car.col = cc, PaintBought, cc); }
+                 foreach (var (n, col, pr) in ModData.Special) { var cc = GameData.Hex(col); It(n + " finish", "Special finish", pr, Same(oc, cc), (mm, car) => car.col = cc, PaintBought, cc); }
+diff --git a/Assets/Khaleej/Scripts/Systems/Life.cs b/Assets/Khaleej/Scripts/Systems/Life.cs
+index 4743199..4389d35 100644
+--- a/Assets/Khaleej/Scripts/Systems/Life.cs
++++ b/Assets/Khaleej/Scripts/Systems/Life.cs
+@@ -105,7 +105,7 @@ namespace Khaleej
+         {
+             var F = Content.Food[f.k];
+             if (G.money < F.price) { G.Toast("Not enough money", null); return; }
+-            G.money -= F.price; G.phone.AddTxn(-F.price, F.item + " at " + F.n);
++            G.money -= F.price; G.phone.AddTxn(-F.price, F.item + " at " + F.n); G.daily.Drink(F.item);
+             string before = Content.WeightStage(weight); float extra = Eat(f.k);
+             float hpGain = Mathf.Min(100 - hp, Mathf.Round(F.hp * .6f)); hp += hpGain;
+             string pre = G.playerCar != null ? "Brought to your window: " : "";
+@@ -122,6 +122,7 @@ namespace Khaleej
+         /// A menu item from a café or a Lugma delivery.
+         public void ApplyMeal(Content.MenuItem m, string pre)
+         {
++            G.daily.Drink(m.name);
+             string before = Content.WeightStage(weight); float used = Mathf.Min(100 - hunger, m.fill), extra = m.fill - used; hunger += used;
+             float g = Mathf.Min(100 - hp, m.hp); hp += g;
+             if (extra > 0) { weight = Mathf.Min(100, weight + extra * .3f + .5f); string after = Content.WeightStage(weight); G.Toast((pre ?? "") + m.name, "You were not hungry · weight up" + (after != before ? " · now " + after : "")); }
+diff --git a/Assets/Khaleej/Scripts/Systems/Ownership.cs b/Assets/Khaleej/Scripts/Systems/Ownership.cs
+new file mode 100644
+index 0000000..dd5bfb8
+--- /dev/null
++++ b/Assets/Khaleej/Scripts/Systems/Ownership.cs
+@@ -0,0 +1,182 @@
++// Car ownership: cars you buy (Sayyarati dealership in the phone), get from cheats or drive out of your
++// home garage are yours. They stay where you park them, are saved, can be insured (Takaful, paid weekly
++// with your bills) and sold. Anything else you drive is stolen: the owner reports it after a while and
++// patrols that spot it come after you, until a respray changes its look. Arrested in your own car? It
++// goes to the impound lot until you pay to release it.
++using System;
++using System.Collections.Generic;
++using UnityEngine;
++
++namespace Khaleej
++{
++    [Serializable] public class OwnedCar { public int id; public string type; public int col; public Mods mods; public float hp = 100, fuel = 1, x, z, a; public int flat; public bool impound, insured; }
++
++    public class Ownership
++    {
++        public readonly List<OwnedCar> cars = new List<OwnedCar>();
++        readonly Dictionary<OwnedCar, Car> live = new Dictionary<OwnedCar, Car>();
++        public const int ImpoundFee = 250;
++        int nextId = 1;
++        GameManager G => GameManager.I;
++
++        public static readonly (string type, int price)[] Dealer =
++        {
++            ("scooter", 3000), ("hatch", 14000), ("sedan", 18000), ("van", 20000), ("taxi", 16000), ("pickup", 22000), ("ls430", 30000), ("utility", 24000), ("dcab", 26000), ("oldsaloon", 26000),
++            ("shas", 28000), ("softtop", 30000), ("suv", 32000), ("retro", 34000), ("cruiser70", 38000), ("sleeper", 40000), ("jabal", 42000), ("muscle", 45000), ("sports", 48000),
++            ("expedition", 52000), ("lux", 60000), ("patriot", 65000), ("roadster", 70000), ("monarch", 95000), ("luxsuv", 110000), ("gt", 120000), ("limo", 150000), ("super", 180000), ("hyper", 300000),
++        };
++        public static int Price(string type) { foreach (var d in Dealer) if (d.type == type) return d.price; return 25000; }
++        public static int Premium(OwnedCar r) => Mathf.RoundToInt(Price(r.type) * .006f / 5f) * 5 + 20;   // a week of Takaful cover
++        public int SellPrice(OwnedCar r) => Mathf.RoundToInt(Price(r.type) * .55f * Mathf.Lerp(.5f, 1, r.hp / 100f) / 50f) * 50;
++        static int Col(Color c) => (Mathf.RoundToInt(c.r * 255) << 16) | (Mathf.RoundToInt(c.g * 255) << 8) | Mathf.RoundToInt(c.b * 255);
++
++        public OwnedCar RecOf(Car c) { foreach (var kv in live) if (kv.Value == c) return kv.Key; return null; }
++        public Car CarOf(OwnedCar r) => live.TryGetValue(r, out var c) ? c : null;
++
++        /// This car is now yours (bought, a gift, out of your home garage).
++        public OwnedCar Adopt(Car c)
++        {
++            var r = RecOf(c); if (r != null) return r;
++            c.owned = true; c.stolen = false; c.reportAt = -1; c.keep = true;
++            r = new OwnedCar { id = nextId++, type = c.type }; Sync(r, c); cars.Add(r); live[r] = c; return r;
++        }
++        static void Sync(OwnedCar r, Car c) { r.col = Col(c.col); r.mods = c.mods; r.hp = c.hp; r.fuel = c.fuel; r.x = c.x; r.z = c.z; r.a = c.a; r.flat = c.flat; }
++
++        /// Getting into a car that is not yours.
++        public void OnEnter(Car c, bool jacked, bool brokeIn)
++        {
++            if (c.owned || c.stolen || c.responder) return;
++            if (c.type == "police" || c.type == "interceptor") { c.stolen = true; c.reportAt = G.tSec; return; }
++            c.stolen = true; c.reportAt = G.tSec + (jacked ? Rng.MR(30, 60) : brokeIn ? Rng.MR(90, 150) : Rng.MR(180, 300));
++        }
++
++        float tick;
++        public void Tick(float dt)
++        {
++            tick -= dt; if (tick > 0) return; tick = .5f;
++            Prune();
++            // the owner of the car you are driving reports it stolen
++            var p = G.playerCar;
++            if (p != null && p.stolen && p.reportAt >= 0 && G.tSec > p.reportAt && !p.resprayed && !p.reported)
++            {
++                p.reported = true; G.hud.Notify(TrafficLaw.Shurta, "Police radio: " + p.s.name + " reported stolen. Patrols are looking for it.", null);
++                G.Toast("Car reported stolen", "Patrols that see it will chase you · a respray at the garage helps");
++            }
++        }
++
++        /// Drops cars that were stored at home, sold or towed; pays out insurance on write-offs.
++        void Prune()
++        {
++            var dropped = new List<OwnedCar>();
++            foreach (var kv in live)
++            {
++                var r = kv.Key; var c = kv.Value;
++                if (!G.traffic.cars.Contains(c)) { dropped.Add(r); continue; }
++                if (c.dead)
++                {
++                    dropped.Add(r); cars.Remove(r); c.keep = false;
++                    int pay = r.insured ? Mathf.RoundToInt(Price(r.type) * .6f / 50f) * 50 : 0;
++                    if (pay > 0) { G.money += pay; G.phone.AddTxn(pay, "Takaful insurance · " + c.s.name + " write-off"); G.Later(3, () => G.hud.Notify(Bank, "Your Takaful claim for the " + c.s.name + " was approved: $" + pay.ToString("N0") + " paid in.", null)); }
++                    else G.Later(3, () => G.Toast("Your " + c.s.name + " is a write-off", "It was not insured"));
++                    continue;
++                }
++                Sync(r, c);
++            }
++            foreach (var r in dropped) { live.Remove(r); if (!r.impound) cars.Remove(r); }
++        }
++
++        static Contact bank;
++        public static Contact Bank => bank ?? (bank = new Contact("bank", "Khaleej Bank", "Your bank", "#14324a", "ب", new string[0]));
++
++        // ---------------- dealership ----------------
++        public void Buy(string type)
++        {
++            if (!GameData.Specs.ContainsKey(type)) return; int price = Price(type);
++            if (G.money < price) { G.Toast("Not enough money", GameData.Specs[type].name + " costs " + Rng.Money(price)); return; }
++            if (G.playerCar == null && G.knockT > 0) return;
++            G.money -= price; G.phone.AddTxn(-price, "Sayyarati · " + GameData.Specs[type].name);
++            var s = GameData.Specs[type]; Color col = s.pal != null && s.pal.Length > 0 ? GameData.Hex(s.pal[UnityEngine.Random.Range(0, s.pal.Length)]) : Color.white;
++            var c = SpawnBeside(type, col, null); c.fuel = 1; Adopt(c);
++            G.hud.Notify(Bank, "Payment of " + Rng.Money(price) + " to Sayyarati approved. Mabrouk on your new " + s.name + "!", null);
++            G.Toast("Mabrouk! Your new " + s.name, "Delivered beside you · it is saved with your game");
++            G.Save(false);
++        }
++
++        public Car SpawnBeside(string type, Color col, Mods m)
++        {
++            var c0 = G.playerCar; float px = c0 != null ? c0.x : G.player.x, pz = c0 != null ? c0.z : G.player.z, a = c0 != null ? c0.a : G.player.a;
++            float x = px + Mathf.Cos(a + 1.57f) * 5, z = pz + Mathf.Sin(a + 1.57f) * 5; var rp = G.jobs.ReachPt(new Place(x, z, "", ""));
++            var c = G.traffic.Spawn(type, rp.x, rp.z, a, Driver.None, col, m); c.keep = true; c.parked = true; return c;
++        }
++
++        public void Sell(OwnedCar r)
++        {
++            var c = CarOf(r);
++            if (c != null && c == G.playerCar) { G.Toast("Get out first", "You cannot sell the car you are driving"); return; }
++            int v = SellPrice(r); G.money += v; G.phone.AddTxn(v, "Sold " + GameData.Specs[r.type].name);
++            if (c != null) { live.Remove(r); G.traffic.Remove(c); if (G.lastCar == c) G.lastCar = null; }
++            cars.Remove(r); G.Toast("Sold for " + Rng.Money(v), GameData.Specs[r.type].name); G.Save(false);
++        }
++
++        public void Locate(OwnedCar r) { if (r.impound) return; G.phone.Close(); G.PinWaypoint(new Vector2(r.x, r.z)); }
++
++        public void ToggleInsurance(OwnedCar r)
++        {
++            if (!r.insured)
++            {
++                int p = Premium(r); if (G.money < p) { G.Toast("Not enough money", "First week costs $" + p); return; }
++                G.money -= p; G.phone.AddTxn(-p, "Takaful · " + GameData.Specs[r.type].name); r.insured = true; G.Toast("Insured", "$" + p + " a week · paid with your weekly bills");
++            }
++            else { r.insured = false; G.Toast("Insurance cancelled", GameData.Specs[r.type].name); }
++            var c = CarOf(r); if (c != null) c.insured = r.insured;
++        }
++
++        // ---------------- impound ----------------
++        /// Arrested at the wheel: your own car is towed, a stolen car goes back to its owner.
++        public void OnArrest(Car c)
++        {
++            if (c == null || c.dead) return;
++            var r = RecOf(c);
++            if (r != null)
++            {
++                Sync(r, c); r.impound = true; live.Remove(r); c.keep = false;
++                G.Later(3.2f, () => { if (G.traffic.cars.Contains(c) && c != G.playerCar) { G.traffic.Remove(c); if (G.lastCar == c) G.lastCar = null; } G.hud.Notify(TrafficLaw.Shurta, "Your " + c.s.name + " was impounded. Release it in Sayyarati for $" + ImpoundFee + ".", () => G.phone.Open("sayyarati", null)); });
++            }
++            else if (c.stolen) G.Later(3.2f, () => { if (G.traffic.cars.Contains(c) && c != G.playerCar) { G.traffic.Remove(c); if (G.lastCar == c) G.lastCar = null; } });
++        }
++
++        public void Release(OwnedCar r)
++        {
++            if (!r.impound) return;
++            if (G.money < ImpoundFee) { G.Toast("Not enough money", "Release costs $" + ImpoundFee); return; }
++            G.money -= ImpoundFee; G.phone.AddTxn(-ImpoundFee, "Impound release · " + GameData.Specs[r.type].name);
++            r.impound = false; var c = SpawnBeside(r.type, GameData.Hex(r.col), r.mods); Apply(r, c); live[r] = c;
++            G.Toast("Car released", "A tow truck dropped your " + c.s.name + " beside you");
++        }
++
++        static void Apply(OwnedCar r, Car c) { c.hp = r.hp; c.fuel = r.fuel; c.flat = r.flat; c.owned = true; c.insured = r.insured; c.keep = true; }
++
++        // ---------------- save / load ----------------
++        public OwnedCar[] SaveList() { Prune(); return cars.ToArray(); }
++
++        /// Spawns your cars where you left them; returns the one with `drivingId` (you were in it).
++        public Car Load(OwnedCar[] list, int drivingId)
++        {
++            foreach (var kv in live) if (G.traffic.cars.Contains(kv.Value) && kv.Value != G.playerCar) G.traffic.Remove(kv.Value);
++            live.Clear(); cars.Clear(); Car driving = null;
++            if (list == null) return null;
++            foreach (var r in list)
++            {
++                if (r == null || !GameData.Specs.ContainsKey(r.type)) continue;
++                cars.Add(r); nextId = Mathf.Max(nextId, r.id + 1);
++                if (r.impound) continue;
++                var c = G.traffic.Spawn(r.type, r.x, r.z, r.a, r.id == drivingId ? Driver.Player : Driver.None, GameData.Hex(r.col), r.mods);
++                Apply(r, c); c.parked = r.id != drivingId; live[r] = c;
++                if (r.id == drivingId) driving = c;
++            }
++            return driving;
++        }
++
++        public void Clear() { foreach (var kv in live) if (G.traffic.cars.Contains(kv.Value)) G.traffic.Remove(kv.Value); live.Clear(); cars.Clear(); nextId = 1; }
++    }
++}
+diff --git a/Assets/Khaleej/Scripts/Systems/Shops.cs b/Assets/Khaleej/Scripts/Systems/Shops.cs
+index 33cc5c1..9802292 100644
+--- a/Assets/Khaleej/Scripts/Systems/Shops.cs
++++ b/Assets/Khaleej/Scripts/Systems/Shops.cs
+@@ -7,7 +7,7 @@ using UnityEngine.UI;
+ 
+ namespace Khaleej
+ {
+-    [Serializable] public class StoredCar { public string type; public int col; public Mods mods; public float hp = 100; }
++    [Serializable] public class StoredCar { public string type; public int col; public Mods mods; public float hp = 100, fuel = 1; }
+     [Serializable] public class HomeSave { public string city; public List<StoredCar> cars = new List<StoredCar>(); }
+ 
+     public class Shops
+@@ -408,7 +408,7 @@ namespace Khaleej
+             }
+         }
+ 
+-        static StoredCar Rec(Car c) => new StoredCar { type = c.type, col = (Mathf.RoundToInt(c.col.r * 255) << 16) | (Mathf.RoundToInt(c.col.g * 255) << 8) | Mathf.RoundToInt(c.col.b * 255), mods = c.mods != null ? c.mods.Clone() : null, hp = Mathf.Max(30, Mathf.Round(c.hp)) };
++        static StoredCar Rec(Car c) => new StoredCar { type = c.type, col = (Mathf.RoundToInt(c.col.r * 255) << 16) | (Mathf.RoundToInt(c.col.g * 255) << 8) | Mathf.RoundToInt(c.col.b * 255), mods = c.mods != null ? c.mods.Clone() : null, hp = Mathf.Max(30, Mathf.Round(c.hp)), fuel = c.fuel };
+         void StoreCar(ShopPoint H)
+         {
+             var c = G.playerCar; if (c == null) return; var Ls = HomeOf(H).cars; Ls.Add(Rec(c));
+@@ -420,14 +420,14 @@ namespace Khaleej
+             var Ls = HomeOf(H).cars; if (i >= Ls.Count) return; var r = Ls[i]; Ls.RemoveAt(i);
+             float a = Mathf.Atan2(H.z - H.cz, H.x - H.cx);
+             var c = G.traffic.Spawn(r.type, H.x, H.z, a, Driver.Player, GameData.Hex(r.col), r.mods);
+-            c.hp = r.hp; c.keep = true; c.nos = 1; G.player.x = H.x; G.player.z = H.z; G.playerCar = c; G.lastCar = c; G.rig.camYaw = a;
++            c.hp = r.hp; c.fuel = r.fuel; c.keep = true; c.nos = 1; G.owner.Adopt(c); G.player.x = H.x; G.player.z = H.z; G.playerCar = c; G.lastCar = c; G.rig.camYaw = a;
+             G.Toast(c.s.name, "Out of your garage");
+         }
+         void Sleep()
+         {
+             if (G.police.wanted > 0) { G.Toast("You cannot sleep while wanted", "Lose the police first"); return; }
+-            bool night = G.day.tod >= .75f || G.day.tod < .25f; if (night && G.day.tod >= .75f) G.phone.dayN++;
+-            G.day.tod = night ? .27f : .75f; G.life.hp = 100; G.life.hunger = Mathf.Max(10, G.life.hunger - 15);
++            bool night = G.day.tod >= .75f || G.day.tod < .25f;          // the day counter moves on by itself when the clock passes midnight
++            G.day.tod = night ? .27f : .75f; G.life.hp = 100; G.life.hunger = Mathf.Max(10, G.life.hunger - 15); G.daily.Sleep();
+             G.Toast(night ? "You wake up at sunrise" : "You nap until sunset", "Fully rested · checkpoint saved"); G.Save(false); dirty = true;
+         }
+     }
+diff --git a/Assets/Khaleej/Scripts/Systems/TrafficLaw.cs b/Assets/Khaleej/Scripts/Systems/TrafficLaw.cs
+new file mode 100644
+index 0000000..362918f
+--- /dev/null
++++ b/Assets/Khaleej/Scripts/Systems/TrafficLaw.cs
+@@ -0,0 +1,180 @@
++// Traffic law, Gulf style: speed limits (80 in town, 120 on highways, 80 on highways in a sandstorm or
++// fog), fixed speed cameras with the usual 20 km/h buffer, red-light cameras at city junctions, phone
++// use at the wheel, black points on the driving licence (24 points = suspended), patrols that pull you
++// over for a ticket instead of arresting you, and fines sent to your phone by Shurta · Traffic.
++using System.Collections.Generic;
++using UnityEngine;
++
++namespace Khaleej
++{
++    public class TrafficLaw
++    {
++        public int points, suspendTo, cleanDay = 1;    // suspendTo: licence back on this day
++        public int Limit { get; private set; }
++        public bool Suspended => suspendTo > G.phone.dayN;
++        public bool trafficStar;                     // the current 1-star chase is only a traffic stop
++        public readonly List<string> record = new List<string>();
++        int pendingFine, pendingPts; string pendingWhy;
++        float stopT, phoneCD, witnessCD, suspCD;
++        int lastTx = -999, lastTy = -999, lastDay;
++        static Contact shurta;
++        public static Contact Shurta => shurta ?? (shurta = new Contact("shurta", "Shurta · Traffic", "Traffic police", "#1f4e9c", "ش", new string[0]));
++        GameManager G => GameManager.I;
++
++        // ---------------- cameras ----------------
++        class Cam { public float x, z, a; public Transform go; public float cd; }
++        readonly List<Cam> cams = new List<Cam>();
++        Transform camRoot; Material poleM, boxM, lensM;
++
++        public TrafficLaw()
++        {
++            camRoot = new GameObject("SpeedCameras").transform;
++            for (int y = 1; y < World.MH - 1; y++)
++                for (int x = 1; x < World.MW - 1; x++)
++                {
++                    if (!World.IsRoad(x, y)) continue;
++                    bool ew = World.IsRoad(x - 1, y) && World.IsRoad(x + 1, y) && !World.IsRoad(x, y - 1) && !World.IsRoad(x, y + 1);
++                    bool ns = World.IsRoad(x, y - 1) && World.IsRoad(x, y + 1) && !World.IsRoad(x - 1, y) && !World.IsRoad(x + 1, y);
++                    if (!ew && !ns) continue;
++                    bool city = World.CID[World.I(x, y)] >= 0; uint h = (uint)(x * 73856093 ^ y * 19349663); if (h % (city ? 41u : 29u) != 0) continue;
++                    // on the verge, on the right of traffic heading +x / +z
++                    float cx = (x + .5f) * World.TS, cz = (y + .5f) * World.TS;
++                    int side = (h >> 8) % 2 == 0 ? 1 : -1; int sideTile = ew ? World.Tile(x, y + side) : World.Tile(x + side, y);
++                    if (sideTile == World.SEA) side = -side;
++                    cams.Add(new Cam { x = ew ? cx : cx + side * 5.8f, z = ew ? cz + side * 5.8f : cz, a = ew ? 0 : Mathf.PI / 2 });
++                }
++        }
++
++        public int CameraCount => cams.Count;
++
++        public static int LimitAt(float x, float z)
++        {
++            int tx = Mathf.FloorToInt(x / World.TS), ty = Mathf.FloorToInt(z / World.TS);
++            if (!World.IsRoad(tx, ty)) return 0;
++            bool city = World.CityAt(x, z) >= 0;
++            if (city) return 80;
++            return Weather.Bad ? 80 : 120;
++        }
++
++        void Visuals(Vector2 f)
++        {
++            if (poleM == null) { poleM = Mats.Solid(new Color(.55f, .57f, .6f)); boxM = Mats.Solid(new Color(.86f, .86f, .82f)); lensM = Mats.Emit(new Color(.1f, .1f, .14f)); }
++            foreach (var c in cams)
++            {
++                float d = Mathf.Abs(c.x - f.x) + Mathf.Abs(c.z - f.y);
++                if (c.go == null && d < 300)
++                {
++                    var go = new GameObject("speedcam").transform; go.SetParent(camRoot, false);
++                    float y = World.ElevAt(c.x, c.z); go.position = Coords.U(c.x, y, c.z); go.rotation = Coords.Heading(c.a);
++                    var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Object.Destroy(pole.GetComponent<Collider>()); pole.transform.SetParent(go, false);
++                    pole.transform.localPosition = new Vector3(0, 2.3f, 0); pole.transform.localScale = new Vector3(.2f, 2.3f, .2f); pole.GetComponent<Renderer>().sharedMaterial = poleM;
++                    var box = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(box.GetComponent<Collider>()); box.transform.SetParent(go, false);
++                    box.transform.localPosition = new Vector3(0, 4.7f, 0); box.transform.localScale = new Vector3(.6f, .7f, 1.1f); box.GetComponent<Renderer>().sharedMaterial = boxM;
++                    foreach (int s in new[] { 1, -1 })
++                    {
++                        var lens = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(lens.GetComponent<Collider>()); lens.transform.SetParent(go, false);
++                        lens.transform.localPosition = new Vector3(0, 4.75f, s * .56f); lens.transform.localScale = new Vector3(.4f, .35f, .04f); lens.GetComponent<Renderer>().sharedMaterial = lensM;
++                    }
++                    c.go = go;
++                }
++                else if (c.go != null && d > 380) { Object.Destroy(c.go.gameObject); c.go = null; }
++            }
++        }
++
++        // ---------------- offences ----------------
++        static (int fine, int pts, string what) SpeedFine(int over)
++        {
++            if (over > 80) return (1000, 12, "more than 80 km/h over the limit");
++            if (over > 60) return (500, 6, "more than 60 km/h over the limit");
++            if (over > 50) return (350, 6, "more than 50 km/h over the limit");
++            if (over > 40) return (250, 0, "more than 40 km/h over the limit");
++            if (over > 30) return (200, 0, "more than 30 km/h over the limit");
++            return (100, 0, "more than 20 km/h over the limit");
++        }
++
++        public void Offence(int fine, int pts, string why, bool camera)
++        {
++            int paid = Mathf.Min(G.money, fine); G.money -= paid; if (paid > 0) G.phone.AddTxn(-paid, "Traffic fine · " + why);
++            points += pts; cleanDay = G.phone.dayN;
++            record.Insert(0, "Day " + G.phone.dayN + " · " + why + " · $" + fine + (pts > 0 ? " · " + pts + " pts" : "")); if (record.Count > 30) record.RemoveAt(record.Count - 1);
++            G.hud.Notify(Shurta, (camera ? "Camera ticket: " : "Ticket: ") + why + ". Fine $" + fine + (pts > 0 ? ", " + pts + " black points (" + points + "/24)" : "") + (paid < fine ? ". Unpaid $" + (fine - paid) + " added to your record." : "."), () => G.phone.Open("sayyarati", null));
++            if (points >= 24 && !Suspended)
++            {
++                suspendTo = G.phone.dayN + 2; points = 0;
++                G.Later(4.5f, () => G.hud.Notify(Shurta, "Your driving licence is suspended for 2 days (24 black points). Driving now means arrest.", null));
++                G.Toast("Licence suspended", "24 black points · 2 days without a licence");
++            }
++        }
++
++        // ---------------- per frame ----------------
++        public void Tick(float dt, GameManager g)
++        {
++            var f = g.Focus; Visuals(f);
++            // a clean day takes 2 points off; a suspension ends by itself
++            if (g.phone.dayN != lastDay)
++            {
++                if (lastDay > 0 && g.phone.dayN > cleanDay && points > 0) { points = Mathf.Max(0, points - 2); cleanDay = g.phone.dayN; }
++                if (lastDay > 0 && suspendTo == g.phone.dayN) g.hud.Notify(Shurta, "Your driving licence is valid again. Drive safely.", null);
++                lastDay = g.phone.dayN;
++            }
++            foreach (var c in cams) if (c.cd > 0) c.cd -= dt;
++            var car = g.playerCar;
++            if (car == null || car.dead) { Limit = 0; stopT = 0; TrafficStop(g, null, dt); return; }
++            Limit = LimitAt(car.x, car.z);
++            if (g.police.safeMode) return;
++            int kmh = Mathf.RoundToInt(car.Speed * 3.6f);
++            bool emergency = car.type == "police" || car.type == "interceptor" || car.responder;
++
++            // speed cameras: the box fires at anything 20 km/h over
++            if (Limit > 0 && kmh > Limit + 20 && !emergency)
++                foreach (var c in cams)
++                {
++                    if (c.cd > 0 || Mathf.Abs(c.x - car.x) > 14 || Mathf.Abs(c.z - car.z) > 14) continue;
++                    c.cd = 20; g.hud.Flash(Color.white); AudioFx.Chime();
++                    var F = SpeedFine(kmh - Limit); Offence(F.fine, F.pts, "Speeding at " + kmh + " km/h in a " + Limit + " zone (" + F.what + ")", true);
++                    break;
++                }
++
++            // red light: rolling into a city junction against a red signal
++            int tx = Mathf.FloorToInt(car.x / World.TS), ty = Mathf.FloorToInt(car.z / World.TS);
++            if ((tx != lastTx || ty != lastTy) && World.IsCore(tx, ty) && !World.IsCore(lastTx, lastTy) && Mathf.Abs(tx - lastTx) + Mathf.Abs(ty - lastTy) == 1 && kmh > 12 && !emergency && !car.strobeOn)
++            {
++                bool ew = tx != lastTx;
++                if (TrafficLights.State(ew) == 0) { g.hud.Flash(new Color(1, .3f, .25f)); Offence(350, 12, "Jumping a red light", true); }
++            }
++            lastTx = tx; lastTy = ty;
++
++            // patrols notice: phone at the wheel, very fast driving, driving while suspended
++            Car cop = null; float cd = 70;
++            foreach (var o in g.traffic.cars) if (o.type == "police" && o.drv == Driver.Cop && !o.chase && !o.dead) { float d = Rng.Dist(o.x, o.z, car.x, car.z); if (d < cd) { cd = d; cop = o; } }
++            if (phoneCD > 0) phoneCD -= dt; if (witnessCD > 0) witnessCD -= dt; if (suspCD > 0) suspCD -= dt;
++            if (cop != null && g.police.wanted == 0 && !emergency)
++            {
++                if (g.phone.open && kmh > 15 && phoneCD <= 0 && cd < 45) { phoneCD = 60; Offence(200, 4, "Using a phone while driving", false); }
++                if (Limit > 0 && kmh > Limit + 30 && witnessCD <= 0) { witnessCD = 30; Pend(SpeedFine(kmh - Limit), "Speeding at " + kmh + " km/h"); g.police.AddWanted(1, "Speeding past a patrol", 20, true); trafficStar = g.police.wanted == 1; }
++                if (Suspended && suspCD <= 0 && cd < 40) { suspCD = 30; g.police.AddWanted(2, "Driving with a suspended licence", 20, true); trafficStar = false; }
++                if (car.stolen && car.reportAt >= 0 && g.tSec > car.reportAt && cd < 50 && !car.resprayed) { g.police.AddWanted(2, "Driving a car reported stolen", 30, true); trafficStar = false; }
++            }
++            TrafficStop(g, car, dt);
++        }
++
++        void Pend((int fine, int pts, string what) F, string why) { pendingFine = F.fine; pendingPts = F.pts; pendingWhy = why; }
++
++        /// One star for a traffic offence: pull over, stop, and the patrol writes a ticket instead of arresting you.
++        void TrafficStop(GameManager g, Car car, float dt)
++        {
++            if (g.police.wanted != 1) { trafficStar = false; stopT = 0; return; }
++            if (!trafficStar || car == null) return;
++            bool close = false; foreach (var o in g.traffic.cars) if (o.chase && !o.dead && Rng.Dist(o.x, o.z, car.x, car.z) < 15) close = true;
++            if (close && car.Speed < 1.5f) stopT += dt; else stopT = Mathf.Max(0, stopT - dt);
++            if (stopT > 1.2f)
++            {
++                stopT = 0; trafficStar = false; g.police.Clear(g);
++                int fine = 150 + pendingFine; Offence(fine, pendingPts, (pendingWhy ?? "Traffic stop") + " · pulled over by a patrol", false); pendingFine = pendingPts = 0; pendingWhy = null;
++                g.Toast("Pulled over", "Ticket written · drive safely");
++            }
++        }
++
++        public void Clear() { points = 0; suspendTo = 0; record.Clear(); trafficStar = false; cleanDay = 1; lastDay = 0; }
++    }
++}
+diff --git a/Assets/Khaleej/Scripts/UI/HUD.cs b/Assets/Khaleej/Scripts/UI/HUD.cs
+index 2f1e729..f4ea4f8 100644
+--- a/Assets/Khaleej/Scripts/UI/HUD.cs
++++ b/Assets/Khaleej/Scripts/UI/HUD.cs
+@@ -25,7 +25,7 @@ namespace Khaleej
+         Texture2D mapTex;
+         public Texture2D MapTex => mapTex;
+         public RectTransform Root => root;
+-        Image nosFill;
++        Image nosFill, fuelFill, enFill; Text limT, enL, infoT; RectTransform limRt;
+         public bool MapOpen => mapPanel != null && mapPanel.gameObject.activeSelf;
+         public bool MenuOpen => menu != null && menu.gameObject.activeSelf;
+         public bool CafeOpen => cafeRt != null && cafeRt.gameObject.activeSelf;
+@@ -60,15 +60,17 @@ namespace Khaleej
+             UIKit.Img(locRt, UIKit.Panel, UIKit.Round); loc = UIKit.Label(locRt, "", 14, TextAnchor.MiddleLeft, null, FontStyle.Bold); ((RectTransform)loc.transform).offsetMin = new Vector2(9, 0);
+ 
+             // ---- top right ----
+-            tr = UIKit.R(root, "tr", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-10, -10), new Vector2(200, 230));
++            tr = UIKit.R(root, "tr", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-10, -10), new Vector2(200, 282));
+             var mb = UIKit.MakeButton(tr, "Menu", () => g.OpenMenu(), new Vector2(96, 32), UIKit.Panel, 14);
+             Pin((RectTransform)mb.transform, 0);
+             clock = Chip(tr, 40, 30, 20); money = Chip(tr, 76, 36, 26); money.color = new Color(.62f, .94f, .66f);
+             hpFill = Bar(tr, 118, "♥", new Color(1, .35f, .35f), out wtL);
+             hgFill = Bar(tr, 144, "FOOD", new Color(.95f, .76f, .19f), out hgL);
+-            var st = UIKit.R(tr, "stars", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, -170), new Vector2(150, 24));
++            enFill = Bar(tr, 170, "ZZZ", new Color(.55f, .75f, 1f), out enL);
++            var st = UIKit.R(tr, "stars", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, -196), new Vector2(150, 24));
+             starsT = UIKit.Label(st, "", 20, TextAnchor.MiddleRight, new Color(1, .85f, .3f), FontStyle.Bold);
+-            lmk = Chip(tr, 196, 24, 13);
++            lmk = Chip(tr, 222, 24, 13);
++            infoT = Chip(tr, 250, 24, 11); ((RectTransform)infoT.transform.parent).sizeDelta = new Vector2(190, 24);
+ 
+             // ---- top centre: job and GPS ----
+             misRt = UIKit.R(root, "mis", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -10), new Vector2(480, 46));
+@@ -84,11 +86,18 @@ namespace Khaleej
+             var nxr = (RectTransform)nx.transform; nxr.anchorMin = nxr.anchorMax = new Vector2(1, .5f); nxr.pivot = new Vector2(1, .5f); nxr.anchoredPosition = new Vector2(-6, 0);
+ 
+             // ---- bottom right: speed ----
+-            br = UIKit.R(root, "br", new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-14, 14), new Vector2(170, 66));
++            br = UIKit.R(root, "br", new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-14, 14), new Vector2(170, 76));
+             if (DeviceProfile.Touch) { br.anchorMin = br.anchorMax = new Vector2(1, 1); br.pivot = new Vector2(1, 1); br.anchoredPosition = new Vector2(-220, -10); }
+             UIKit.Img(br, UIKit.Panel, UIKit.Round);
+             spd = UIKit.Label(br, "0", 28, TextAnchor.UpperCenter, null, FontStyle.Bold); ((RectTransform)spd.transform).offsetMax = new Vector2(0, -4);
+-            carName = UIKit.Label(br, "", 11, TextAnchor.LowerCenter, new Color(1, 1, 1, .8f)); ((RectTransform)carName.transform).offsetMin = new Vector2(0, 12);
++            carName = UIKit.Label(br, "", 11, TextAnchor.LowerCenter, new Color(1, 1, 1, .8f)); ((RectTransform)carName.transform).offsetMin = new Vector2(0, 20);
++            var fb = UIKit.R(br, "fuel", new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), new Vector2(0, 13), new Vector2(-20, 4)); UIKit.Img(fb, new Color(0, 0, 0, .4f));
++            var ff = UIKit.R(fb, "f", Vector2.zero, Vector2.one, new Vector2(0, .5f), Vector2.zero, Vector2.zero); fuelFill = UIKit.Img(ff, new Color(1, .62f, .2f));
++            // speed-limit sign to the left of the speed panel
++            limRt = UIKit.R(br, "limit", new Vector2(0, 1), new Vector2(0, 1), new Vector2(1, 1), new Vector2(-6, 0), new Vector2(44, 44));
++            UIKit.Img(limRt, new Color(.86f, .1f, .1f), UIKit.Circle);
++            var lw = UIKit.R(limRt, "w", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(34, 34)); UIKit.Img(lw, Color.white, UIKit.Circle);
++            limT = UIKit.Label(lw, "", 15, TextAnchor.MiddleCenter, new Color(.08f, .08f, .1f), FontStyle.Bold); var lsh = limT.GetComponent<Shadow>(); if (lsh) lsh.enabled = false;
+             var chb = UIKit.R(br, "hp", new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), new Vector2(0, 6), new Vector2(-20, 5)); UIKit.Img(chb, new Color(0, 0, 0, .4f));
+             var chf = UIKit.R(chb, "f", Vector2.zero, Vector2.one, new Vector2(0, .5f), Vector2.zero, Vector2.zero); carHp = UIKit.Img(chf, new Color(.49f, .88f, .54f));
+             var nb = UIKit.R(br, "nos", new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), new Vector2(0, 0), new Vector2(-20, 4)); UIKit.Img(nb, new Color(0, 0, 0, .4f));
+@@ -419,6 +428,16 @@ namespace Khaleej
+             starsT.text = Police.Stars(w) + "<color=#ffffff40>" + Police.Stars(5 - w) + "</color>";
+             starsT.enabled = !(w > 0 && g.police.seen && Time.time % .5f < .2f);
+             lmk.text = "Landmarks " + g.found.Count + "/" + GameData.W.landmarks.Length;
++            if (g.daily != null)
++            {
++                float en = g.daily.energy; Fill(enFill, en / 100f, en > 40 ? new Color(.55f, .75f, 1f) : en > 15 ? new Color(1, .54f, .24f) : new Color(1, .16f, .16f));
++                enL.text = en > 70 ? "Rested" : en > 40 ? "OK" : en > 15 ? "Tired" : "Exhausted";
++                if (Time.frameCount % 20 == 0)
++                {
++                    var np = g.daily.NextPrayer;
++                    infoT.text = g.daily.DayName.Substring(0, 3) + " · " + Weather.Temp(g.day) + "° " + Weather.Label + " · " + np.n + " " + DailyLife.Hhmm(np.tod) + (g.law.points > 0 || g.law.Suspended ? " · " + (g.law.Suspended ? "<color=#ff6b5a>NO LICENCE</color>" : g.law.points + " pts") : "");
++                }
++            }
+ 
+             var mt = g.jobs.Text(); misRt.gameObject.SetActive(mt != null); if (mt != null) mis.text = mt;
+             NavPanel(g);
+@@ -428,6 +447,10 @@ namespace Khaleej
+                 spd.text = Mathf.RoundToInt(Mathf.Abs(c.FwdSpeed) * 3.6f) + "<size=12> km/h</size>"; carName.text = c.s.name;
+                 Fill(carHp, Mathf.Clamp01(c.hp / 100f), c.hp > 50 ? new Color(.49f, .88f, .54f) : c.hp > 25 ? new Color(.95f, .76f, .19f) : new Color(1, .35f, .29f));
+                 bool hasNos = c.mods != null && c.mods.nitro; nosFill.transform.parent.gameObject.SetActive(hasNos); if (hasNos) Fill(nosFill, c.nos, new Color(.3f, .75f, 1f));
++                Fill(fuelFill, c.fuel, c.fuel > .2f ? new Color(1, .62f, .2f) : (Time.time % .8f < .4f ? new Color(1, .2f, .15f) : new Color(.5f, .1f, .08f)));
++                int lim = g.law != null ? g.law.Limit : 0; limRt.gameObject.SetActive(lim > 0); if (lim > 0) limT.text = lim.ToString();
++                if (lim > 0) { int kmh = Mathf.RoundToInt(Mathf.Abs(c.FwdSpeed) * 3.6f); spd.color = kmh > lim + 20 ? new Color(1, .35f, .3f) : kmh > lim ? new Color(1, .8f, .3f) : Color.white; } else spd.color = Color.white;
++                carName.text = c.s.name + (c.fuel <= 0 ? " · <color=#ff6b5a>EMPTY</color>" : c.flat != 0 ? " · <color=#ffb347>FLAT</color>" : c.stallT > 0 ? " · <color=#ff6b5a>STALLED</color>" : "");
+             }
+ 
+             // buttons and hint (port of hud())
+diff --git a/Assets/Khaleej/Scripts/UI/PhoneArt.cs b/Assets/Khaleej/Scripts/UI/PhoneArt.cs
+index cd6debb..a0eb365 100644
+--- a/Assets/Khaleej/Scripts/UI/PhoneArt.cs
++++ b/Assets/Khaleej/Scripts/UI/PhoneArt.cs
+@@ -153,6 +153,7 @@ namespace Khaleej
+                     sd = Mathf.Max(sd, -Box(p, new Vector2(64, 60), new Vector2(14, 3), 2));
+                     break;
+                 case "tawseel":      // car
++                case "sayyarati":
+                     {
+                         float body = Mathf.Min(Box(p, new Vector2(64, 58), new Vector2(42, 14), 10), Box(p, new Vector2(64, 76), new Vector2(26, 14), 11));
+                         float wells = Mathf.Min(Circle(p, new Vector2(40, 44), 14), Circle(p, new Vector2(88, 44), 14));
+diff --git a/Assets/Khaleej/Scripts/UI/PhoneUI.cs b/Assets/Khaleej/Scripts/UI/PhoneUI.cs
+index 2a736c3..2db68ad 100644
+--- a/Assets/Khaleej/Scripts/UI/PhoneUI.cs
++++ b/Assets/Khaleej/Scripts/UI/PhoneUI.cs
+@@ -263,6 +263,7 @@ namespace Khaleej
+                 case "lugma": Lugma(); break;
+                 case "tawseel": Tawseel(); break;
+                 case "wallet": Wallet(); break;
++                case "sayyarati": Sayyarati(); break;
+                 default: Home(); break;
+             }
+         }
+@@ -275,13 +276,14 @@ namespace Khaleej
+             var clock = T(wd, ph.Clock, 44, Color.white, FontStyle.Bold, TextAnchor.UpperLeft);
+             ((RectTransform)clock.transform).offsetMin = new Vector2(16, 0); ((RectTransform)clock.transform).offsetMax = new Vector2(-12, -8);
+             var day = System.DateTime.Now;
+-            var info = T(wd, "<b>" + day.ToString("dddd d MMMM") + "</b>\n31°C  Clear · Khaleej", 12, new Color(1, 1, 1, .88f), FontStyle.Normal, TextAnchor.LowerLeft);
++            var info = T(wd, "<b>" + day.ToString("dddd d MMMM") + "</b>\n" + Weather.Temp(GameManager.I.day) + "°C  " + Weather.Label + " · " + GameManager.I.daily.NextPrayer.n + " " + DailyLife.Hhmm(GameManager.I.daily.NextPrayer.tod), 12, new Color(1, 1, 1, .88f), FontStyle.Normal, TextAnchor.LowerLeft);
+             ((RectTransform)info.transform).offsetMin = new Vector2(16, 12);
+             var grid = UIKit.R(content, "apps", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), new Vector2(0, -136), new Vector2(-12, 200));
+             var gl = grid.gameObject.AddComponent<GridLayoutGroup>(); gl.cellSize = new Vector2(70, 86); gl.spacing = new Vector2(0, 8); gl.childAlignment = TextAnchor.UpperLeft; gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount; gl.constraintCount = 4;
+             App(grid, "explore", "Explore", GameData.Hex(0xd0525a), 0, true);
+             App(grid, "lugma", "Lugma", GameData.Hex(0xe8601f), ph.deliv != null ? 1 : 0, true);
+             App(grid, "tawseel", "Taws'eel", GameData.Hex(0x12b886), GameManager.I.tawseel.Active ? 1 : 0, true);
++            { int imp = 0; foreach (var r in GameManager.I.owner.cars) if (r.impound) imp++; App(grid, "sayyarati", "Sayyarati", GameData.Hex(0x1f4e9c), imp, true); }
+             // page dots
+             var dots = UIKit.R(content, "dots", new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 100), new Vector2(40, 8));
+             for (int i = 0; i < 3; i++)
+@@ -717,6 +719,72 @@ namespace Khaleej
+         }
+ 
+         // ---------------- Wallet ----------------
++        // ---------------- Sayyarati: licence, my cars, insurance, impound, dealership ----------------
++        bool dealerOpen;
++        void Sayyarati()
++        {
++            var g = GameManager.I; var O = g.owner; var law = g.law; Color Ac = GameData.Hex(0x1f4e9c);
++            Header("Sayyarati", "سيارتي · cars & licence", "home", Ac, Color.white);
++            var L = ScrollBody();
++            // licence card
++            var lic = Box(L, true, 4, new RectOffset(16, 16, 12, 12), law.Suspended ? GameData.Hex(0x8a1c1c) : GameData.Hex(0x1f4e9c)); LE(lic, ph: 112);
++            T(lic, "<b>DRIVING LICENCE</b>", 11, new Color(1, 1, 1, .8f));
++            T(lic, law.Suspended ? "<b>SUSPENDED</b> until day " + law.suspendTo : "<b>Valid</b> · " + g.daily.DayName + ", day " + g.phone.dayN, 18, Color.white);
++            T(lic, "Black points " + law.points + " / 24 · two points come off each clean day", 12, new Color(1, 1, 1, .85f));
++            var bar = UIKit.R(lic, "pts", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); LE(bar, ph: 8); UIKit.Img(bar, new Color(1, 1, 1, .2f), PhoneArt.Round(4));
++            var bf = UIKit.R(bar, "f", Vector2.zero, new Vector2(Mathf.Clamp01(law.points / 24f), 1), new Vector2(0, .5f), Vector2.zero, Vector2.zero); UIKit.Img(bf, new Color(1, .7f, .3f), PhoneArt.Round(4));
++            if (law.record.Count > 0)
++            {
++                Section(L, "Traffic record");
++                var rc = ListCard(L); int n = 0;
++                foreach (var r in law.record) { if (n++ >= 6) break; var row = Row(rc, 46, 14); var t = T(row, r, 12, Ink); LE(t, fw: 1); }
++            }
++            // my cars
++            Section(L, "My cars (" + O.cars.Count + ")");
++            if (O.cars.Count == 0) { var e = T(L, "You do not own a car yet. Anything else you drive belongs to someone, and they will report it stolen. Buy one below.", 13, Sub, FontStyle.Italic); LE(e, ph: 54); }
++            else
++            {
++                var card = ListCard(L);
++                foreach (var r in new List<OwnedCar>(O.cars))
++                {
++                    var rr = r; var S = GameData.Specs[r.type]; var c = O.CarOf(r);
++                    var row = Row(card, 96, 54);
++                    Tile(row, GameData.Hex(r.col), "", 36);
++                    var col = Box(row, true, 3, new RectOffset(0, 0, 0, 0)); LE(col, fw: 1);
++                    string where = r.impound ? "<color=#d03030>Impounded</color>" : c != null && c == g.playerCar ? "Driving it now" : World.PlaceName(r.x, r.z) + " · " + (Rng.Dist(r.x, r.z, g.Focus.x, g.Focus.y) / 1000f).ToString("0.0") + " km";
++                    T(col, "<b>" + S.name + "</b>\n<size=11><color=#6b7480>" + where + " · body " + Mathf.RoundToInt(r.hp) + "% · fuel " + Mathf.RoundToInt(r.fuel * 100) + "%" + (r.insured ? " · insured" : "") + "</color></size>", 13, Ink);
++                    var acts = Box(col, false, 6, new RectOffset(0, 0, 0, 0)); LE(acts, ph: 28);
++                    if (r.impound) Btn(acts, "Release $" + Ownership.ImpoundFee, GameData.Hex(0xd03030), Color.white, () => { O.Release(rr); built = ""; }, -1, 28, 11);
++                    else if (c != g.playerCar) Btn(acts, "Locate", GameData.Hex(0x1a73e8), Color.white, () => O.Locate(rr), -1, 28, 11);
++                    Btn(acts, r.insured ? "Insured ✓" : "Insure $" + Ownership.Premium(r) + "/wk", r.insured ? GameData.Hex(0x25a35a) : GameData.Hex(0xe9e4dc), r.insured ? Color.white : Ink, () => { O.ToggleInsurance(rr); built = ""; }, -1, 28, 11);
++                    if (!r.impound) Btn(acts, "Sell $" + (O.SellPrice(r) / 1000f).ToString("0.#") + "k", GameData.Hex(0xe9e4dc), Ink, () => { O.Sell(rr); built = ""; }, -1, 28, 11);
++                }
++            }
++            // fuel
++            var pc = g.playerCar;
++            if (pc != null)
++            {
++                Section(L, "Fuel");
++                var fr = Box(L, false, 8, new RectOffset(12, 12, 8, 8), Color.white); LE(fr, ph: 48);
++                var ft = T(fr, "Tank " + Mathf.RoundToInt(pc.fuel * 100) + "% · " + Mathf.RoundToInt(pc.fuel * Fuel.Tank(pc)) + " of " + Fuel.Tank(pc) + " L", 13, Ink, FontStyle.Normal, TextAnchor.MiddleLeft); LE(ft, fw: 1);
++                Btn(fr, "Nearest station", GameData.Hex(0xe8913a), Color.white, () => { var s = Fuel.Nearest(pc.x, pc.z); if (s != null) { ph.Close(); g.SetWaypoint(s.Value); g.Toast("Route to the nearest fuel station", null); } }, 130, 30, 12);
++            }
++            // dealership
++            var dh = Box(L, false, 6, new RectOffset(4, 2, 10, 0));
++            var dt = T(dh, "<b>Dealership</b> · delivered to you", 15, Ink); LE(dt, fw: 1);
++            Btn(dh, dealerOpen ? "Hide" : "Browse", new Color(0, 0, 0, 0), GameData.Hex(0x1a73e8), () => { dealerOpen = !dealerOpen; built = ""; }, 80, 26, 12);
++            if (!dealerOpen) return;
++            var dc = ListCard(L);
++            foreach (var d in Ownership.Dealer)
++            {
++                if (!GameData.Specs.ContainsKey(d.type)) continue;
++                var S = GameData.Specs[d.type]; string ty = d.type; int price = d.price;
++                var row = Row(dc, 58, 14);
++                var t = T(row, "<b>" + S.name + "</b>\n<size=11><color=#6b7480>" + (string.IsNullOrEmpty(S.cls) ? "" : S.cls + " · ") + Mathf.RoundToInt(S.max * 3.6f) + " km/h" + (S.four == 1 ? " · 4x4" : "") + " · " + Fuel.Tank(ty) + " L</color></size>", 13, Ink); LE(t, fw: 1);
++                Btn(row, Rng.Money(price), g.money >= price ? GameData.Hex(0x25a35a) : GameData.Hex(0xb8bcc4), Color.white, () => { O.Buy(ty); built = ""; }, 96, 30, 12);
++            }
++        }
++
+         void Wallet()
+         {
+             var g = GameManager.I;
+diff --git a/Assets/Khaleej/Scripts/Vehicles/Car.cs b/Assets/Khaleej/Scripts/Vehicles/Car.cs
+index 8d875cb..ae13dcc 100644
+--- a/Assets/Khaleej/Scripts/Vehicles/Car.cs
++++ b/Assets/Khaleej/Scripts/Vehicles/Car.cs
+@@ -22,6 +22,8 @@ namespace Khaleej
+         public bool chase, flee, keep, parked, locked, coast;
+         public VehicleSpec sBase;
+         public float rev, stuck, deadT, id = Random.value * 1000f;
++        // realism: fuel (0..1 of the tank), ownership, punctured tyres (bits 1 FL, 2 FR, 4 RL, 8 RR), engine stalls, honking
++        public float fuel = Random.Range(.35f, .95f), reportAt = -1, stallT, blockT, burnT; public bool owned, stolen, reported, resprayed, insured, responder; public int flat;
+         // AI
+         public bool hasAi; public int aiTx, aiTy, aiDir; public float aiCruise = 11;
+ 
+@@ -53,17 +55,22 @@ namespace Khaleej
+         public float Speed => Mathf.Sqrt(vx * vx + vz * vz);
+ 
+         // ---------------- player / free physics (port of physics() and moveCar()) ----------------
++        public float thrIn;     // last throttle input (fuel use)
+         public void Physics(float thr, float steer, bool hb, float dt)
+         {
++            thrIn = thr;
+             float fx = Mathf.Cos(a), fz = Mathf.Sin(a);
+             float fs = vx * fx + vz * fz, ls = -vx * fz + vz * fx;
+             bool off = World.Offroad(x, z), bo = boost && thr > 0;
+-            float max = s.max * (off ? s.off : 1) * (bo ? 1.35f : 1);
+-            if (thr > 0) { if (fs < -1) fs += s.acc * 2.2f * thr * dt; else if (fs < max) fs += s.acc * thr * dt * (bo ? 2.2f : 1); }
++            float eng = hp < 40 ? Mathf.Lerp(.55f, 1f, hp / 40f) : 1f, tyre = flat != 0 ? .68f : 1f;
++            float max = s.max * (off ? s.off : 1) * (bo ? 1.35f : 1) * eng * tyre * Weather.GripK;
++            if (thr > 0) { if (fs < -1) fs += s.acc * 2.2f * thr * dt; else if (fs < max) fs += s.acc * eng * thr * dt * (bo ? 2.2f : 1); }
+             else if (thr < 0) { if (fs > 1) fs += s.acc * 2.4f * thr * dt; else if (fs > -max * .35f) fs += s.acc * .7f * thr * dt; }
+             else fs *= Mathf.Exp(-.35f * dt);
+             if (fs > max) fs -= (fs - max) * 3 * dt;
+             float grip = off ? s.grip * (s.offGrip > 0 ? s.offGrip : .6f) : s.grip;
++            if (flat != 0) { grip *= .72f; float pull = (((flat & 1) != 0 || (flat & 4) != 0) ? -1 : 0) + (((flat & 2) != 0 || (flat & 8) != 0) ? 1 : 0); a += pull * .05f * dt * Mathf.Clamp(fs / 10, -1, 1); }
++            grip *= Weather.GripK;
+             if (hb) { fs *= Mathf.Exp(-1.1f * dt); grip = 1.1f; }
+             ls *= Mathf.Exp(-grip * dt);
+             steerV += (steer - steerV) * Mathf.Min(1, dt * 7);
+@@ -86,6 +93,11 @@ namespace Khaleej
+             else { x = nx; z = nz; }
+             bump = Mathf.Max(bump, CollideStatic());
+             if (bump > 9) Damage((bump - 9) * 2.5f);
++            // a hard hit can burst a tyre
++            if (bump > 14 && flat != 15 && Random.value < .3f)
++            {
++                int bit = 1 << Random.Range(0, 4); if ((flat & bit) == 0) { flat |= bit; if (drv == Driver.Player) GameManager.I.Toast("Tyre burst!", "The car pulls to one side · repair it at Al-Khaleej Garage"); }
++            }
+         }
+ 
+         /// The body as a chain of circles against buildings and walls (port of carCollideB).
+@@ -111,6 +123,7 @@ namespace Khaleej
+             d *= ModData.DamageFactor(mods);
+             hp -= d;
+             if (drv == Driver.Player && d > 4) GameManager.I.life.Hurt(d * .35f, "accident");
++            GameManager.I.emergency?.OnCrash(this, d);
+             GameManager.I.jobs?.Hit(this, d);
+             if (d > 3 && drv == Driver.Player) GameManager.I.Shake(Mathf.Min(1.2f, d * .06f));
+             if (hp <= 0) Explode();
+@@ -118,7 +131,7 @@ namespace Khaleej
+ 
+         void Explode()
+         {
+-            dead = true; hp = 0; vx *= .3f; vz *= .3f;
++            dead = true; hp = 0; vx *= .3f; vz *= .3f; burnT = 90;
+             foreach (var m in view.paint) VehicleFactory.SetColour(m, new Color(.17f, .16f, .15f));
+             foreach (var r in view.root.GetComponentsInChildren<Renderer>())
+             {
+@@ -126,6 +139,7 @@ namespace Khaleej
+                 for (int i = 0; i < mats.Length; i++) VehicleFactory.SetColour(mats[i], new Color(.17f, .16f, .15f));
+                 r.materials = mats;
+             }
++            GameManager.I.emergency?.OnFire(this);
+             if (drv == Driver.Player) GameManager.I.OnPlayerCarDestroyed(this);
+             if (drv != Driver.Player) drv = Driver.None;
+         }
+@@ -169,21 +183,25 @@ namespace Khaleej
+             aiCruise = World.Inb(nx, ny) && World.CID[World.I(nx, ny)] >= 0 ? 11 : 21;
+         }
+ 
+-        public void AiDrive(float dt, System.Collections.Generic.List<Car> cars, Vector2 playerPos, bool playerOnFoot)
++        public void AiDrive(float dt, System.Collections.Generic.List<Car> cars, Vector2 playerPos, bool playerOnFoot, System.Collections.Generic.List<Ped> peds = null)
+         {
+             if (!hasAi) { InitAI(); if (!hasAi) { spd *= .9f; return; } }
+             float tx = (aiTx + .5f) * World.TS, tz = (aiTy + .5f) * World.TS, dx = tx - x, dz = tz - z, d = Mathf.Sqrt(dx * dx + dz * dz);
+             if (d < 4) { NextTile(); return; }
+             float df = World.AngDiff(Mathf.Atan2(dz, dx), a);
+             a += Mathf.Clamp(df, -2.4f * dt, 2.4f * dt);
+-            float cruise = aiCruise * (type == "scooter" ? 1.45f : 1);
++            float cruise = aiCruise * (type == "scooter" ? 1.45f : 1) * Weather.TrafficK;
+             if (Mathf.Abs(df) > .6f) cruise *= .45f;
+             float fx = Mathf.Cos(a), fz = Mathf.Sin(a), look = 16 + (s.L > 6 ? 4 : 0);
+             bool Block(float ox, float oz) { ox -= x; oz -= z; float f = ox * fx + oz * fz; return f > 0 && f < look && Mathf.Abs(-ox * fz + oz * fx) < 3; }
+             // traffic lights at city junctions
+             int cx = Mathf.FloorToInt(x / World.TS), cy = Mathf.FloorToInt(z / World.TS);
+             if (type != "scooter" && World.IsCore(aiTx, aiTy) && !World.IsCore(cx, cy) && d < 16 && !TrafficLights.Green(aiDir)) cruise = 0;
+-            foreach (var o in cars) { if (o == this || Mathf.Abs(o.x - x) > 20 || Mathf.Abs(o.z - z) > 20) continue; if (Block(o.x, o.z)) { cruise = 0; break; } }
++            bool byPlayer = false;
++            foreach (var o in cars) { if (o == this || Mathf.Abs(o.x - x) > 20 || Mathf.Abs(o.z - z) > 20) continue; if (Block(o.x, o.z)) { cruise = 0; byPlayer = o.drv == Driver.Player; break; } }
++            if (peds != null && cruise > 0) foreach (var p in peds) { if (Mathf.Abs(p.x - x) > 18 || Mathf.Abs(p.z - z) > 18) continue; if (Block(p.x, p.z)) { cruise = 0; break; } }
++            // stuck behind the player for a few seconds: lean on the horn
++            if (byPlayer && Speed < 1) { blockT += dt; if (blockT > 3.5f) { blockT = -5; if (Rng.Dist(x, z, GameManager.I.Focus.x, GameManager.I.Focus.y) < 45) AudioFx.Horn(s.heavy == 1); } } else if (!byPlayer) blockT = Mathf.Min(blockT, 0);
+             if (playerOnFoot && Block(playerPos.x, playerPos.y)) cruise = 0;
+             if (wait > 0) { wait -= dt; cruise = 0; }
+             // high-beam flash and VIP strobe: move over and slow down, or wobble when dazzled (aiMods)
+@@ -218,7 +236,8 @@ namespace Khaleej
+             var t = view.root;
+             t.position = Coords.U(x, ey + bounce, z);
+             // nose up = negative pitch about the car's right axis in Unity
+-            t.rotation = Coords.Heading(a) * Quaternion.Euler(-(pitch + epitch) * Mathf.Rad2Deg, 0, -roll * Mathf.Rad2Deg);
++            float fr = flat == 0 ? 0 : ((((flat & 1) != 0 || (flat & 4) != 0) ? .035f : 0) - (((flat & 2) != 0 || (flat & 8) != 0) ? .035f : 0)), fp = flat == 0 ? 0 : (((flat & 3) != 0 ? .02f : 0) - ((flat & 12) != 0 ? .02f : 0));
++            t.rotation = Coords.Heading(a) * Quaternion.Euler(-(pitch + epitch - fp) * Mathf.Rad2Deg, 0, -(roll + fr) * Mathf.Rad2Deg);
+             float fsp = drv == Driver.Npc ? spd : FwdSpeed;
+             for (int i = 0; i < view.wheelSpin.Count; i++)
+             {
+diff --git a/Assets/Khaleej/Scripts/Vehicles/CarWear.cs b/Assets/Khaleej/Scripts/Vehicles/CarWear.cs
+new file mode 100644
+index 0000000..77ea1bd
+--- /dev/null
++++ b/Assets/Khaleej/Scripts/Vehicles/CarWear.cs
+@@ -0,0 +1,39 @@
++// Visible damage: grey smoke from a tired engine, black smoke when it is badly hurt, flames from a
++// wreck until the fire engine comes, and engine stalls when a car is close to dying.
++using UnityEngine;
++
++namespace Khaleej
++{
++    public static class CarWear
++    {
++        static float puffT;
++
++        public static void Tick(float dt, GameManager g)
++        {
++            puffT -= dt; bool puff = puffT <= 0; if (puff) puffT = .12f;
++            var f = g.Focus;
++            foreach (var c in g.traffic.cars)
++            {
++                if (c.burnT > 0) c.burnT -= dt * .5f;
++                if (!puff || Mathf.Abs(c.x - f.x) > 140 || Mathf.Abs(c.z - f.y) > 140) continue;
++                float fx = Mathf.Cos(c.a), fz = Mathf.Sin(c.a), hx = c.x + fx * c.s.L * .36f, hz = c.z + fz * c.s.L * .36f, y = c.ey + c.s.H * .8f;
++                if (c.dead)
++                {
++                    if (c.burnT > 0) { Fx.Puff(c.x + Rng.MR(-1, 1), c.ey + c.s.H, c.z + Rng.MR(-1, 1), Random.value < .5f ? new Color(1, .55f, .12f) : new Color(1, .82f, .3f), .5f, 1.1f, .6f); Fx.Puff(c.x, c.ey + c.s.H + 1, c.z, new Color(.08f, .08f, .08f), 1, 3.2f, 3); }
++                    else if (Random.value < .3f) Fx.Puff(c.x, c.ey + c.s.H, c.z, new Color(.3f, .3f, .3f), .6f, 2, 2.5f);
++                    continue;
++                }
++                if (c.hp < 12 && Random.value < .5f) Fx.Puff(hx, y, hz, new Color(1, .5f, .1f), .3f, .7f, .45f);
++                if (c.hp < 25) Fx.Puff(hx, y, hz, new Color(.1f, .1f, .1f), .4f, 1.8f, 1.8f);
++                else if (c.hp < 50 && Random.value < .5f) Fx.Puff(hx, y, hz, new Color(.72f, .72f, .72f), .3f, 1.3f, 1.4f);
++            }
++            // a dying engine cuts out now and then
++            var p = g.playerCar;
++            if (p != null && !p.dead)
++            {
++                if (p.stallT > 0) { p.stallT -= dt; if (p.stallT <= 0) g.Toast("Engine restarted", p.hp < 20 ? "Get it to a garage before it dies" : null); }
++                else if (p.hp < 20 && p.Speed > 2 && Random.value < dt * .05f) { p.stallT = 2.5f; g.Toast("The engine stalled!", "Smoking engine · repair at Al-Khaleej Garage"); }
++            }
++        }
++    }
++}
+diff --git a/Assets/Khaleej/Scripts/Vehicles/Police.cs b/Assets/Khaleej/Scripts/Vehicles/Police.cs
+index 2414ba3..7c2e57b 100644
+--- a/Assets/Khaleej/Scripts/Vehicles/Police.cs
++++ b/Assets/Khaleej/Scripts/Vehicles/Police.cs
+@@ -116,6 +116,7 @@ namespace Khaleej
+         void Busted(GameManager g)
+         {
+             int fine = Mathf.Min(g.money, 200 + wanted * 120);
++            g.owner.OnArrest(g.playerCar);
+             if (g.playerCar != null) g.ExitCar(true);
+             g.life.Fail("Arrested", "Fine $" + fine, fine, null);
+         }
+diff --git a/Assets/Khaleej/Scripts/Vehicles/Traffic.cs b/Assets/Khaleej/Scripts/Vehicles/Traffic.cs
+index 0c78180..44deddc 100644
+--- a/Assets/Khaleej/Scripts/Vehicles/Traffic.cs
++++ b/Assets/Khaleej/Scripts/Vehicles/Traffic.cs
+@@ -78,7 +78,10 @@ namespace Khaleej
+             }
+             bool inC = World.CityAt(tg.x, tg.y) >= 0; int npc = 0, parkedN = 0;
+             foreach (var c in cars) { if (c.chase) { } else if (c.drv == Driver.Npc || c.drv == Driver.Cop) npc++; if (c.parked) parkedN++; }
+-            if (npc < (inC ? DeviceProfile.TrafficCity : 8) && TryRoadSpot(tg, 120, 280, out float px, out float pz))
++            // rush hour, quiet nights, Friday mornings, prayer time in Saudi cities
++            float busy = g.daily != null ? g.daily.TrafficK : 1; if (DeviceProfile.Touch) busy = Mathf.Min(busy, 1);
++            int cap = Mathf.Max(2, Mathf.RoundToInt((inC ? DeviceProfile.TrafficCity : 8) * busy));
++            if (npc < cap && TryRoadSpot(tg, 120, 280, out float px, out float pz))
+             {
+                 float r = Random.value;
+                 string type = !inC && r < .22f ? "truck" : r < .07f ? "police" : r < .2f ? "taxi" : r < .4f ? "suv" : r < .48f ? "pickup" : r < .55f ? "sports" : r < .66f ? "lux" : r < .71f ? "bus" : r < .76f ? "truck" : r < .84f ? "van" : r < .9f ? "hatch" : r < .93f ? Rng.Pick(new[] { "utility", "dcab", "softtop", "retro" }) : "sedan";
+diff --git a/Assets/Khaleej/Scripts/World/Peds.cs b/Assets/Khaleej/Scripts/World/Peds.cs
+index dced7cd..6845c3e 100644
+--- a/Assets/Khaleej/Scripts/World/Peds.cs
++++ b/Assets/Khaleej/Scripts/World/Peds.cs
+@@ -80,21 +80,32 @@ namespace Khaleej
+                 }
+                 var pc = g.playerCar;
+                 if (p.kind != "camel" && pc != null && Rng.Dist(p.x, p.z, pc.x, pc.z) < 25 && pc.Speed > 14) p.panic = Mathf.Max(p.panic, 2.5f);
+-                float sp = p.kind == "camel" ? 1 : 1.3f; p.moving = true;
++                bool onRoad = p.kind != "camel" && World.TAt(p.x, p.z) == World.ROAD;
++                float sp = p.kind == "camel" ? 1 : onRoad ? 1.8f : 1.3f; p.moving = true;
+                 if (p.panic > 0) { p.panic -= dt; sp = 4.6f; p.a = Mathf.Atan2(p.z - tg.y, p.x - tg.x) + Mathf.Sin(p.id + g.tSec) * .5f; }
+                 else
+                 {
+                     p.tm -= dt;
++                    if (onRoad) p.tm = Mathf.Max(p.tm, .5f);           // crossing: no wandering about mid-road
+                     if (p.tm <= 0) { p.tm = Rng.MR(1.5f, 4.5f); p.a += Rng.MR(-1.1f, 1.1f); if (Random.value < .18f) p.idle = Rng.MR(1, 3.5f); }
+                     if (p.idle > 0) { p.idle -= dt; p.moving = false; continue; }
+                 }
+                 float nx = p.x + Mathf.Cos(p.a) * sp * dt, nz = p.z + Mathf.Sin(p.a) * sp * dt; int t = World.TAt(nx, nz);
+-                if (t == World.SEA || (p.kind == "camel" && World.CityAt(nx, nz) >= 0) || (p.panic <= 0 && p.kind != "camel" && t == World.ROAD && World.TAt(p.x, p.z) != World.ROAD && Random.value < .97f)) { p.a += Mathf.PI * Rng.MR(.6f, 1.4f); continue; }
++                if (t == World.SEA || (p.kind == "camel" && World.CityAt(nx, nz) >= 0) || (p.panic <= 0 && p.kind != "camel" && t == World.ROAD && World.TAt(p.x, p.z) != World.ROAD && !CrossHere(p, g))) { p.a += Mathf.PI * Rng.MR(.6f, 1.4f); continue; }
+                 p.x = nx; p.z = nz; p.walk += sp * dt * 1.6f;
+                 if (World.PointBlocked(p.x, p.z, .5f)) { float vx1 = 0, vz1 = 0; World.CollideB(ref p.x, ref p.z, ref vx1, ref vz1, false, .5f, 0); p.a += Rng.MR(1, 2.5f); }
+             }
+         }
+ 
++        /// Stepping off the kerb: now and then, square to the road, and not with a car bearing down.
++        static bool CrossHere(Ped p, GameManager g)
++        {
++            if (Random.value > .04f) return false;
++            float sx = Mathf.Round(Mathf.Cos(p.a)), sz = Mathf.Round(Mathf.Sin(p.a)); if (Mathf.Abs(sx) + Mathf.Abs(sz) != 1) return false;
++            foreach (var c in g.traffic.cars) if (!c.parked && c.Speed > 3 && Rng.Dist(c.x, c.z, p.x, p.z) < 22 + c.Speed) return false;
++            p.a = Mathf.Atan2(sz, sx); return true;
++        }
++
+         void Spawn(Vector2 tg)
+         {
+             int hum = 0, cam = 0; foreach (var p in list) if (p.kind == "camel") cam++; else hum++;
+@@ -127,6 +138,7 @@ namespace Khaleej
+                     if (!c.InBox(p.x, p.z, p.kind == "camel" ? .7f : .25f)) continue;
+                     // a slow knock gets you up again in a few seconds; a fast hit leaves the person lying in the road
+                     p.down = p.kind == "camel" ? 1.6f : sp > 12 ? 25f : 2.8f; p.vx = c.vx * .7f; p.vz = c.vz * .7f;
++                    if (p.kind != "camel" && sp > 12) g.emergency?.OnPedDown(p);
+                     float k = p.kind == "camel" ? .5f : .85f; c.vx *= k; c.vz *= k;
+                     if (p.kind == "camel") c.Damage(18);
+                     if (c == g.playerCar)
+diff --git a/Assets/Khaleej/Scripts/World/StreetFurniture.cs b/Assets/Khaleej/Scripts/World/StreetFurniture.cs
+index 97ca930..e55b4cf 100644
+--- a/Assets/Khaleej/Scripts/World/StreetFurniture.cs
++++ b/Assets/Khaleej/Scripts/World/StreetFurniture.cs
+@@ -25,6 +25,9 @@ namespace Khaleej
+         GameManager G => GameManager.I;
+         static int Key(float x, float z) => Mathf.FloorToInt(x / World.CHM) + Mathf.FloorToInt(z / World.CHM) * 64;
+ 
++        /// Fuel stations: the pumps from the map, grouped into forecourts.
++        public static readonly List<Vector2> Stations = new List<Vector2>();
++
+         public StreetFurniture()
+         {
+             var ta = Resources.Load<TextAsset>("Data/sf"); if (ta == null) return;
+@@ -36,6 +39,11 @@ namespace Khaleej
+                 string k = (string)e[0]; if (!INFO.ContainsKey(k)) continue;
+                 var s = new SF { k = k, x = (float)(double)e[1], z = (float)(double)e[2], a = (float)(double)e[3], course = (double)e[4] > 0, r = INFO[k].r };
+                 int key = Key(s.x, s.z); if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<SF>(); l.Add(s);
++                if (k == "pump")
++                {
++                    int hit = -1; for (int i = 0; i < Stations.Count; i++) if (Mathf.Abs(Stations[i].x - s.x) < 40 && Mathf.Abs(Stations[i].y - s.z) < 40) { hit = i; break; }
++                    if (hit < 0) Stations.Add(new Vector2(s.x, s.z));
++                }
+             }
+         }
+ 
+diff --git a/Assets/Khaleej/Scripts/World/Weather.cs b/Assets/Khaleej/Scripts/World/Weather.cs
+new file mode 100644
+index 0000000..57a2845
+--- /dev/null
++++ b/Assets/Khaleej/Scripts/World/Weather.cs
+@@ -0,0 +1,137 @@
++// Weather: clear skies, summer haze, sandstorms (shamal), coastal morning fog, winter rain and the
++// Dhofar khareef around Salalah (June to September). Runs after DayNight each frame and changes its
++// fog, sun and sky; slows traffic, cuts grip in the wet and draws rain and blowing dust around the camera.
++using System;
++using UnityEngine;
++
++namespace Khaleej
++{
++    public static class Weather
++    {
++        public enum Kind { Clear, Haze, Dust, Fog, Rain, Khareef }
++        public static Kind cur = Kind.Clear;
++        public static float amt;                 // 0..1 how far the current weather has built up
++        public static float GripK = 1, TrafficK = 1;
++        static Kind want = Kind.Clear;
++        static float nextChange = 90, windA;
++        static ParticleSystem rain, dust;
++        static Contact ncm;
++
++        public static bool Bad => amt > .5f && (cur == Kind.Dust || cur == Kind.Fog || cur == Kind.Rain || cur == Kind.Khareef);
++        public static string Name(Kind k) => k == Kind.Clear ? "Clear" : k == Kind.Haze ? "Hazy" : k == Kind.Dust ? "Sandstorm" : k == Kind.Fog ? "Fog" : k == Kind.Rain ? "Rain" : "Khareef drizzle";
++        public static string Label => Name(amt < .35f && want != cur ? want : cur);
++
++        /// Air temperature for the clock widget: Gulf seasons from the real calendar month.
++        public static int Temp(DayNight d)
++        {
++            int m = DateTime.Now.Month; float hot = Mathf.Cos((m - 7.5f) / 12f * Mathf.PI * 2) * .5f + .5f;   // 1 in July, 0 in January
++            float day = Mathf.Lerp(24, 45, hot), night = Mathf.Lerp(15, 32, hot), t = Mathf.Lerp(night, day, d.DayK);
++            if (cur == Kind.Rain || cur == Kind.Khareef) t -= 5 * amt; if (cur == Kind.Dust) t -= 2 * amt;
++            var f = GameManager.I != null ? GameManager.I.Focus : Vector2.zero; if (InDhofar(f.x, f.y)) t = Mathf.Min(t, 27);
++            return Mathf.RoundToInt(t);
++        }
++
++        static bool KhareefSeason { get { int m = DateTime.Now.Month; return m >= 6 && m <= 9; } }
++        static bool WinterSeason { get { int m = DateTime.Now.Month; return m >= 11 || m <= 3; } }
++        static bool InDhofar(float x, float z) => Rng.Dist(x, z, 2680, 1640) < 330;
++        static bool InDesert(float x, float z) => World.CityAt(x, z) < 0 && (Rng.Dist(x, z, 1900, 1500) < 520 || Rng.Dist(x, z, 1300, 600) < 300);
++
++        static Kind Roll(GameManager g)
++        {
++            var f = g.Focus; float tod = g.day.tod, r = UnityEngine.Random.value;
++            if (KhareefSeason && InDhofar(f.x, f.y)) return r < .8f ? Kind.Khareef : Kind.Fog;
++            bool morning = tod > .18f && tod < .36f, coast = World.CityAt(f.x, f.y) >= 0;
++            float dust = InDesert(f.x, f.y) ? .25f : .1f, fog = morning && coast ? .3f : 0, wet = WinterSeason ? .12f : 0;
++            if (r < fog) return Kind.Fog; r -= fog;
++            if (r < dust) return Kind.Dust; r -= dust;
++            if (r < wet) return Kind.Rain; r -= wet;
++            if (r < .22f) return Kind.Haze;
++            return Kind.Clear;
++        }
++
++        public static void Tick(float dt, GameManager g)
++        {
++            var f = g.Focus;
++            if (cur == Kind.Khareef && !InDhofar(f.x, f.y)) { want = Kind.Clear; nextChange = g.tSec + 200; }
++            if (cur != Kind.Khareef && KhareefSeason && InDhofar(f.x, f.y) && want != Kind.Khareef) { want = Kind.Khareef; nextChange = g.tSec + 400; }
++            if (g.tSec > nextChange) { want = Roll(g); nextChange = g.tSec + UnityEngine.Random.Range(240f, 600f); }
++            // fade the old weather out, switch, build the new one up
++            if (want != cur) { amt -= dt / 15f; if (amt <= 0) { amt = 0; cur = want; Announce(g); } }
++            else amt = Mathf.Min(1, amt + dt / 25f);
++            windA += Mathf.Sin(g.tSec * .05f) * dt * .02f;
++
++            float fogK = 1, sunK = 1; Color tint = RenderSettings.fogColor; float tintK = 0; GripK = 1; TrafficK = 1;
++            switch (cur)
++            {
++                case Kind.Haze: fogK = 2.2f; sunK = .85f; tint = new Color(.86f, .79f, .66f); tintK = .4f; break;
++                case Kind.Dust: fogK = 8f; sunK = .35f; tint = new Color(.74f, .58f, .4f); tintK = .85f; GripK = .95f; TrafficK = .7f; break;
++                case Kind.Fog: fogK = 6.5f; sunK = .55f; tint = new Color(.8f, .83f, .86f); tintK = .8f; TrafficK = .75f; break;
++                case Kind.Rain: fogK = 2.6f; sunK = .45f; tint = new Color(.52f, .56f, .62f); tintK = .75f; GripK = .78f; TrafficK = .8f; break;
++                case Kind.Khareef: fogK = 4.5f; sunK = .5f; tint = new Color(.7f, .76f, .73f); tintK = .8f; GripK = .85f; TrafficK = .8f; break;
++            }
++            float k = amt;
++            GripK = Mathf.Lerp(1, GripK, k); TrafficK = Mathf.Lerp(1, TrafficK, k);
++            float dark = g.day.DayK;
++            RenderSettings.fogDensity *= Mathf.Lerp(1, fogK, k);
++            RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, tint * Mathf.Lerp(.25f, 1, dark), tintK * k);
++            if (g.day.sun != null) g.day.sun.intensity *= Mathf.Lerp(1, sunK, k);
++            var cam = Camera.main; if (cam != null) cam.backgroundColor = RenderSettings.fogColor;
++            Particles(g, k);
++        }
++
++        static void Announce(GameManager g)
++        {
++            if (ncm == null) ncm = new Contact("ncm", "NCM Weather", "National weather centre", "#3a7bd5", "☁", new string[0]);
++            switch (cur)
++            {
++                case Kind.Dust: g.hud.Notify(ncm, "Dust storm warning: visibility under 500 m. Slow down, keep your distance and switch your lights on.", null); g.Toast("Sandstorm", "Visibility is dropping · traffic slows down"); break;
++                case Kind.Fog: g.hud.Notify(ncm, "Fog alert: thick fog on coastal roads until mid-morning. Do not use hazard lights while moving.", null); g.Toast("Fog rolling in", "Low visibility on the roads"); break;
++                case Kind.Rain: g.hud.Notify(ncm, "Rain expected. Roads are slippery, avoid wadis and low-lying underpasses.", null); g.Toast("Rain", "Slippery roads · braking takes longer"); break;
++                case Kind.Khareef: g.Toast("Khareef", "Monsoon mist and drizzle over Dhofar · green hills, wet roads"); break;
++                case Kind.Haze: break;
++                default: g.Toast("The sky clears", null); break;
++            }
++        }
++
++        static Material Soft(Color c)
++        {
++            var t = new Texture2D(32, 32, TextureFormat.RGBA32, false); var px = new Color[32 * 32];
++            for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { float d = Mathf.Sqrt((x - 15.5f) * (x - 15.5f) + (y - 15.5f) * (y - 15.5f)) / 15.5f; px[y * 32 + x] = new Color(1, 1, 1, Mathf.Clamp01(1 - d) * Mathf.Clamp01(1 - d)); }
++            t.SetPixels(px); t.Apply(); return Mats.Fade(c, t);
++        }
++
++        static ParticleSystem MakePS(string name, Material m, bool stretch)
++        {
++            var go = new GameObject(name); var ps = go.AddComponent<ParticleSystem>(); ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
++            var main = ps.main; main.simulationSpace = ParticleSystemSimulationSpace.World; main.startSpeed = 0; main.maxParticles = stretch ? 1500 : 220; main.playOnAwake = false;
++            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(46, 2, 46);
++            var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
++            var r = go.GetComponent<ParticleSystemRenderer>(); r.material = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
++            r.renderMode = stretch ? ParticleSystemRenderMode.Stretch : ParticleSystemRenderMode.Billboard;
++            if (stretch) { r.velocityScale = .05f; r.lengthScale = 1; }
++            ps.Play(); return ps;
++        }
++
++        static void Particles(GameManager g, float k)
++        {
++            var cam = Camera.main; if (cam == null) return;
++            bool wet = cur == Kind.Rain || cur == Kind.Khareef, dusty = cur == Kind.Dust;
++            if (rain == null && wet) { rain = MakePS("Rain", Soft(new Color(.75f, .8f, .88f, .55f)), true); var m = rain.main; m.startLifetime = 1.1f; m.startSize = .05f; }
++            if (dust == null && dusty) { dust = MakePS("Dust", Soft(new Color(.78f, .62f, .42f, .22f)), false); var m = dust.main; m.startLifetime = 3.5f; m.startSize = new ParticleSystem.MinMaxCurve(5, 11); }
++            Vector3 wind = Coords.Dir(windA) * (dusty ? 11 : 3);
++            if (rain != null)
++            {
++                rain.transform.position = cam.transform.position + Vector3.up * 14; var e = rain.emission; e.rateOverTime = wet ? (cur == Kind.Rain ? 900 : 380) * k : 0;
++                var v = rain.velocityOverLifetime; v.x = wind.x; v.y = -22; v.z = wind.z;
++            }
++            if (dust != null)
++            {
++                dust.transform.position = cam.transform.position - wind.normalized * 18 + Vector3.up * 2; var e = dust.emission; e.rateOverTime = dusty ? 55 * k : 0;
++                var v = dust.velocityOverLifetime; v.x = wind.x; v.y = .3f; v.z = wind.z;
++            }
++        }
++
++        public static void Force(Kind k) { want = k; nextChange = GameManager.I.tSec + 600; if (cur != k) amt = Mathf.Min(amt, .2f); }
++        public static void Reset() { cur = want = Kind.Clear; amt = 0; nextChange = 90; }
++    }
++}
+diff --git a/Khaleej-Streets-Cheat-Codes.md b/Khaleej-Streets-Cheat-Codes.md
+index bb57ffd..59e72d3 100644
+--- a/Khaleej-Streets-Cheat-Codes.md
++++ b/Khaleej-Streets-Cheat-Codes.md
+@@ -70,3 +70,27 @@ Spaces and dashes are ignored, so **800-1000** and **8001000** both work.
+ - Combine cheats for a quick desert trip: dial **800 72327**, get in, text **SUNSET**, then drive out to open sand and camp.
+ - Unlocked clothes and gear are saved with your game. Cheat cars are saved only if you're driving them or park them in a mansion garage.
+ - **SAFEMODE** only lasts until you reload the game.
++
++---
++
++## 🚨 Emergency numbers (dial in Calls, not cheats)
++
++| Number | Service |
++|---|---|
++| **999** | Police patrol to your location |
++| **998** | Ambulance (paramedics treat you for free) |
++| **997** | Civil Defence fire engine |
++
++Calling when there's no emergency costs a **$100 fine**.
++
++## 🌦 Realism wishes (text to 7000)
++
++| Message | Name | What it does |
++|---|---|---|
++| **FUEL** | Full tank | Fills the tank of the car you're in |
++| **SHAMAL** | Sandstorm | A sandstorm blows in |
++| **MATAR** | Rain | Rain is on the way |
++| **SAHW** | Clear skies | The weather clears |
++| **NASHAT** | Wide awake | Energy back to 100% |
++
++**999 0** (Police clear) now also wipes your licence points and traffic record.
+diff --git a/README.md b/README.md
+index 0f668c9..0520190 100644
+--- a/README.md
++++ b/README.md
+@@ -126,6 +126,17 @@ If something went wrong during the first import, use the **Khaleej** menu in the
+ 
+ **Taws'eel · توصيل (phone app):** order a ride to your map pin, your homes, any city centre or any landmark. You choose Taws'eel Go (city taxi), Comfort (Emir luxury SUV) or VIP (Diwan limousine), each priced by road distance. The driver comes to the nearest road, and you press E (or tap Car) to get in. The car drives the road route to your destination, keeping to the right-hand lane and stopping for traffic. From the phone you can skip to the destination (time passes) or stop early and pay part of the fare. Drivers won't pick you up while you're wanted.
+ 
++**Realism update**
++- **Traffic law:** speed limits (80 km/h in town, 120 on highways, 80 on highways in a sandstorm or fog) shown on a sign next to the speedometer. Fixed speed cameras on the roads flash anything 20 km/h over the limit. Red-light cameras catch you at city junctions. Patrols ticket you for using the phone at the wheel and chase you for speeding past them, but at one star you can pull over, stop, and take a ticket instead of being arrested. Fines and black points arrive by message from Shurta · Traffic. At 24 points your licence is suspended for two days, and a patrol that sees you driving arrests you. Each clean day takes two points off.
++- **Fuel:** every car has a tank sized to its type and burns fuel with distance, throttle, sand and nitro. At 15% and 5% you get a warning and a route to the nearest station. Fill up with F at the pumps (or at the garage). Run dry and you coast to a stop, then call a roadside fuel delivery.
++- **Owning cars:** buy cars in the new **Sayyarati** phone app. They're delivered beside you, stay where you park them and are saved. You can insure them with Takaful (paid weekly; a write-off pays out 60%), locate them and sell them. Any other car is stolen: the owner reports it after a while and patrols that spot it come after you. A respray changes its look. If you're arrested in your own car, it's impounded until you pay $250 in Sayyarati. Cheat cars and cars from your home garage are yours.
++- **Visible damage:** grey smoke from a tired engine, black smoke and flames when it's close to dying, less power below 40% health, and engine stalls below 20%. Hard crashes can burst tyres, which pull the car to one side. Wrecks burn until the fire engine comes. The garage now sells new tyres and fuel.
++- **Smarter traffic:** busier roads in the morning and evening rush, quiet nights and Friday mornings, and fewer cars at prayer time in Saudi cities. People cross the road. Drivers stop for them and honk when you block them.
++- **Emergency services:** ambulances, police and fire engines come to bad crashes, injured people and burning wrecks, with flashing lights, and traffic moves over for them. Paramedics get injured people back up and treat you for free if you walk up to them. Dial **999** (police), **998** (ambulance) or **997** (fire). A false call costs a $100 fine.
++- **Daily life:** the five prayer times, with shops in Jeddah and Riyadh closing for about 25 minutes after each one. Shops have opening hours (boutiques 10:00 to 22:00, from 14:00 on Fridays; gym 05:00 to midnight; cafés 06:00 to 02:00; drive-throughs never close). An **energy** bar: karak and coffee give +30, sleeping fills it, and when you're exhausted you nod off at the wheel. Weekly bills cover your phone, home utilities and insurance. The HUD shows the day, the temperature, the weather and the next prayer.
++- **Weather:** clear, haze, sandstorms (more often in the desert), coastal morning fog, winter rain (November to March) and the khareef mist around Salalah (June to September, using the real calendar). Weather changes the fog, light and sky, draws rain and blowing dust, cuts grip in the wet, slows traffic, and NCM sends warnings.
++- **Fixed:** sleeping at home or at a camp counted the day twice.
++
+ ## Building
+ 
+ - **Windows / Mac:** File > Build Profiles > Windows or macOS > Build.
+-- 
+2.43.0
+
+
+From 051b6dcdc4f0f5b7064d4d1049af790e4d255371 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 08:55:38 +0400
+Subject: [PATCH 2/2] Rain cuts grip, not top speed
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011BuzFuT7L4qSBcdZkBRxwG
+---
+ Assets/Khaleej/Scripts/Vehicles/Car.cs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Assets/Khaleej/Scripts/Vehicles/Car.cs b/Assets/Khaleej/Scripts/Vehicles/Car.cs
+index ae13dcc..309bc68 100644
+--- a/Assets/Khaleej/Scripts/Vehicles/Car.cs
++++ b/Assets/Khaleej/Scripts/Vehicles/Car.cs
+@@ -63,7 +63,7 @@ namespace Khaleej
+             float fs = vx * fx + vz * fz, ls = -vx * fz + vz * fx;
+             bool off = World.Offroad(x, z), bo = boost && thr > 0;
+             float eng = hp < 40 ? Mathf.Lerp(.55f, 1f, hp / 40f) : 1f, tyre = flat != 0 ? .68f : 1f;
+-            float max = s.max * (off ? s.off : 1) * (bo ? 1.35f : 1) * eng * tyre * Weather.GripK;
++            float max = s.max * (off ? s.off : 1) * (bo ? 1.35f : 1) * eng * tyre;
+             if (thr > 0) { if (fs < -1) fs += s.acc * 2.2f * thr * dt; else if (fs < max) fs += s.acc * eng * thr * dt * (bo ? 2.2f : 1); }
+             else if (thr < 0) { if (fs > 1) fs += s.acc * 2.4f * thr * dt; else if (fs > -max * .35f) fs += s.acc * .7f * thr * dt; }
+             else fs *= Mathf.Exp(-.35f * dt);
+-- 
+2.43.0
+

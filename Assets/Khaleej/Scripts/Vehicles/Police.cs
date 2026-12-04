@@ -116,6 +116,7 @@ namespace Khaleej
         void Busted(GameManager g)
         {
             int fine = Mathf.Min(g.money, 200 + wanted * 120);
+            g.owner.OnArrest(g.playerCar);
             if (g.playerCar != null) g.ExitCar(true);
             g.life.Fail("Arrested", "Fine $" + fine, fine, null);
         }

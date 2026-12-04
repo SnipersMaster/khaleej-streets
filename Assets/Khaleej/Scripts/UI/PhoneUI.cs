@@ -263,6 +263,7 @@ namespace Khaleej
                 case "lugma": Lugma(); break;
                 case "tawseel": Tawseel(); break;
                 case "wallet": Wallet(); break;
+                case "sayyarati": Sayyarati(); break;
                 default: Home(); break;
             }
         }
@@ -275,13 +276,14 @@ namespace Khaleej
             var clock = T(wd, ph.Clock, 44, Color.white, FontStyle.Bold, TextAnchor.UpperLeft);
             ((RectTransform)clock.transform).offsetMin = new Vector2(16, 0); ((RectTransform)clock.transform).offsetMax = new Vector2(-12, -8);
             var day = System.DateTime.Now;
-            var info = T(wd, "<b>" + day.ToString("dddd d MMMM") + "</b>\n31°C  Clear · Khaleej", 12, new Color(1, 1, 1, .88f), FontStyle.Normal, TextAnchor.LowerLeft);
+            var info = T(wd, "<b>" + day.ToString("dddd d MMMM") + "</b>\n" + Weather.Temp(GameManager.I.day) + "°C  " + Weather.Label + " · " + GameManager.I.daily.NextPrayer.n + " " + DailyLife.Hhmm(GameManager.I.daily.NextPrayer.tod), 12, new Color(1, 1, 1, .88f), FontStyle.Normal, TextAnchor.LowerLeft);
             ((RectTransform)info.transform).offsetMin = new Vector2(16, 12);
             var grid = UIKit.R(content, "apps", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), new Vector2(0, -136), new Vector2(-12, 200));
             var gl = grid.gameObject.AddComponent<GridLayoutGroup>(); gl.cellSize = new Vector2(70, 86); gl.spacing = new Vector2(0, 8); gl.childAlignment = TextAnchor.UpperLeft; gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount; gl.constraintCount = 4;
             App(grid, "explore", "Explore", GameData.Hex(0xd0525a), 0, true);
             App(grid, "lugma", "Lugma", GameData.Hex(0xe8601f), ph.deliv != null ? 1 : 0, true);
             App(grid, "tawseel", "Taws'eel", GameData.Hex(0x12b886), GameManager.I.tawseel.Active ? 1 : 0, true);
+            { int imp = 0; foreach (var r in GameManager.I.owner.cars) if (r.impound) imp++; App(grid, "sayyarati", "Sayyarati", GameData.Hex(0x1f4e9c), imp, true); }
             // page dots
             var dots = UIKit.R(content, "dots", new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 100), new Vector2(40, 8));
             for (int i = 0; i < 3; i++)
@@ -717,6 +719,72 @@ namespace Khaleej
         }
 
         // ---------------- Wallet ----------------
+        // ---------------- Sayyarati: licence, my cars, insurance, impound, dealership ----------------
+        bool dealerOpen;
+        void Sayyarati()
+        {
+            var g = GameManager.I; var O = g.owner; var law = g.law; Color Ac = GameData.Hex(0x1f4e9c);
+            Header("Sayyarati", "سيارتي · cars & licence", "home", Ac, Color.white);
+            var L = ScrollBody();
+            // licence card
+            var lic = Box(L, true, 4, new RectOffset(16, 16, 12, 12), law.Suspended ? GameData.Hex(0x8a1c1c) : GameData.Hex(0x1f4e9c)); LE(lic, ph: 112);
+            T(lic, "<b>DRIVING LICENCE</b>", 11, new Color(1, 1, 1, .8f));
+            T(lic, law.Suspended ? "<b>SUSPENDED</b> until day " + law.suspendTo : "<b>Valid</b> · " + g.daily.DayName + ", day " + g.phone.dayN, 18, Color.white);
+            T(lic, "Black points " + law.points + " / 24 · two points come off each clean day", 12, new Color(1, 1, 1, .85f));
+            var bar = UIKit.R(lic, "pts", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); LE(bar, ph: 8); UIKit.Img(bar, new Color(1, 1, 1, .2f), PhoneArt.Round(4));
+            var bf = UIKit.R(bar, "f", Vector2.zero, new Vector2(Mathf.Clamp01(law.points / 24f), 1), new Vector2(0, .5f), Vector2.zero, Vector2.zero); UIKit.Img(bf, new Color(1, .7f, .3f), PhoneArt.Round(4));
+            if (law.record.Count > 0)
+            {
+                Section(L, "Traffic record");
+                var rc = ListCard(L); int n = 0;
+                foreach (var r in law.record) { if (n++ >= 6) break; var row = Row(rc, 46, 14); var t = T(row, r, 12, Ink); LE(t, fw: 1); }
+            }
+            // my cars
+            Section(L, "My cars (" + O.cars.Count + ")");
+            if (O.cars.Count == 0) { var e = T(L, "You do not own a car yet. Anything else you drive belongs to someone, and they will report it stolen. Buy one below.", 13, Sub, FontStyle.Italic); LE(e, ph: 54); }
+            else
+            {
+                var card = ListCard(L);
+                foreach (var r in new List<OwnedCar>(O.cars))
+                {
+                    var rr = r; var S = GameData.Specs[r.type]; var c = O.CarOf(r);
+                    var row = Row(card, 96, 54);
+                    Tile(row, GameData.Hex(r.col), "", 36);
+                    var col = Box(row, true, 3, new RectOffset(0, 0, 0, 0)); LE(col, fw: 1);
+                    string where = r.impound ? "<color=#d03030>Impounded</color>" : c != null && c == g.playerCar ? "Driving it now" : World.PlaceName(r.x, r.z) + " · " + (Rng.Dist(r.x, r.z, g.Focus.x, g.Focus.y) / 1000f).ToString("0.0") + " km";
+                    T(col, "<b>" + S.name + "</b>\n<size=11><color=#6b7480>" + where + " · body " + Mathf.RoundToInt(r.hp) + "% · fuel " + Mathf.RoundToInt(r.fuel * 100) + "%" + (r.insured ? " · insured" : "") + "</color></size>", 13, Ink);
+                    var acts = Box(col, false, 6, new RectOffset(0, 0, 0, 0)); LE(acts, ph: 28);
+                    if (r.impound) Btn(acts, "Release $" + Ownership.ImpoundFee, GameData.Hex(0xd03030), Color.white, () => { O.Release(rr); built = ""; }, -1, 28, 11);
+                    else if (c != g.playerCar) Btn(acts, "Locate", GameData.Hex(0x1a73e8), Color.white, () => O.Locate(rr), -1, 28, 11);
+                    Btn(acts, r.insured ? "Insured ✓" : "Insure $" + Ownership.Premium(r) + "/wk", r.insured ? GameData.Hex(0x25a35a) : GameData.Hex(0xe9e4dc), r.insured ? Color.white : Ink, () => { O.ToggleInsurance(rr); built = ""; }, -1, 28, 11);
+                    if (!r.impound) Btn(acts, "Sell $" + (O.SellPrice(r) / 1000f).ToString("0.#") + "k", GameData.Hex(0xe9e4dc), Ink, () => { O.Sell(rr); built = ""; }, -1, 28, 11);
+                }
+            }
+            // fuel
+            var pc = g.playerCar;
+            if (pc != null)
+            {
+                Section(L, "Fuel");
+                var fr = Box(L, false, 8, new RectOffset(12, 12, 8, 8), Color.white); LE(fr, ph: 48);
+                var ft = T(fr, "Tank " + Mathf.RoundToInt(pc.fuel * 100) + "% · " + Mathf.RoundToInt(pc.fuel * Fuel.Tank(pc)) + " of " + Fuel.Tank(pc) + " L", 13, Ink, FontStyle.Normal, TextAnchor.MiddleLeft); LE(ft, fw: 1);
+                Btn(fr, "Nearest station", GameData.Hex(0xe8913a), Color.white, () => { var s = Fuel.Nearest(pc.x, pc.z); if (s != null) { ph.Close(); g.SetWaypoint(s.Value); g.Toast("Route to the nearest fuel station", null); } }, 130, 30, 12);
+            }
+            // dealership
+            var dh = Box(L, false, 6, new RectOffset(4, 2, 10, 0));
+            var dt = T(dh, "<b>Dealership</b> · delivered to you", 15, Ink); LE(dt, fw: 1);
+            Btn(dh, dealerOpen ? "Hide" : "Browse", new Color(0, 0, 0, 0), GameData.Hex(0x1a73e8), () => { dealerOpen = !dealerOpen; built = ""; }, 80, 26, 12);
+            if (!dealerOpen) return;
+            var dc = ListCard(L);
+            foreach (var d in Ownership.Dealer)
+            {
+                if (!GameData.Specs.ContainsKey(d.type)) continue;
+                var S = GameData.Specs[d.type]; string ty = d.type; int price = d.price;
+                var row = Row(dc, 58, 14);
+                var t = T(row, "<b>" + S.name + "</b>\n<size=11><color=#6b7480>" + (string.IsNullOrEmpty(S.cls) ? "" : S.cls + " · ") + Mathf.RoundToInt(S.max * 3.6f) + " km/h" + (S.four == 1 ? " · 4x4" : "") + " · " + Fuel.Tank(ty) + " L</color></size>", 13, Ink); LE(t, fw: 1);
+                Btn(row, Rng.Money(price), g.money >= price ? GameData.Hex(0x25a35a) : GameData.Hex(0xb8bcc4), Color.white, () => { O.Buy(ty); built = ""; }, 96, 30, 12);
+            }
+        }
+
         void Wallet()
         {
             var g = GameManager.I;
