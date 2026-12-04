@@ -144,11 +144,18 @@ namespace Khaleej
             if (drv != Driver.Player) drv = Driver.None;
         }
 
-        // ---------------- traffic AI (port of initAI / nextTile / aiDrive) ----------------
+        // ---------------- traffic AI (port of initAI / nextTile / aiDrive, plus lanes and overtaking) ----------------
+        // Every road is at least two tiles wide: each direction has its own 10 m tile, which holds two lanes.
+        // Cars keep to the right lane, pull into the left lane to pass slower traffic and come back after,
+        // move to the correct lane and indicate before turns, and impatient drivers tailgate and flash.
+        public const float LaneR = 2f, LaneL = -2f;
+        public float lat, laneT, sigT, aggr = Random.value, flashCD, honkCD; public int lane, sig, pendLane = -1; public float pushT;
+        readonly System.Collections.Generic.List<Vector3Int> route = new System.Collections.Generic.List<Vector3Int>(4);   // (tx, ty, dir) ahead
+
         void InitAI()
         {
             int tx = Mathf.FloorToInt(x / World.TS), ty = Mathf.FloorToInt(z / World.TS);
-            hasAi = false;
+            hasAi = false; route.Clear(); sig = 0; pendLane = -1;
             if (!World.IsRoad(tx, ty)) return;
             int best = -1; float bd = 9;
             for (int k = 0; k < 4; k++)
@@ -159,46 +166,110 @@ namespace Khaleej
                 if (d < bd) { bd = d; best = k; }
             }
             if (best < 0) return;
-            hasAi = true; aiTx = tx; aiTy = ty; aiDir = best; NextTile();
+            hasAi = true; aiTx = tx; aiTy = ty; aiDir = best;
+            // which lane are we in now?
+            float rx = -World.DIRS[best, 1], ry = World.DIRS[best, 0], cx = (tx + .5f) * World.TS, cz = (ty + .5f) * World.TS;
+            lat = (x - cx) * rx + (z - cz) * ry; lane = lat < 0 ? 1 : 0;
+            NextTile();
+        }
+
+        /// The tile after (tx, ty) going `dir`: mostly straight on, sometimes a turn, a U-turn at dead ends.
+        static bool Step(int tx, int ty, int dir, out Vector3Int next)
+        {
+            next = default;
+            var opts = new System.Collections.Generic.List<int>(8);
+            for (int k = 0; k < 4; k++)
+            {
+                if (k == (dir + 2) % 4) continue;
+                int dx = World.DIRS[k, 0], dy = World.DIRS[k, 1];
+                if (!World.IsRoad(tx + dx, ty + dy)) continue;
+                if (k != dir && !World.IsRoad(tx + 2 * dx, ty + 2 * dy)) continue;
+                int w = k == dir ? 5 : 1; for (int i = 0; i < w; i++) opts.Add(k);
+            }
+            int kk;
+            if (opts.Count > 0) kk = opts[Random.Range(0, opts.Count)];
+            else { kk = (dir + 2) % 4; if (!World.IsRoad(tx + World.DIRS[kk, 0], ty + World.DIRS[kk, 1])) return false; }
+            int ddx = World.DIRS[kk, 0], ddy = World.DIRS[kk, 1];
+            int nx = tx + ddx, ny = ty + ddy, rx = -ddy, ry = ddx;
+            if (World.IsRoad(nx + rx, ny + ry) && !World.IsRoad(nx + 2 * rx, ny + 2 * ry)) { nx += rx; ny += ry; }   // keep to the right-hand carriageway
+            next = new Vector3Int(nx, ny, kk); return true;
         }
 
         void NextTile()
         {
-            var opts = new System.Collections.Generic.List<int>(8);
-            for (int k = 0; k < 4; k++)
+            while (route.Count < 4)
             {
-                if (k == (aiDir + 2) % 4) continue;
-                int dx = World.DIRS[k, 0], dy = World.DIRS[k, 1];
-                if (!World.IsRoad(aiTx + dx, aiTy + dy)) continue;
-                if (k != aiDir && !World.IsRoad(aiTx + 2 * dx, aiTy + 2 * dy)) continue;
-                int w = k == aiDir ? 5 : 1; for (int i = 0; i < w; i++) opts.Add(k);
+                var last = route.Count > 0 ? route[route.Count - 1] : new Vector3Int(aiTx, aiTy, aiDir);
+                if (!Step(last.x, last.y, last.z, out var n)) break;
+                route.Add(n);
             }
-            int kk;
-            if (opts.Count > 0) kk = opts[Random.Range(0, opts.Count)];
-            else { kk = (aiDir + 2) % 4; if (!World.IsRoad(aiTx + World.DIRS[kk, 0], aiTy + World.DIRS[kk, 1])) { hasAi = false; return; } }
-            int ddx = World.DIRS[kk, 0], ddy = World.DIRS[kk, 1];
-            int nx = aiTx + ddx, ny = aiTy + ddy, rx = -ddy, ry = ddx;
-            if (World.IsRoad(nx + rx, ny + ry) && !World.IsRoad(nx + 2 * rx, ny + 2 * ry)) { nx += rx; ny += ry; }   // keep to the right-hand lane
-            aiTx = nx; aiTy = ny; aiDir = kk;
-            aiCruise = World.Inb(nx, ny) && World.CID[World.I(nx, ny)] >= 0 ? 11 : 21;
+            if (route.Count == 0) { hasAi = false; return; }
+            var t = route[0]; route.RemoveAt(0);
+            aiTx = t.x; aiTy = t.y; aiDir = t.z;
+            bool city = World.Inb(aiTx, aiTy) && World.CID[World.I(aiTx, aiTy)] >= 0;
+            aiCruise = city ? 11 * (.9f + aggr * .25f) : 21 * (.88f + aggr * .3f);
+        }
+
+        /// Metres to the next turn on the planned route and its direction (+1 right, -1 left), or 0.
+        int TurnAhead(out float dist, float dToTarget)
+        {
+            dist = dToTarget; int dir = aiDir;
+            foreach (var r in route)
+            {
+                if (r.z != dir)
+                {
+                    if (r.z == (dir + 2) % 4) return -1;          // U-turn: from the left lane
+                    return r.z == (dir + 1) % 4 ? 1 : -1;
+                }
+                dist += World.TS;
+            }
+            return 0;
+        }
+
+        /// Is the lane at lateral offset `toLat` free from `back` metres behind to `ahead` metres in front?
+        bool LaneFree(System.Collections.Generic.List<Car> cars, float toLat, float back, float ahead)
+        {
+            float fx = Mathf.Cos(a), fz = Mathf.Sin(a), rel = toLat - lat;
+            foreach (var o in cars)
+            {
+                if (o == this || o.dead) continue;
+                float ox = o.x - x, oz = o.z - z; if (Mathf.Abs(ox) > 45 || Mathf.Abs(oz) > 45) continue;
+                float f = ox * fx + oz * fz, l = -ox * fz + oz * fx;
+                if (Mathf.Abs(l - rel) > 2.2f) continue;
+                float bk = back + Mathf.Max(0, o.Speed - Speed) * 1.5f;      // something fast coming up behind
+                if (f > -bk && f < ahead) return false;
+            }
+            return true;
         }
 
         public void AiDrive(float dt, System.Collections.Generic.List<Car> cars, Vector2 playerPos, bool playerOnFoot, System.Collections.Generic.List<Ped> peds = null)
         {
             if (!hasAi) { InitAI(); if (!hasAi) { spd *= .9f; return; } }
-            float tx = (aiTx + .5f) * World.TS, tz = (aiTy + .5f) * World.TS, dx = tx - x, dz = tz - z, d = Mathf.Sqrt(dx * dx + dz * dz);
+            // aim at the lane in the target tile: tile centre plus the lane offset to the right of travel
+            float lrx = -World.DIRS[aiDir, 1], lrz = World.DIRS[aiDir, 0];
+            float tx = (aiTx + .5f) * World.TS + lrx * lat, tz = (aiTy + .5f) * World.TS + lrz * lat, dx = tx - x, dz = tz - z, d = Mathf.Sqrt(dx * dx + dz * dz);
             if (d < 4) { NextTile(); return; }
             float df = World.AngDiff(Mathf.Atan2(dz, dx), a);
             a += Mathf.Clamp(df, -2.4f * dt, 2.4f * dt);
-            float cruise = aiCruise * (type == "scooter" ? 1.45f : 1) * Weather.TrafficK;
+            float want0 = aiCruise * (type == "scooter" ? 1.45f : 1) * Weather.TrafficK, cruise = want0;
             if (Mathf.Abs(df) > .6f) cruise *= .45f;
-            float fx = Mathf.Cos(a), fz = Mathf.Sin(a), look = 16 + (s.L > 6 ? 4 : 0);
-            bool Block(float ox, float oz) { ox -= x; oz -= z; float f = ox * fx + oz * fz; return f > 0 && f < look && Mathf.Abs(-ox * fz + oz * fx) < 3; }
+            bool tailgater = aggr > .78f && s.heavy != 1;
+            float fx = Mathf.Cos(a), fz = Mathf.Sin(a), look = (tailgater && lane == 1 ? 10 : 16) + (s.L > 6 ? 4 : 0);
+            bool Block(float ox, float oz) { ox -= x; oz -= z; float f = ox * fx + oz * fz; return f > 0 && f < look && Mathf.Abs(-ox * fz + oz * fx) < 2.6f; }
             // traffic lights at city junctions
             int cx = Mathf.FloorToInt(x / World.TS), cy = Mathf.FloorToInt(z / World.TS);
             if (type != "scooter" && World.IsCore(aiTx, aiTy) && !World.IsCore(cx, cy) && d < 16 && !TrafficLights.Green(aiDir)) cruise = 0;
+            // the car in front in this lane
+            Car lead = null; float leadF = 32;
+            foreach (var o in cars)
+            {
+                if (o == this || o.dead || Mathf.Abs(o.x - x) > 34 || Mathf.Abs(o.z - z) > 34) continue;
+                float ox = o.x - x, oz = o.z - z, f = ox * fx + oz * fz; if (f <= 0 || f >= leadF || Mathf.Abs(-ox * fz + oz * fx) > 2.6f) continue;
+                lead = o; leadF = f;
+            }
             bool byPlayer = false;
-            foreach (var o in cars) { if (o == this || Mathf.Abs(o.x - x) > 20 || Mathf.Abs(o.z - z) > 20) continue; if (Block(o.x, o.z)) { cruise = 0; byPlayer = o.drv == Driver.Player; break; } }
+            if (lead != null && leadF < look) { cruise = 0; byPlayer = lead.drv == Driver.Player; }
+            else if (lead != null && leadF < look + 12) cruise = Mathf.Min(cruise, lead.Speed + 1);        // follow at its pace
             if (peds != null && cruise > 0) foreach (var p in peds) { if (Mathf.Abs(p.x - x) > 18 || Mathf.Abs(p.z - z) > 18) continue; if (Block(p.x, p.z)) { cruise = 0; break; } }
             // stuck behind the player for a few seconds: lean on the horn
             if (byPlayer && Speed < 1) { blockT += dt; if (blockT > 3.5f) { blockT = -5; if (Rng.Dist(x, z, GameManager.I.Focus.x, GameManager.I.Focus.y) < 45) AudioFx.Horn(s.heavy == 1); } } else if (!byPlayer) blockT = Mathf.Min(blockT, 0);
@@ -206,19 +277,108 @@ namespace Khaleej
             if (wait > 0) { wait -= dt; cruise = 0; }
             // high-beam flash and VIP strobe: move over and slow down, or wobble when dazzled (aiMods)
             if (blindT > 0) { blindT -= dt; a += Mathf.Sin(GameManager.I.tSec * 11 + x) * dt * .5f; cruise = 0; }
-            else if (yieldT > 0) { yieldT -= dt; cruise *= .45f; }
+            else if (yieldT > 0) { yieldT -= dt; cruise *= .45f; pushT = Mathf.Max(pushT, .5f); }
+            if (flashT > 0) flashT -= dt; if (flashCD > 0) flashCD -= dt; if (pushT > 0) pushT -= dt;
             spd += Mathf.Clamp(cruise - spd, -16 * dt, 5 * dt);
             vx = fx * spd; vz = fz * spd; x += vx * dt; z += vz * dt;
-            // aiLateral: pull over to the right, scooters weave
-            float want = yieldT > 0 ? 3.4f : type == "scooter" ? Mathf.Sin(GameManager.I.tSec * .9f + (x % 7)) * 2.2f : 0;
-            float nv = yo + Mathf.Clamp(want - yo, -3 * dt, 3 * dt), dd = nv - yo;
-            if (Mathf.Abs(dd) > 1e-4f) { yo = nv; x += -fz * dd; z += fx * dd; }
+
+            Lanes(dt, cars, lead, leadF, want0, d, tailgater);
+            // slide towards the chosen lane (about two seconds for a full change), scooters weave
+            float latT = (lane == 1 ? LaneL : LaneR) + (yieldT > 0 ? 1.4f : 0) + (type == "scooter" ? Mathf.Sin(GameManager.I.tSec * .9f + (x % 7)) * 1.2f : 0);
+            float nl = lat + Mathf.Clamp(latT - lat, -2.2f * dt, 2.2f * dt), dl = nl - lat;
+            if (Mathf.Abs(dl) > 1e-4f) { lat = nl; x += -fz * dl * .35f; z += fx * dl * .35f; }       // the rest comes from steering
+        }
+
+        void Lanes(float dt, System.Collections.Generic.List<Car> cars, Car lead, float leadF, float want, float dTarget, bool tailgater)
+        {
+            // indicators run out by themselves once the move is done and no turn is coming
+            if (sigT > 0) { sigT -= dt; if (sigT <= 0 && pendLane >= 0) { lane = pendLane; pendLane = -1; sigT = -1.4f; } }
+            else if (sigT < 0) { sigT += dt; if (sigT >= 0) sigT = 0; }
+            int turn = TurnAhead(out float tDist, dTarget);
+            bool turning = turn != 0 && tDist < 32;
+            if (pendLane < 0 && sigT == 0) sig = turning ? turn : 0;
+            laneT -= dt; if (laneT > 0 || pendLane >= 0 || type == "scooter") return;
+            laneT = .4f;
+            bool heavy = s.heavy == 1 || type == "bus" || type.StartsWith("truck");
+            bool city = World.CityAt(x, z) >= 0;
+            bool nearJunction = World.IsCore(aiTx, aiTy) || (route.Count > 0 && World.IsCore(route[0].x, route[0].y));
+
+            // 1. get into the right lane for a turn
+            if (turning)
+            {
+                int need = turn < 0 && !heavy ? 1 : 0;
+                if (need != lane && LaneFree(cars, need == 1 ? LaneL : LaneR, 8, 10)) Change(need);
+                return;
+            }
+            // 2. pull out to pass something slow
+            if (lane == 0 && !heavy && lead != null && leadF < 28 && lead.Speed < want * .8f && !nearJunction && Speed > 3 && !Weather.Bad && (!city || aggr > .45f))
+            {
+                if (lead.drv != Driver.Player || lead.Speed < want * .7f)
+                    if (LaneFree(cars, LaneL, 12, 26)) { Change(1); return; }
+            }
+            // 3. impatient drivers sit on your bumper and flash you out of the fast lane
+            if (lane == 1 && tailgater && lead != null && leadF < 18 && lead.Speed < want * .92f && flashCD <= 0)
+            {
+                flashCD = Rng.MR(5, 9); flashT = .6f;
+                if (lead.drv == Driver.Npc) lead.pushT = 3;
+                else if (lead.drv == Driver.Player && GameManager.I.tSec > honkCD)
+                {
+                    honkCD = GameManager.I.tSec + 40;
+                    GameManager.I.Toast("Flashed from behind", "Faster traffic wants to pass · keep right unless overtaking");
+                }
+            }
+            // 4. back to the right lane once past (or when pushed, or when the fast lane is no place to dawdle)
+            if (lane == 1)
+            {
+                bool rightBusy = false;
+                float fx = Mathf.Cos(a), fz = Mathf.Sin(a);
+                foreach (var o in cars)
+                {
+                    if (o == this || o.dead) continue; float ox = o.x - x, oz = o.z - z; if (Mathf.Abs(ox) > 40 || Mathf.Abs(oz) > 40) continue;
+                    float f = ox * fx + oz * fz, l = -ox * fz + oz * fx;
+                    if (Mathf.Abs(l - (LaneR - lat)) < 2.2f && f > 0 && f < 30 && o.Speed < want * .85f) rightBusy = true;   // still passing a slow car
+                }
+                bool stay = tailgater && !city && pushT <= 0 && Random.value < .7f;
+                if ((pushT > 0 || !rightBusy) && !stay && LaneFree(cars, LaneR, 9, 14)) Change(0);
+            }
+        }
+
+        void Change(int to) { if (to == lane) return; pendLane = to; sig = to == 1 ? -1 : 1; sigT = 1.1f; }
+
+        // indicator lamps, made on first use (front and rear corners)
+        Renderer[] ind; static Material indOn, indOff;
+        void Indicators()
+        {
+            bool hazard = (drv == Driver.Player && (fuel <= 0 || stallT > 0 || (flat != 0 && Speed < 1)));
+            int side = drv == Driver.Npc || drv == Driver.Cop ? sig : 0;
+            if (side == 0 && !hazard) { if (ind != null && ind[0] != null && ind[0].enabled) foreach (var r in ind) r.enabled = false; return; }
+            if (ind == null || ind[0] == null)
+            {
+                if (indOn == null) { indOn = Mats.Emit(new Color(1f, .55f, .05f)); indOff = Mats.Solid(new Color(.35f, .25f, .1f)); }
+                ind = new Renderer[4]; int i = 0;
+                foreach (float zf in new[] { 1f, -1f })
+                    foreach (float xs in new[] { -1f, 1f })
+                    {
+                        var go = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(go.GetComponent<Collider>());
+                        go.name = "indicator"; go.transform.SetParent(view.root, false);
+                        go.transform.localPosition = new Vector3(xs * (s.W / 2 - .08f), Mathf.Min(1.1f, s.H * .5f), zf * (s.L / 2 - .02f));
+                        go.transform.localScale = new Vector3(.2f, .1f, .06f);
+                        var r = go.GetComponent<Renderer>(); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; ind[i++] = r;
+                    }
+            }
+            bool on = Time.time % .7f < .38f;
+            for (int i = 0; i < 4; i++)
+            {
+                bool left = i % 2 == 0, lit = on && (hazard || (side < 0 && left) || (side > 0 && !left));
+                ind[i].enabled = true; ind[i].sharedMaterial = lit ? indOn : indOff;
+            }
         }
 
         // ---------------- view ----------------
         public void Sync(float dt)
         {
             if (view == null || view.root == null) return;
+            Indicators();
             if (dt > 0)
             {
                 bv += (-bounce * 70 - bv * 7) * dt; bounce += bv * dt;

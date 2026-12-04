@@ -151,8 +151,6 @@ namespace Khaleej
                 UIB.Item(L, "Full repair", "Fix the engine, body and smoke", c.hp >= 100 ? "Owned" : Rng.Money(cost), c.hp < 100, false, null, () => { if (!Pay(cost, "Repair")) return; c.hp = 100; c.stallT = 0; G.Toast("Car repaired", null); dirty = true; });
                 int flats = 0; for (int b = 0; b < 4; b++) if ((c.flat & (1 << b)) != 0) flats++;
                 UIB.Item(L, "New tyres", flats > 0 ? flats + " burst tyre" + (flats > 1 ? "s" : "") + " · the car pulls to one side" : "All four tyres are fine", flats == 0 ? "Owned" : Rng.Money(flats * 90), flats > 0, false, null, () => { if (!Pay(flats * 90, "Tyres")) return; c.flat = 0; G.Toast("New tyres fitted", null); dirty = true; });
-                int fuelCost = Fuel.FillCost(c);
-                UIB.Item(L, "Fill the tank", Mathf.RoundToInt(c.fuel * 100) + "% now · garage price", c.fuel > .97f ? "Full" : Rng.Money(fuelCost + 10), c.fuel <= .97f, false, null, () => { if (!Pay(fuelCost + 10, "Fuel")) return; c.fuel = 1; G.Toast("Tank filled", null); dirty = true; });
                 UIB.Head(L, G.police.wanted > 0 ? "Respray · lose the police (if they did not see you)" : "Respray · tap to preview");
                 foreach (var (n, col) in ModData.Paints) { var cc = GameData.Hex(col); It(n + " paint", "", 250, Same(oc, cc), (mm, car) => car.col = cc, PaintBought, cc); }
                 foreach (var (n, col, pr) in ModData.Special) { var cc = GameData.Hex(col); It(n + " finish", "Special finish", pr, Same(oc, cc), (mm, car) => car.col = cc, PaintBought, cc); }
