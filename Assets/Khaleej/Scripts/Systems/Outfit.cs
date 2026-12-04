@@ -204,7 +204,7 @@ namespace Khaleej
                     var r = go.AddComponent<SkinnedMeshRenderer>();
                     r.sharedMesh = sm.sharedMesh; r.bones = nb; r.rootBone = sm.rootBone != null && bones.TryGetValue(sm.rootBone.name, out var rb) ? rb : nb.Length > 0 ? nb[0] : null;
                     var mats = sm.sharedMaterials;
-                    if (tint >= 0) { mats = (Material[])mats.Clone(); for (int i = 0; i < mats.Length; i++) { mats[i] = new Material(mats[i]); VehicleFactory.SetColour(mats[i], Color.Lerp(GameData.Hex(tint), Color.white, .15f)); } }
+                    if (tint >= 0) { mats = (Material[])mats.Clone(); for (int i = 0; i < mats.Length; i++) { if (mats[i] != null && mats[i].name.StartsWith("zari")) continue; mats[i] = new Material(mats[i]); VehicleFactory.SetColour(mats[i], Color.Lerp(GameData.Hex(tint), Color.white, .15f)); } }
                     r.sharedMaterials = mats; r.updateWhenOffscreen = true; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                     if (Flow.TryGetValue(gk, out var fl)) AddCloth(r, fl.lower, fl.reach);
                     worn.Add(go);
