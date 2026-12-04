@@ -144,7 +144,7 @@ namespace Khaleej
                 }
                 else if (garage.open && (GameInput.Down(Btn.Garage) || GameInput.Down(Btn.Menu))) garage.Close();
                 garage.Tick(dt); shops.Tick(dt); camp.Tick(dt);
-                if (!garage.open && shops.open == null && !camp.open && !scene.Active && !tawseel.Riding && !activities.Flying) Control(dt);
+                if (!garage.open && shops.open == null && !camp.open && !scene.Active && !tawseel.Riding && !activities.TakesOver) Control(dt);
                 activities.Tick(dt);
                 RosterTick(dt);
                 TrafficLights.Tick(dt);
@@ -188,7 +188,7 @@ namespace Khaleej
             LandmarkInterior.Tick();
             signals?.Tick();
             peds.SyncAll(frozen ? 0 : dt);
-            player.Sync(dt, playerCar == null && !tawseel.Riding);
+            player.Sync(dt, playerCar == null && !tawseel.Riding && !activities.Ranging);
             var f = Focus;
             var vc = ViewCar;
             if (!phone.open) rig.Look(dt, vc != null, vc != null ? vc.a : 0, vc != null ? vc.FwdSpeed : 0);
@@ -198,6 +198,7 @@ namespace Khaleej
             else if (shops.open != null && shops.InCarShop && playerCar != null) rig.PlaceGarage(dt, playerCar, shops.spin);
             else if (shops.open != null && playerCar == null) rig.PlaceShop(dt, player.x, player.z, player.ey, player.a, shops.spin);
             else if (activities.Flying) activities.flight.PlaceCamera(dt, Camera.main);
+            else if (activities.Ranging) activities.range.PlaceCamera(Camera.main);
             else rig.Place(dt, f.x, f.y, ty, vc, player);
             world.Stream(f.x, f.y, false);
             interior.Tick();
@@ -321,7 +322,7 @@ namespace Khaleej
 
         public void EnterOrExit()
         {
-            if (lockT > 0 || knockT > 0 || activities.Flying) return;
+            if (lockT > 0 || knockT > 0 || activities.TakesOver) return;
             if (tawseel.HandleEnter()) return;
             if (playerCar != null) { BeginExit(); return; }
             var best = NearestCar(6);
@@ -399,6 +400,7 @@ namespace Khaleej
         public string ActLabel()
         {
             if (activities.Flying) return "Strike";
+            if (activities.Ranging) return "Fire";
             var fl = fuel.Label() ?? emergency.Label(); if (fl != null) return fl;
             if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; return playerCar != null ? F.item.Split(' ')[0] + " $" + F.price : "Enter " + F.n.Split(' ')[0]; }
             if (life.nearHosp != null) return "Heal $" + life.HealCost;
@@ -409,7 +411,7 @@ namespace Khaleej
 
         void Act()
         {
-            if (tawseel.Riding || activities.Flying) return;
+            if (tawseel.Riding || activities.TakesOver) return;
             if (fuel.Act() || emergency.Act()) return;
             if (life.nearFood != null && Closed(playerCar != null ? "drive" : "cafe", life.nearFood.city)) return;
             if (life.nearFood != null) { if (playerCar != null) life.BuyFood(life.nearFood); else { var F = life.nearFood; scene.Start("cafe-" + F.k, F.city, () => hud.OpenCafe(F, this)); } return; }
@@ -423,7 +425,7 @@ namespace Khaleej
         public string Hint()
         {
             bool touch = DeviceProfile.Touch; var c = playerCar; string hint = null;
-            if (activities.Flying) return null;
+            if (activities.TakesOver) return null;
             if (c == null && knockT <= 0) { var nb = NearestCar(6); if (nb != null && !touch) hint = "Press E: " + (nb.drv == Driver.Npc || nb.drv == Driver.Cop ? "carjack" : nb.locked ? "break in" : "get in"); }
             var sh = shops.Hint() ?? camp.Hint() ?? activities.Hint(this); if (sh != null) hint = sh;
             if (garage.near != null) hint = (touch ? "Tap Garage" : "Press G") + " · repair, respray, tuning" + (police.wanted > 0 ? " · a respray can lose the police" : "");

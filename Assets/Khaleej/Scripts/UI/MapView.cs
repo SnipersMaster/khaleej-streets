@@ -26,11 +26,68 @@ namespace Khaleej
         public void End() { for (int i = used; i < pool.Count; i++) if (pool[i].gameObject.activeSelf) pool[i].gameObject.SetActive(false); }
     }
 
+    /// Neighbourhood names for each city, laid out over the city's land (coastal names go to the cells by the sea).
+    public static class Districts
+    {
+        public struct D { public string n; public Vector2 p; public int city; }
+        static List<D> list;
+        static readonly Dictionary<string, (string[] coast, string[] inland)> Names = new Dictionary<string, (string[], string[])>
+        {
+            { "Dubai", (new[] { "Jumeirah", "Dubai Marina", "Deira", "Umm Suqeim" }, new[] { "Downtown", "Business Bay", "Bur Dubai", "Al Barsha", "Al Quoz", "Karama" }) },
+            { "Abu Dhabi", (new[] { "Corniche", "Al Khalidiyah", "Al Bateen", "Al Maryah" }, new[] { "Al Markaziyah", "Al Zahiyah", "Al Nahyan", "Al Mushrif", "Khalifa City" }) },
+            { "Doha", (new[] { "West Bay", "The Pearl", "Al Dafna", "Corniche" }, new[] { "Al Sadd", "Msheireb", "Bin Mahmoud", "Al Hilal", "Old Airport", "Al Waab" }) },
+            { "Manama", (new[] { "Seef", "Juffair", "Diplomatic Area", "Bab Al Bahrain" }, new[] { "Adliya", "Hoora", "Gudaibiya", "Salmaniya", "Sanabis" }) },
+            { "Kuwait City", (new[] { "Sharq", "Salmiya", "Dasman", "Shuwaikh" }, new[] { "Mirqab", "Qibla", "Bneid Al Gar", "Hawalli", "Jabriya" }) },
+            { "Riyadh", (new string[0], new[] { "Olaya", "Al Malaz", "Al Murabba", "Al Batha", "KAFD", "Al Sulimaniyah", "Al Nakheel", "Al Yasmin", "Diriyah" }) },
+            { "Jeddah", (new[] { "Al Shati", "Obhur", "Corniche", "Al Hamra" }, new[] { "Al Balad", "Al Rawdah", "Al Andalus", "Al Safa", "Al Zahra" }) },
+            { "Muscat", (new[] { "Muttrah", "Qurum", "Shatti Al Qurum", "Old Muscat" }, new[] { "Ruwi", "Al Khuwair", "Madinat Sultan Qaboos", "Al Ghubra", "Bausher" }) },
+            { "Salalah", (new[] { "Al Haffa", "Al Dahariz", "Al Hisn", "Raysut" }, new[] { "Al Saada", "Awqad", "Al Wadi", "New Salalah", "Al Qouf" }) },
+        };
+
+        public static List<D> All
+        {
+            get
+            {
+                if (list != null) return list; list = new List<D>(); var W = GameData.W;
+                for (int ci = 0; ci < W.cities.Length; ci++)
+                {
+                    var C = W.cities[ci]; if (!Names.TryGetValue(C.n, out var nm)) continue;
+                    // a 3 x 3 grid over the city; each cell's land centre, and how much sea is next to it
+                    var cells = new List<(Vector2 p, float sea)>();
+                    int w = C.x1 - C.x0 + 1, h = C.y1 - C.y0 + 1;
+                    for (int gy = 0; gy < 3; gy++) for (int gx = 0; gx < 3; gx++)
+                        {
+                            int x0 = C.x0 + gx * w / 3, x1 = C.x0 + (gx + 1) * w / 3, y0 = C.y0 + gy * h / 3, y1 = C.y0 + (gy + 1) * h / 3; float sx = 0, sy = 0; int land = 0, sea = 0, all = 0;
+                            for (int y = y0 - 2; y < y1 + 2; y++) for (int x = x0 - 2; x < x1 + 2; x++)
+                                {
+                                    bool inside = x >= x0 && x < x1 && y >= y0 && y < y1; int t = World.Tile(x, y);
+                                    if (t == World.SEA) sea++; else if (inside) { land++; sx += x + .5f; sy += y + .5f; }
+                                    if (inside) all++;
+                                }
+                            if (land < all * .3f) continue;
+                            cells.Add((new Vector2(sx / land * World.TS, sy / land * World.TS), sea));
+                        }
+                    cells.Sort((a, b) => b.sea.CompareTo(a.sea));
+                    int ic = 0, ii = 0;
+                    for (int k = 0; k < cells.Count; k++)
+                    {
+                        string n = cells[k].sea > 4 && ic < nm.coast.Length ? nm.coast[ic++] : ii < nm.inland.Length ? nm.inland[ii++] : ic < nm.coast.Length ? nm.coast[ic++] : null;
+                        if (n != null) list.Add(new D { n = n, p = cells[k].p, city = ci });
+                    }
+                }
+                return list;
+            }
+        }
+    }
+
     public class MapView : MonoBehaviour, IDragHandler, IBeginDragHandler, IEndDragHandler, IScrollHandler, IPointerClickHandler
     {
         public float zoom = 1, cx, cy;     // centre in tiles
-        RawImage img; RectTransform rt, overlay; UILines lines;
-        readonly List<Image> dots = new List<Image>(); int dotN;
+        RawImage img; RectTransform rt, overlay, lineLayer, labelLayer, pinLayer; UILines lines;
+        readonly List<Image> pins = new List<Image>(); int pinN;
+        readonly List<Text> labels = new List<Text>(); int labelN;
+        struct Hit { public Vector2 local, world; public string name; }
+        readonly List<Hit> hits = new List<Hit>();
         RectTransform arrow, pin, job;
         bool dragging;
 
@@ -44,10 +101,13 @@ namespace Khaleej
             var ir = UIKit.R(r, "img", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
             v.img = ir.gameObject.AddComponent<RawImage>(); v.img.texture = Resources.Load<Texture2D>("World/farground"); v.img.raycastTarget = false;
             v.overlay = UIKit.R(r, "overlay", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
-            v.lines = new UILines(v.overlay);
-            v.job = UIKit.R(v.overlay, "job", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, 0), Vector2.zero, new Vector2(16, 22)); UIKit.Img(v.job, new Color(1f, .55f, .1f), UIKit.Triangle).transform.localRotation = Quaternion.Euler(0, 0, 180);
-            v.pin = UIKit.R(v.overlay, "pin", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, 0), Vector2.zero, new Vector2(16, 22)); UIKit.Img(v.pin, new Color(.9f, .2f, .2f), UIKit.Triangle).transform.localRotation = Quaternion.Euler(0, 0, 180);
-            v.arrow = UIKit.R(v.overlay, "me", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(18, 18)); UIKit.Img(v.arrow, UIKit.Coral, UIKit.Triangle);
+            v.lineLayer = UIKit.R(v.overlay, "lines", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
+            v.labelLayer = UIKit.R(v.overlay, "labels", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
+            v.pinLayer = UIKit.R(v.overlay, "pins", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
+            v.lines = new UILines(v.lineLayer);
+            v.job = UIKit.R(v.overlay, "job", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, 0), Vector2.zero, new Vector2(16, 22)); UIKit.Img(v.job, Color.white, MapIcons.Pin("job")); v.job.sizeDelta = new Vector2(30, 38);
+            v.pin = UIKit.R(v.overlay, "pin", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, 0), Vector2.zero, new Vector2(16, 22)); UIKit.Img(v.pin, Color.white, MapIcons.Pin("pin")); v.pin.sizeDelta = new Vector2(30, 38);
+            v.arrow = UIKit.R(v.overlay, "me", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(24, 24)); UIKit.Img(v.arrow, UIKit.Coral, UIKit.Triangle);
             v.cx = World.MW / 2f; v.cy = World.MH / 2f;
             return v;
         }
@@ -55,8 +115,8 @@ namespace Khaleej
         float Scale { get { var r = rt.rect; float fit = Mathf.Min((r.width - 16) / World.MW, (r.height - 16) / World.MH); return Mathf.Max(.01f, fit * zoom); } }
         Vector2 Local(float gx, float gz) { float s = Scale; return new Vector2((gx / World.TS - cx) * s, -(gz / World.TS - cy) * s); }
 
-        public void Zoom(float f) { zoom = Mathf.Clamp(zoom * f, 1, 10); }
-        public void CenterOnMe() { var p = GameManager.I.Focus; zoom = Mathf.Max(zoom, 4); cx = p.x / World.TS; cy = p.y / World.TS; }
+        public void Zoom(float f) { zoom = Mathf.Clamp(zoom * f, 1, 16); }
+        public void CenterOnMe() { var p = GameManager.I.Focus; zoom = Mathf.Max(zoom, 5); cx = p.x / World.TS; cy = p.y / World.TS; }
 
         public void OnBeginDrag(PointerEventData e) { dragging = true; }
         public void OnEndDrag(PointerEventData e) { dragging = false; }
@@ -66,18 +126,46 @@ namespace Khaleej
         {
             if (dragging || e.dragging) return;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, e.position, e.pressEventCamera, out var lp)) return;
+            // tapping a pin routes you to that place
+            float bd = 18; Hit? best = null; foreach (var h in hits) { float d = Vector2.Distance(h.local + new Vector2(0, 14), lp); if (d < bd) { bd = d; best = h; } }
+            if (best != null) { GameManager.I.PinWaypoint(best.Value.world); GameManager.I.Toast(best.Value.name, "Route set · follow the blue line"); return; }
             float s = Scale, tx = lp.x / s + cx, ty = -lp.y / s + cy, x = tx * World.TS, z = ty * World.TS;
             if (x < 0 || z < 0 || x > World.MW * World.TS || z > World.MH * World.TS) return;
             GameManager.I.PinWaypoint(new Vector2(x, z));
         }
         float ScaleFactor() { var c = GetComponentInParent<Canvas>(); return c != null ? c.scaleFactor : 1f; }
 
-        void Dot(Vector2 p, Color c, float size)
+        bool OnMap(Vector2 lp, float pad) { var r = rt.rect; return Mathf.Abs(lp.x) < r.width / 2 + pad && Mathf.Abs(lp.y) < r.height / 2 + pad; }
+
+        void PinAt(float x, float z, string kind, string name, float size)
         {
+            var lp = Local(x, z); if (!OnMap(lp, 20)) return;
             Image d;
-            if (dotN < dots.Count) d = dots[dotN];
-            else { var r = UIKit.R(overlay, "dot", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); d = UIKit.Img(r, Color.white, UIKit.Circle); dots.Add(d); }
-            dotN++; d.gameObject.SetActive(true); d.color = c; var t = (RectTransform)d.transform; t.anchoredPosition = p; t.sizeDelta = new Vector2(size, size);
+            if (pinN < pins.Count) d = pins[pinN];
+            else { var r = UIKit.R(pinLayer, "pin", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, 0), Vector2.zero, Vector2.zero); d = UIKit.Img(r, Color.white, null); d.raycastTarget = false; pins.Add(d); }
+            pinN++; d.gameObject.SetActive(true); d.sprite = MapIcons.Pin(kind); var t = (RectTransform)d.transform; t.anchoredPosition = lp; t.sizeDelta = new Vector2(size, size * 1.25f);
+            hits.Add(new Hit { local = lp, world = new Vector2(x, z), name = name });
+        }
+
+        void LabelAt(float x, float z, string text, int size, Color col, FontStyle st)
+        {
+            var lp = Local(x, z); if (!OnMap(lp, 60)) return;
+            Text t;
+            if (labelN < labels.Count) t = labels[labelN];
+            else { var r = UIKit.R(labelLayer, "lbl", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(240, 30)); t = UIKit.Label(r, "", 12, TextAnchor.MiddleCenter, Color.white); t.GetComponent<Shadow>().effectDistance = new Vector2(1.5f, -1.5f); var o = t.gameObject.AddComponent<Outline>(); o.effectColor = new Color(0, 0, 0, .6f); labels.Add(t); }
+            labelN++; var rr = (RectTransform)t.transform.parent; rr.gameObject.SetActive(true); rr.anchoredPosition = lp;
+            t.text = text; t.fontSize = size; t.color = col; t.fontStyle = st;
+        }
+
+        static string ShopName(ShopData sh, GameManager g)
+        {
+            switch (sh.type)
+            {
+                case "garage": return "Al-Khaleej Garage · " + sh.city; case "gym": return "Khaleej Fit Gym · " + sh.city; case "boutique": return "Boutique · " + sh.city;
+                case "rahhal": return "Rahhal camping gear · " + sh.city; case "hemmah": return "Hemmah sportswear · " + sh.city; case "kashkha": return "Kashkha Barber · " + sh.city;
+                case "home": return (g.homes.Exists(h => h.city == sh.city) ? "Your home · " : "Home for sale · ") + sh.city; case "hospital": return "Hospital · " + sh.city;
+                default: return sh.type;
+            }
         }
 
         void LateUpdate()
@@ -86,12 +174,31 @@ namespace Khaleej
             var r = rt.rect; float s = Scale;
             cx = Mathf.Clamp(cx, 0, World.MW); cy = Mathf.Clamp(cy, 0, World.MH);
             img.uvRect = new Rect((cx - r.width / 2 / s) / World.MW, 1 - (cy + r.height / 2 / s) / World.MH, r.width / s / World.MW, r.height / s / World.MH);
-            dotN = 0;
-            foreach (var sh in GameData.W.shops) if (sh.type != "food" && sh.type != "activity") Dot(Local(sh.x, sh.z), HUD.ShopColour(sh.type), 7);
-            foreach (var f in Content.Life.food) Dot(Local(f.x, f.z), Content.Food[f.k].col, 6);
-            foreach (var h in Content.Life.hosp) Dot(Local(h.x, h.z), new Color(1, .3f, .3f), 8);
-            foreach (var l in GameData.W.landmarks) Dot(Local(l.x, l.z), g.found.Contains(l.n) ? UIKit.Gold : new Color(1, 1, 1, .55f), 9);
-            for (int i = dotN; i < dots.Count; i++) if (dots[i].gameObject.activeSelf) dots[i].gameObject.SetActive(false);
+            // ---- names: countries' cities always, then regions, then the districts as you zoom in ----
+            labelN = 0; var W = GameData.W;
+            float dk = Mathf.Clamp01((zoom - 3.2f) / 1.2f);
+            if (dk > 0) foreach (var d in Districts.All) LabelAt(d.p.x, d.p.y, d.n, zoom > 7 ? 13 : 11, new Color(1, 1, 1, .85f * dk), FontStyle.Italic);
+            if (zoom >= 1.8f) foreach (var rg in W.regions) if (Districts.All.TrueForAll(q => q.n != rg.n)) LabelAt(rg.x * World.TS, rg.y * World.TS, rg.n, 11, new Color(.98f, .9f, .7f, .85f), FontStyle.Italic);
+            foreach (var c in W.cities)
+            {
+                float x = (c.x0 + c.x1 + 1) * .5f * World.TS, z = (c.y0 + c.y1 + 1) * .5f * World.TS;
+                // when zoomed in the city name moves up so the district names have the middle
+                LabelAt(x, z - (dk > 0 ? (c.y1 - c.y0) * .5f * World.TS * .9f : 0), zoom >= 3.2f ? c.n.ToUpperInvariant() : c.n, Mathf.RoundToInt(Mathf.Lerp(13, 22, Mathf.Clamp01((zoom - 1) / 4))), Color.white, FontStyle.Bold);
+            }
+            for (int i = labelN; i < labels.Count; i++) { var go = labels[i].transform.parent.gameObject; if (go.activeSelf) go.SetActive(false); }
+
+            // ---- pins: the important ones from far out, everything once you zoom in ----
+            pinN = 0; hits.Clear(); bool all = zoom >= 2.2f; float ps = zoom < 2.2f ? 16 : zoom < 5 ? 22 : 28;
+            foreach (var l in W.landmarks) PinAt(l.x, l.z, g.found.Contains(l.n) ? "landmark_found" : "landmark", l.n, ps * (all ? 1 : .85f));
+            foreach (var h in Content.Life.hosp) PinAt(h.x, h.z, "hospital", "Hospital · " + (h.city ?? World.NearestCity(h.x, h.z)), ps);
+            foreach (var st in StreetFurniture.Stations) PinAt(st.x, st.y, "fuel", "Fuel station · " + World.NearestCity(st.x, st.y), ps);
+            foreach (var A in g.activities.Points) PinAt(A.x, A.z, A.k, A.n, ps);
+            if (all)
+            {
+                foreach (var sh in W.shops) if (sh.type != "food" && sh.type != "activity" && sh.type != "hospital") PinAt(sh.x, sh.z, sh.type, ShopName(sh, g), ps);
+                foreach (var f in Content.Life.food) PinAt(f.x, f.z, Content.Food.ContainsKey(f.k) ? f.k : "coffee", Content.Food.TryGetValue(f.k, out var F) ? F.n : "Café", ps);
+            }
+            for (int i = pinN; i < pins.Count; i++) if (pins[i].gameObject.activeSelf) pins[i].gameObject.SetActive(false);
 
             lines.Begin();
             var P = g.nav.pts;

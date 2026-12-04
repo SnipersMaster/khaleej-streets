@@ -1,0 +1,319 @@
+// Desert shooting range (ميدان الرماية): a sporting range outside Dubai with three stages, shot from
+// the bench in first person.
+//   1. Precision: 10 rounds at a 25 m bullseye, scored 1 to 10 per shot.
+//   2. Steel plates: knock down 6 plates from 12 to 33 m against the clock; misses cost points.
+//   3. Skeet: 10 clay targets thrown from the trap houses, 2 shells each.
+// The aim sways with your breathing (hold Shift / Steady to hold your breath), every shot kicks,
+// and the rifle reloads after 5 rounds. Medals pay out by total score.
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Khaleej
+{
+    public class ShootingRange
+    {
+        class Plate { public Transform t; public Vector3 p; public bool down; public float fall; }
+        class Clay { public Transform t; public Vector3 p, v; public bool hit, gone; public int shells = 2; }
+
+        public bool Active, Done, Finished; public int score, stage = -1; public int[] stageScore = new int[3];
+        public static readonly string[] StageNames = { "Precision", "Steel plates", "Skeet" };
+        Transform root, board, gun; Vector3 eye, fwd0, right0; float y0, baseYaw;
+        float yaw, pitch, breath = 1, recoil, shotCD, reloadT, stageT, introT, swayX, swayY;
+        int mag, shots, clayN, clayHits; float nextClay;
+        readonly List<Plate> plates = new List<Plate>(); readonly List<Clay> clays = new List<Clay>();
+        RectTransform cross; Text crossT;
+        string lastMsg; float lastMsgT;
+        GameManager G => GameManager.I;
+
+        // ---------------- set-up ----------------
+        /// The berms, bench, shade and trap houses stay on the map all the time; a session adds the targets.
+        static bool sceneryBuilt;
+        public static void Scenery(float gx, float gz)
+        {
+            if (sceneryBuilt) return; sceneryBuilt = true;
+            var r = new ShootingRange(); r.Lay(gx, gz); r.root = new GameObject("ShootingRangeScenery").transform; r.BuildRange(Vector3.zero);
+        }
+
+        void Lay(float gx, float gz)
+        {
+            // pick the clearest direction for the lane: open, flat ground with no roads, sea or buildings
+            float best = -1, ba = 0;
+            for (int k = 0; k < 8; k++)
+            {
+                float a = k * Mathf.PI / 4, clear = 0;
+                for (float d = 4; d <= 70; d += 3) { float x = gx + Mathf.Cos(a) * d, z = gz + Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA || World.PointBlocked(x, z, 2)) break; clear = d; }
+                if (clear > best) { best = clear; ba = a; }
+            }
+            y0 = World.ElevAt(gx, gz);
+            var gpos = Coords.U(gx, y0, gz); fwd0 = Coords.Dir(ba); right0 = Vector3.Cross(Vector3.up, fwd0).normalized;
+            baseYaw = Mathf.Atan2(fwd0.x, fwd0.z) * Mathf.Rad2Deg;
+            eye = gpos + Vector3.up * 1.55f + fwd0 * .4f;
+        }
+
+        public void Begin(float gx, float gz)
+        {
+            Scenery(gx, gz); Lay(gx, gz);
+            root = new GameObject("ShootingRangeSession").transform;
+            // the rifle in your hands
+            var cam = Camera.main;
+            gun = new GameObject("rifle").transform; gun.SetParent(cam.transform, false); gun.localPosition = new Vector3(.22f, -.2f, .55f);
+            Part(gun, new Vector3(0, 0, .1f), new Vector3(.05f, .07f, .7f), new Color(.12f, .12f, .13f));        // barrel and action
+            Part(gun, new Vector3(0, -.05f, -.18f), new Vector3(.06f, .12f, .28f), new Color(.36f, .24f, .14f)); // stock
+            Part(gun, new Vector3(0, .07f, -.02f), new Vector3(.04f, .04f, .22f), new Color(.08f, .08f, .09f));  // scope
+            foreach (var r in gun.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // crosshair
+            cross = UIKit.R(G.hud.Root, "crosshair", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(90, 90));
+            crossT = UIKit.Label(cross, "", 40, TextAnchor.MiddleCenter, new Color(1, .25f, .2f), FontStyle.Normal); crossT.raycastTarget = false;
+            if (!DeviceProfile.Touch) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
+            Active = true; Done = false; Finished = false; score = 0; stage = -1; NextStage();
+        }
+
+        static Transform Part(Transform parent, Vector3 lp, Vector3 sc, Color c, PrimitiveType t = PrimitiveType.Cube)
+        {
+            var g = GameObject.CreatePrimitive(t); Object.Destroy(g.GetComponent<Collider>()); g.transform.SetParent(parent, false);
+            g.transform.localPosition = lp; g.transform.localScale = sc; g.GetComponent<Renderer>().sharedMaterial = Mats.Solid(c); return g.transform;
+        }
+        Transform At(Vector3 p, Vector3 sc, Color c, PrimitiveType t = PrimitiveType.Cube)
+        {
+            var g = GameObject.CreatePrimitive(t); Object.Destroy(g.GetComponent<Collider>()); g.transform.SetParent(root, false);
+            g.transform.position = p; g.transform.rotation = Quaternion.LookRotation(fwd0); g.transform.localScale = sc; g.GetComponent<Renderer>().sharedMaterial = Mats.Solid(c); return g.transform;
+        }
+        Vector3 Flat(float side, float down) { var b = new Vector3(eye.x, y0, eye.z); return b + right0 * side + fwd0 * down; }
+
+        void BuildRange(Vector3 g)
+        {
+            Color sand = new Color(.8f, .68f, .48f), berm = new Color(.7f, .56f, .38f), wood = new Color(.45f, .32f, .2f), white = new Color(.93f, .92f, .88f);
+            At(Flat(0, 30) + Vector3.up * .03f, new Vector3(16, .06f, 64), sand);                        // the lane
+            At(Flat(0, 64) + Vector3.up * 3, new Vector3(22, 6, 4), berm);                               // backstop berm
+            At(Flat(-9, 32) + Vector3.up * 1.2f, new Vector3(1.5f, 2.4f, 62), berm);                       // side berms
+            At(Flat(9, 32) + Vector3.up * 1.2f, new Vector3(1.5f, 2.4f, 62), berm);
+            At(Flat(0, .9f) + Vector3.up * .45f, new Vector3(1.6f, .9f, .7f), wood);                       // shooting bench
+            At(Flat(0, -.2f) + Vector3.up * 2.6f, new Vector3(4.5f, .12f, 3.2f), white);                   // shade roof
+            foreach (var (sx, sz) in new[] { (-2f, -1.4f), (2f, -1.4f), (-2f, 1f), (2f, 1f) }) At(Flat(sx, sz - .2f) + Vector3.up * 1.3f, new Vector3(.12f, 2.6f, .12f), new Color(.5f, .5f, .52f));
+            At(Flat(-12, 8) + Vector3.up * 1.1f, new Vector3(2.2f, 2.2f, 2.2f), white);                     // trap houses for the clays
+            At(Flat(12, 8) + Vector3.up * 1.1f, new Vector3(2.2f, 2.2f, 2.2f), white);
+            // range flag
+            At(Flat(-7, 2) + Vector3.up * 2.5f, new Vector3(.06f, 5, .06f), new Color(.6f, .6f, .6f));
+            At(Flat(-7, 2.4f) + Vector3.up * 4.6f, new Vector3(.02f, .5f, .8f), new Color(.85f, .1f, .1f));
+        }
+
+        static Material BoardMat()
+        {
+            const int N = 256; var t = new Texture2D(N, N, TextureFormat.RGBA32, true); var px = new Color[N * N];
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+                {
+                    float r = Mathf.Sqrt((x - 127.5f) * (x - 127.5f) + (y - 127.5f) * (y - 127.5f)) / 127.5f; int ring = Mathf.FloorToInt(r * 10);
+                    Color c = r > 1 ? new Color(.92f, .9f, .84f) : ring < 1 ? new Color(1f, .82f, .1f) : ring < 4 ? (ring % 2 == 0 ? Color.white : new Color(.1f, .1f, .1f)) : (ring % 2 == 0 ? new Color(.1f, .1f, .1f) : Color.white);
+                    if (r <= 1 && Mathf.Abs(r * 10 - Mathf.Round(r * 10)) < .04f) c = new Color(.5f, .5f, .5f);
+                    px[y * N + x] = c;
+                }
+            t.SetPixels(px); t.Apply();
+            var m = new Material(Mats.Solid(Color.white)); m.SetTexture("_BaseMap", t); if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", t); return m;
+        }
+
+        // ---------------- stages ----------------
+        void NextStage()
+        {
+            stage++;
+            foreach (var p in plates) if (p.t) Object.Destroy(p.t.gameObject); plates.Clear();
+            foreach (var c in clays) if (c.t) Object.Destroy(c.t.gameObject); clays.Clear();
+            if (board) { Object.Destroy(board.gameObject); board = null; }
+            if (stage > 2) { Finished = true; Done = true; return; }
+            yaw = 0; pitch = stage == 2 ? 8 : 0; mag = stage == 2 ? 2 : 5; reloadT = 0; shots = 0; introT = 2.2f; stageT = 0;
+            if (stage == 0)
+            {
+                var stand = At(Flat(0, 25) + Vector3.up * .6f, new Vector3(.08f, 1.2f, .08f), new Color(.4f, .3f, .2f));
+                board = GameObject.CreatePrimitive(PrimitiveType.Quad).transform; Object.Destroy(board.GetComponent<Collider>()); board.SetParent(root, false);
+                board.position = Flat(0, 25) + Vector3.up * 1.6f; board.rotation = Quaternion.LookRotation(fwd0); board.localScale = Vector3.one * 1.1f; board.GetComponent<Renderer>().sharedMaterial = BoardMat();
+                stageT = 70;
+                G.BigMsg("Stage 1 · Precision", "10 rounds at 25 m · hold " + (DeviceProfile.Touch ? "Steady" : "Shift") + " to hold your breath · " + (DeviceProfile.Touch ? "Fire" : "click / F") + " to shoot", 2);
+            }
+            else if (stage == 1)
+            {
+                float[] dist = { 12, 15, 18, 22, 27, 33 }, side = { -3.5f, 2.5f, -1, 3.8f, .5f, -2.6f };
+                for (int i = 0; i < 6; i++)
+                {
+                    var p = Flat(side[i], dist[i]); At(p + Vector3.up * .55f, new Vector3(.06f, 1.1f, .06f), new Color(.3f, .3f, .3f));
+                    var t = At(p + Vector3.up * 1.25f, new Vector3(.5f, .5f, .04f), new Color(.95f, .45f, .1f), PrimitiveType.Cylinder);
+                    t.rotation = Quaternion.LookRotation(fwd0) * Quaternion.Euler(90, 0, 0); t.localScale = new Vector3(.5f, .02f, .5f);
+                    plates.Add(new Plate { t = t, p = p + Vector3.up * 1.25f });
+                }
+                stageT = 25;
+                G.BigMsg("Stage 2 · Steel plates", "Knock down all 6 plates in 25 s · each miss costs 10 points", 2);
+            }
+            else
+            {
+                clayN = 0; clayHits = 0; nextClay = 1.5f; stageT = 99;
+                G.BigMsg("Stage 3 · Skeet", "10 clays from the trap houses · 2 shells each · lead the target", 2);
+            }
+        }
+
+        public void Stop()
+        {
+            Active = false;
+            if (root) Object.Destroy(root.gameObject); if (gun) Object.Destroy(gun.gameObject); if (cross) Object.Destroy(cross.gameObject);
+            if (!DeviceProfile.Touch) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+        }
+
+        public string Hud
+        {
+            get
+            {
+                if (stage < 0 || stage > 2) return null;
+                int b = Mathf.RoundToInt(breath * 6);
+                string br = "<color=#7fd1ff>" + new string('■', b) + "</color><color=#ffffff40>" + new string('■', 6 - b) + "</color>";
+                string info = stage == 0 ? "shot " + shots + "/10 · " + stageScore[0] + " pts" :
+                              stage == 1 ? "plates " + CountDown() + "/6 · " + Mathf.CeilToInt(Mathf.Max(0, stageT)) + " s" :
+                              "clay " + Mathf.Min(10, clayN) + "/10 · hits " + clayHits;
+                string ammo = reloadT > 0 ? "<color=#ffd34d>reloading…</color>" : (stage == 2 ? "shells " : "rounds ") + mag;
+                return "<b>🎯 " + StageNames[stage] + "</b> · " + info + " · " + ammo + " · breath " + br + " · total " + score + (lastMsgT > 0 ? " · " + lastMsg : "");
+            }
+        }
+        int CountDown() { int n = 0; foreach (var p in plates) if (p.down) n++; return n; }
+        void Msg(string s) { lastMsg = s; lastMsgT = 1.6f; }
+
+        // ---------------- per frame ----------------
+        public void Tick(float dt)
+        {
+            if (!Active) return;
+            if (lastMsgT > 0) lastMsgT -= dt;
+            if (GameInput.Down(Btn.Enter)) { Done = true; return; }
+
+            // aim: mouse, keys, touch drag or the joystick
+            Vector2 a = Vector2.zero;
+            if (!DeviceProfile.Touch) a += GameInput.MouseDelta * .07f;
+            a += GameInput.TouchLook * .09f;
+            a += GameInput.Move * 38 * dt;
+            yaw = Mathf.Clamp(yaw + a.x, -55, 55); pitch = Mathf.Clamp(pitch + a.y, -12, 50);
+
+            // breathing sway; hold your breath to steady it
+            bool hold = (GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Held(Btn.Handbrake)) && breath > 0;
+            breath = hold ? Mathf.Max(0, breath - dt * .3f) : Mathf.Min(1, breath + dt * .18f);
+            float swayK = hold ? .15f : breath <= 0.01f ? 1.7f : 1f, t = Time.time;
+            swayX = (Mathf.PerlinNoise(t * .45f, 3.1f) - .5f) * 2.2f * swayK; swayY = (Mathf.PerlinNoise(1.7f, t * .4f) - .5f) * 1.6f * swayK + Mathf.Sin(t * 1.4f) * .25f * swayK;
+            recoil = Mathf.Max(0, recoil - dt * 9);
+            if (shotCD > 0) shotCD -= dt;
+            if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { mag = stage == 2 ? 2 : 5; Msg("Loaded"); } }
+
+            if (introT > 0) { introT -= dt; return; }
+            bool fire = GameInput.Down(Btn.Action) || (!DeviceProfile.Touch && GameInput.MouseClick);
+            if (fire) Shoot();
+
+            if (stage == 0)
+            {
+                stageT -= dt; if (shots >= 10 && shotCD <= 0) { EndStage(stageScore[0], "Precision: " + stageScore[0] + "/100"); return; }
+                if (stageT <= 0) { EndStage(stageScore[0], "Out of time · " + stageScore[0] + "/100"); return; }
+            }
+            else if (stage == 1)
+            {
+                stageT -= dt;
+                foreach (var p in plates) if (p.down && p.fall < 1) { p.fall = Mathf.Min(1, p.fall + dt * 4); p.t.rotation = Quaternion.LookRotation(fwd0) * Quaternion.Euler(90 - p.fall * 80, 0, 0); }
+                if (CountDown() >= 6) { int s = stageScore[1] + Mathf.RoundToInt(stageT * 5); stageScore[1] = s; EndStage(0, "All plates down · " + Mathf.RoundToInt(stageT) + " s to spare"); return; }
+                if (stageT <= 0) { EndStage(0, "Time · " + CountDown() + "/6 plates"); return; }
+            }
+            else if (stage == 2)
+            {
+                nextClay -= dt;
+                if (nextClay <= 0 && clayN < 10)
+                {
+                    // "Pull!": alternate trap houses, varying the angle
+                    bool left = clayN % 2 == 0; float s = left ? -1 : 1;
+                    var p0 = Flat(12 * s, 8) + Vector3.up * 2.3f;
+                    var v = right0 * (-s * Random.Range(9f, 13f)) + fwd0 * Random.Range(2f, 7f) + Vector3.up * Random.Range(8f, 11f);
+                    var ct = At(p0, new Vector3(.22f, .03f, .22f), new Color(1f, .45f, .12f), PrimitiveType.Cylinder);
+                    clays.Add(new Clay { t = ct, p = p0, v = v }); clayN++; nextClay = 2.8f; mag = 2; reloadT = 0; Msg("Pull!");
+                }
+                foreach (var c in clays)
+                {
+                    if (c.gone) continue;
+                    c.v += Vector3.down * 9.8f * dt; c.p += c.v * dt; c.t.position = c.p; c.t.Rotate(0, 900 * dt, 0);
+                    if (c.p.y < y0) { c.gone = true; c.t.gameObject.SetActive(false); if (!c.hit) Msg("Missed the clay"); }
+                }
+                bool flying = false; foreach (var c in clays) if (!c.gone && !c.hit) flying = true;
+                if (clayN >= 10 && !flying && nextClay <= .8f) { EndStage(0, "Skeet: " + clayHits + "/10 clays"); return; }
+            }
+        }
+
+        void EndStage(int add, string msg)
+        {
+            score = stageScore[0] + stageScore[1] + stageScore[2];
+            G.Toast("🎯 " + StageNames[stage] + " done", msg + " · total " + score);
+            NextStage();
+        }
+
+        void Shoot()
+        {
+            if (shotCD > 0 || reloadT > 0) return;
+            if (mag <= 0) { if (stage != 2) reloadT = 1.6f; return; }
+            if (stage == 0 && shots >= 10) return;
+            mag--; shots++; shotCD = stage == 2 ? .25f : .45f; recoil = stage == 2 ? 2.6f : 1.6f;
+            G.Shake(.12f); AudioFx.Shot(stage == 2);
+            var cam = Camera.main; var o = cam.transform.position; var d = cam.transform.forward;
+            var muzzle = gun ? gun.TransformPoint(new Vector3(0, 0, .5f)) : o + d; var mg = Coords.G(muzzle); Fx.Puff(mg.x, muzzle.y, mg.y, new Color(1, .85f, .5f), .08f, .3f, .15f);
+
+            if (stage == 0 && board)
+            {
+                // where the ray meets the board face: ring 10 at the centre out to ring 1 at the edge
+                var n = -fwd0; float den = Vector3.Dot(d, n);
+                if (Mathf.Abs(den) > 1e-4f)
+                {
+                    float tt = Vector3.Dot(board.position - o, n) / den; var hit = o + d * tt; float r = (hit - board.position).magnitude / (.5f * board.localScale.x);
+                    int pts = r > 1 ? 0 : 10 - Mathf.Min(9, Mathf.FloorToInt(r * 10));
+                    stageScore[0] += pts; score = stageScore[0] + stageScore[1] + stageScore[2];
+                    Hole(hit, pts > 0); Msg(pts == 10 ? "<color=#ffd34d>Bullseye! 10</color>" : pts > 0 ? pts.ToString() : "Miss");
+                }
+            }
+            else if (stage == 1)
+            {
+                Plate hp = null; float bt = 1e9f;
+                foreach (var p in plates) { if (p.down) continue; var to = p.p - o; float along = Vector3.Dot(to, d); if (along <= 0) continue; float off = (to - d * along).magnitude; if (off < .27f && along < bt) { bt = along; hp = p; } }
+                if (hp != null) { hp.down = true; stageScore[1] += 100; AudioFx.Ding(); Msg("<color=#ffd34d>DING!</color> +100"); }
+                else { stageScore[1] = Mathf.Max(0, stageScore[1] - 10); Msg("Miss −10"); Dust(o, d); }
+                score = stageScore[0] + stageScore[1] + stageScore[2];
+            }
+            else if (stage == 2)
+            {
+                // a shotgun pattern: anything within about 2.5° of the aim breaks
+                Clay hc = null;
+                foreach (var c in clays) { if (c.hit || c.gone) continue; if (Vector3.Angle(d, c.p - o) < 2.6f) { hc = c; break; } }
+                if (hc != null)
+                {
+                    hc.hit = true; hc.gone = true; hc.t.gameObject.SetActive(false); clayHits++; stageScore[2] += 50; AudioFx.Chime();
+                    var cg = Coords.G(hc.p); for (int i = 0; i < 6; i++) Fx.Puff(cg.x + Rng.MR(-.3f, .3f), hc.p.y, cg.y + Rng.MR(-.3f, .3f), new Color(1, .5f, .15f), .1f, .4f, .8f);
+                    Msg("<color=#ffd34d>Smashed!</color> +50");
+                }
+                else Msg("Miss");
+                score = stageScore[0] + stageScore[1] + stageScore[2];
+            }
+            if (mag <= 0 && stage != 2) reloadT = 1.6f;
+        }
+
+        void Hole(Vector3 p, bool onBoard)
+        {
+            var h = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(h.GetComponent<Collider>()); h.transform.SetParent(onBoard && board ? board : root, true);
+            h.transform.position = p - fwd0 * .005f; h.transform.rotation = Quaternion.LookRotation(fwd0); h.transform.localScale = onBoard && board ? Vector3.one * .02f : Vector3.one * .03f;
+            h.GetComponent<Renderer>().sharedMaterial = Mats.Solid(new Color(.05f, .05f, .05f));
+            if (!onBoard) Dust(p - fwd0 * 30, fwd0);
+        }
+
+        void Dust(Vector3 o, Vector3 d)
+        {
+            // the round lands in the ground or the berm
+            float tt = d.y < -.01f ? (y0 - o.y) / d.y : 60; tt = Mathf.Min(tt, 62); var p = o + d * tt; var g = Coords.G(p);
+            Fx.Puff(g.x, Mathf.Max(y0 + .2f, p.y), g.y, new Color(.8f, .68f, .48f), .2f, .9f, .9f);
+        }
+
+        // ---------------- camera ----------------
+        public void PlaceCamera(Camera cam)
+        {
+            if (cam == null || !Active) return;
+            if (!DeviceProfile.Touch) { bool ui = G.hud.MenuOpen || G.hud.MapOpen || G.phone.open; Cursor.lockState = ui ? CursorLockMode.None : CursorLockMode.Locked; Cursor.visible = ui; }
+            float yw = baseYaw + yaw + swayX, pt = pitch + swayY + recoil * 2.2f;
+            cam.transform.position = eye; cam.transform.rotation = Quaternion.Euler(-pt, yw, 0);
+            cam.fieldOfView = stage == 2 ? 60 : stage == 1 ? 38 : 22;                 // a scope for the rifle stages
+            if (gun) { gun.localPosition = new Vector3(.22f, -.2f, .55f - recoil * .05f); gun.localRotation = Quaternion.Euler(-recoil * 4, 0, 0); }
+            if (crossT) crossT.text = stage == 2 ? "◯" : "✛";
+        }
+    }
+}

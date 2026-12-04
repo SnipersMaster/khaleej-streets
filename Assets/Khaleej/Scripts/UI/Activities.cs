@@ -48,7 +48,10 @@ namespace Khaleej
         public class Falcon { public float x, y, z; public Drone tgt; }
 
         public static DuneData DUNE;
-        public FalconFlight flight;
+        public FalconFlight flight; public ShootingRange range;
+        public List<ActPoint> Points => acts;
+        public bool Ranging => act != null && act.k == "range" && range != null && range.Active;
+        public bool TakesOver => Flying || Ranging;
         public bool Flying => act != null && act.k == "flight" && flight != null && flight.Active;
         public Act act; public ActPoint near; public float rep; public bool falcon; public int chopStage; public List<int> chopGot = new List<int>();
         readonly List<ActPoint> acts = new List<ActPoint>(); readonly List<Transform> rings = new List<Transform>();
@@ -60,6 +63,9 @@ namespace Khaleej
         {
             D = ActsFile.Load(); DUNE = D.dune;
             if (D.acts != null) acts.AddRange(D.acts);
+            // desert shooting range in the sand south-west of Dubai
+            if (!acts.Exists(q => q.k == "range")) acts.Add(new ActPoint { k = "range", x = 2885, z = 955, n = "Desert shooting range", ar = "ميدان الرماية", col = 0xc0392b });
+            var rp = acts.Find(q => q.k == "range"); ShootingRange.Scenery(rp.x, rp.z);
             var root = new GameObject("Activities").transform;
             if (DUNE != null) { var pf = Resources.Load<GameObject>("Acts/dune"); if (pf) { var g = UnityEngine.Object.Instantiate(pf, root, false); StripColliders(g); } }
             var pp = Resources.Load<GameObject>("Acts/actprops"); if (pp) StripColliders(UnityEngine.Object.Instantiate(pp, root, false));
@@ -120,7 +126,7 @@ namespace Khaleej
         public string Label()
         {
             if (near == null) return null;
-            switch (near.k) { case "talah": return "Tal'ah"; case "tafheet": return "Tafheet"; case "chop": return "Chop-shop"; case "wadi": return "Wadi"; case "falcon": return "Falcons"; case "karak": return "Karak run"; }
+            switch (near.k) { case "talah": return "Tal'ah"; case "tafheet": return "Tafheet"; case "chop": return "Chop-shop"; case "wadi": return "Wadi"; case "falcon": return "Falcons"; case "karak": return "Karak run"; case "range": return "Range $50"; }
             return null;
         }
         public string Hint(GameManager g)
@@ -133,13 +139,14 @@ namespace Khaleej
                 case "chop": return "Abu Jassim's chop-shop · steal 5 parts past the watchmen, build a 350 km/h sleeper" + f;
                 case "wadi": return "Wadi rescue · catch the drifting car and winch it out without snapping the cable (4x4, winch, snorkel)" + f;
                 case "falcon": return (falcon ? "Falconry camp · start a hunt" : "Falconry camp · buy a saker falcon ($6,000)") + f;
+                case "range": return "Desert shooting range · ميدان الرماية · precision, steel plates and skeet · $50 a session" + f;
                 case "karak": return "Late-night karak run · 3 deliveries · keep the cup from sloshing, stop right at the door" + f;
             }
             return null;
         }
         public bool TryAct(GameManager g)
         {
-            if (act != null && act.k == "flight") return true;          // the strike is read by the flight itself
+            if (act != null && (act.k == "flight" || act.k == "range")) return true;          // the strike is read by the flight itself
             if (act != null && act.k == "drones") { FalconRelease(); return true; }
             if (near == null) return false; Start(near); return true;
         }
@@ -182,6 +189,15 @@ namespace Khaleej
                     if (c.mods == null || !(c.mods.winch || c.mods.winch2)) { G.Toast("You need a winch", "Fit a heavy-duty winch at Al-Khaleej Garage (Overland tab)"); return; }
                     WadiStart(); return;
                 case "falcon": FalconTalk(); return;
+                case "range":
+                    if (c != null) { G.Toast("Park and walk up to the bench", "Shooting is done on foot"); return; }
+                    if (G.police.wanted > 0) { G.Toast("The range officer turns you away", "Not while the police are after you"); return; }
+                    if (G.money < 50) { G.Toast("A session costs $50", "Rifle, ammunition, ear and eye protection included"); return; }
+                    G.money -= 50; G.phone.AddTxn(-50, "Shooting range session");
+                    G.player.x = A.x; G.player.z = A.z;
+                    range = new ShootingRange(); range.Begin(A.x, A.z); var rg = range;
+                    act = new Act { k = "range", cleanup = () => { rg.Stop(); G.rig.camYaw = G.player.a; } };
+                    return;
                 case "karak": if (c == null) { G.Toast("You need a car for karak runs", null); return; } KarakNext(nearFood, 1); return;
             }
         }
@@ -192,7 +208,7 @@ namespace Khaleej
             NearTick(); DuneCarPhysics(dt); ChopTick(); FalconTick(dt);
             if (crowd.Count > 0 && Time.frameCount % 3 == 0) for (int i = 0; i < crowd.Count; i++) { var q = crowd[i]; if (q && Rng.Dist(DUNE.x, DUNE.z, G.Focus.x, G.Focus.y) < 300) q.localScale = new Vector3(1, 1 + Mathf.Sin(G.tSec * 6 + i) * .03f, 1); }
             var A = act; if (A == null) return;
-            switch (A.k) { case "talah": Talah(A, dt); break; case "tafheet": Taf(A, dt); break; case "karak": Karak(A, dt); break; case "speed": Speed(A, dt); break; case "wadi": Wadi(A, dt); break; case "stash": case "drones": FalconAct(A, dt); break; case "flight": FlightAct(A, dt); break; }
+            switch (A.k) { case "talah": Talah(A, dt); break; case "tafheet": Taf(A, dt); break; case "karak": Karak(A, dt); break; case "speed": Speed(A, dt); break; case "wadi": Wadi(A, dt); break; case "stash": case "drones": FalconAct(A, dt); break; case "flight": FlightAct(A, dt); break; case "range": RangeAct(A, dt); break; }
         }
 
         // ---------------- Tal'ah ----------------
@@ -624,7 +640,20 @@ namespace Khaleej
             if (b == null) { G.Toast("No drone in range", "Get within 170 m"); return; }
             A.fal.tgt = b; G.Toast("🦅 Strike!", null);
         }
-        public bool ActLabelOverride(out string s) { s = act != null && act.k == "drones" ? "Release" : act != null && act.k == "flight" ? "Strike" : act != null && act.k == "wadi" && winchReady ? "Reel in" : pryReady ? "Pry" : null; return s != null; }
+        public bool ActLabelOverride(out string s) { s = act != null && act.k == "drones" ? "Release" : act != null && act.k == "flight" ? "Strike" : act != null && act.k == "range" ? "Fire" : act != null && act.k == "wadi" && winchReady ? "Reel in" : pryReady ? "Pry" : null; return s != null; }
+
+        void RangeAct(Act A, float dt)
+        {
+            var R = range; if (R == null) { End(false, "Range", "", 0, 0); return; }
+            R.Tick(dt); hud = R.Hud;
+            if (!R.Done) return;
+            int s = R.score; range = null;
+            if (!R.Finished) { End(false, "Left the range", "Score " + s, 0, 0); return; }
+            string medal = s >= 1000 ? "🥇 Gold" : s >= 750 ? "🥈 Silver" : s >= 450 ? "🥉 Bronze" : null;
+            int pay = s >= 1000 ? 600 : s >= 750 ? 300 : s >= 450 ? 120 : 0;
+            End(medal != null, medal != null ? medal + " at the range" : "Range session over",
+                "Precision " + R.stageScore[0] + " · plates " + R.stageScore[1] + " · skeet " + R.stageScore[2] + " · total " + s + (medal == null ? " · 450 for bronze" : ""), pay, s >= 1000 ? 4 : s >= 750 ? 2 : s >= 450 ? 1 : 0);
+        }
 
         void FlightAct(Act A, float dt)
         {

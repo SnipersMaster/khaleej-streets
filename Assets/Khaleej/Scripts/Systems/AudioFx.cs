@@ -37,6 +37,13 @@ namespace Khaleej
             Ensure(); float f = heavy ? 220 : 415, d = heavy ? .7f : .38f;
             I.Add(1, f, 0, d, .07f, false); I.Add(1, f * 1.26f, 0, d, .06f, false);
         }
+        /// A gunshot at the range: a burst of noise over a falling low thump (a longer, rougher bang for the shotgun).
+        public static void Shot(bool shotgun)
+        {
+            Ensure(); I.Add(4, 0, 0, shotgun ? .3f : .18f, shotgun ? .42f : .34f, false); I.Add(3, 150, 40, shotgun ? .3f : .2f, .28f, false);
+        }
+        /// Steel plate ring.
+        public static void Ding() { Ensure(); I.Add(0, 1650, 0, .55f, .13f, false); I.Add(0, 2470, 0, .4f, .06f, false); }
         public static void Chime()
         {
             Ensure(); for (int i = 0; i < 3; i++) I.Add(2, new[] { 784f, 988f, 1319f }[i], 0, .35f, .12f, false, -i * .09f);
@@ -109,7 +116,7 @@ namespace Khaleej
                         if (V.age >= V.dur) { V.on = false; continue; }
                         float k = V.age / V.dur, f = V.f1 > 0 ? V.f * Mathf.Pow(V.f1 / V.f, k) : V.f;
                         V.ph = (V.ph + f * dt) % 1; float env = V.type == 2 && !V.music ? Mathf.Min(1, V.age / .02f) * Mathf.Pow(.001f / .12f, k) : Mathf.Pow(.001f, k);
-                        s += Osc(V.type, V.ph) * V.vol * env * (V.music ? mG : 1);
+                        s += (V.type == 4 ? (float)(rnd.NextDouble() * 2 - 1) : Osc(V.type, V.ph)) * V.vol * env * (V.music ? mG : 1);
                     }
                 s = Mathf.Clamp(s, -1, 1);
                 for (int c = 0; c < ch; c++) data[i + c] = s;

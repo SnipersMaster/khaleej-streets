@@ -95,6 +95,35 @@ namespace Khaleej
             }
         }
 
+        /// Raw mouse movement this frame in pixels (no button needed), for aiming.
+        public static Vector2 MouseDelta
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                return Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+                return new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 12f;
+#else
+                return Vector2.zero;
+#endif
+            }
+        }
+        /// Left mouse button pressed this frame.
+        public static bool MouseClick
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                return Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+                return Input.GetMouseButtonDown(0);
+#else
+                return false;
+#endif
+            }
+        }
+
         public static float Scroll
         {
             get

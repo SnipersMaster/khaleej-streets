@@ -247,7 +247,7 @@ namespace Khaleej
             var top = UIKit.R(mapPanel, "top", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), new Vector2(0, -6), new Vector2(-20, 40));
             var h = top.gameObject.AddComponent<HorizontalLayoutGroup>(); h.spacing = 6; h.childAlignment = TextAnchor.MiddleRight; h.childControlWidth = false; h.childControlHeight = false; h.childForceExpandWidth = false;
             var hintL = UIKit.R(top, "hint", Vector2.zero, Vector2.zero, new Vector2(.5f, .5f), Vector2.zero, new Vector2(380, 36));
-            UIKit.Label(hintL, "Drag to move · scroll or +/− to zoom · tap to set GPS", 13, TextAnchor.MiddleLeft);
+            UIKit.Label(hintL, "Drag to move · scroll or +/− to zoom · tap a pin or anywhere to set GPS", 13, TextAnchor.MiddleLeft);
             UIKit.MakeButton(top, "+", () => bigMap.Zoom(1.5f), new Vector2(40, 34), UIKit.Panel, 18);
             UIKit.MakeButton(top, "−", () => bigMap.Zoom(1 / 1.5f), new Vector2(40, 34), UIKit.Panel, 18);
             UIKit.MakeButton(top, "Me", () => bigMap.CenterOnMe(), new Vector2(52, 34), UIKit.Panel, 14);
@@ -260,7 +260,7 @@ namespace Khaleej
         {
             if (MenuOpen) return;
             mapPanel.gameObject.SetActive(!mapPanel.gameObject.activeSelf);
-            if (MapOpen) { bigMap.zoom = 1; bigMap.cx = World.MW / 2f; bigMap.cy = World.MH / 2f; }
+            if (MapOpen) { var f = GameManager.I.Focus; bigMap.zoom = 6; bigMap.cx = f.x / World.TS; bigMap.cy = f.y / World.TS; }      // open on you
         }
 
         public static Color ShopColour(string t)
@@ -460,7 +460,7 @@ namespace Khaleej
                 if (c != null) lab = c.Speed > 7 ? "Bail out" : "Get out";
                 else { var nb = g.NearestCar(6); if (nb != null) lab = nb.drv == Driver.Npc || nb.drv == Driver.Cop ? "Carjack" : nb.locked ? "Break in" : "Get in"; }
             }
-            if (g.activities.Flying) lab = "Land";
+            if (g.activities.Flying) lab = "Land"; else if (g.activities.Ranging) lab = "Leave";
             SetBtn("car", lab == "" ? null : touch ? lab : lab + " (E)");
             string ol = VehicleParts.Hint(g); SetBtn("open", ol == null ? null : touch ? ol : ol + " (O)");
             string al = g.ActLabel();
@@ -471,7 +471,7 @@ namespace Khaleej
             SetBtn("phone", g.phone.open ? "Put away" : (badge > 0 ? "Phone (" + badge + ")" : "Phone") + (touch ? "" : " (P)"));
             SetBtn("view", touch ? "View" : "View (V)");
             SetBtn("map", "Map");
-            SetBtn("brake", g.activities.Flying ? "Boost" : c != null ? "Brake" : "Run");
+            SetBtn("brake", g.activities.Flying ? "Boost" : g.activities.Ranging ? "Steady" : c != null ? "Brake" : "Run");
             SetBtn("garage", g.GarageLabel());
             SetBtn("nitro", c != null && c.mods != null && c.mods.nitro ? "Nitro" : null);
             SetBtn("flash", c != null && (c.s.flash == 1 || (c.mods != null && c.mods.flash)) ? "Flash" : null);
