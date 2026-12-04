@@ -9,6 +9,7 @@ namespace Khaleej
         public float x, z, a, down, panic, tm, idle, walk, vx, vz, id;
         public string kind;
         public bool keep, moving;
+        public int home = -1; public float photo;      // landmark visitors: which landmark, and taking a photo
         public Transform root, holder;
         public readonly List<Transform> arms = new List<Transform>(), legs = new List<Transform>();
     }
@@ -66,7 +67,7 @@ namespace Khaleej
         {
             var tg = g.Focus;
             spawnT -= dt;
-            if (spawnT <= 0) { spawnT = .33f; Spawn(tg); }
+            if (spawnT <= 0) { spawnT = .33f; Spawn(tg); LandmarkCrowds(tg, g); }
             for (int i = list.Count - 1; i >= 0; i--) { var p = list[i]; if (!p.keep && Rng.Dist(p.x, p.z, tg.x, tg.y) > 330) Remove(p); }
 
             foreach (var p in list)
@@ -87,8 +88,18 @@ namespace Khaleej
                 {
                     p.tm -= dt;
                     if (onRoad) p.tm = Mathf.Max(p.tm, .5f);           // crossing: no wandering about mid-road
-                    if (p.tm <= 0) { p.tm = Rng.MR(1.5f, 4.5f); p.a += Rng.MR(-1.1f, 1.1f); if (Random.value < .18f) p.idle = Rng.MR(1, 3.5f); }
-                    if (p.idle > 0) { p.idle -= dt; p.moving = false; continue; }
+                    if (p.tm <= 0)
+                    {
+                        p.tm = Rng.MR(1.5f, 4.5f); p.a += Rng.MR(-1.1f, 1.1f); if (Random.value < .18f) p.idle = Rng.MR(1, 3.5f);
+                        if (p.home >= 0)
+                        {
+                            // visitors stay around their landmark, stop to look at it and take photos
+                            var L = GameData.W.landmarks[p.home]; float hr = (L.r > 0 ? L.r : 12) + 22, toL = Mathf.Atan2(L.z - p.z, L.x - p.x);
+                            if (Rng.Dist(p.x, p.z, L.x, L.z) > hr) p.a = toL + Rng.MR(-.5f, .5f);
+                            else if (Random.value < .4f) { p.a = toL; p.idle = Rng.MR(2.5f, 6); p.photo = Random.value < .6f ? p.idle : 0; }
+                        }
+                    }
+                    if (p.idle > 0) { p.idle -= dt; if (p.photo > 0) p.photo -= dt; p.moving = false; continue; }
                 }
                 float nx = p.x + Mathf.Cos(p.a) * sp * dt, nz = p.z + Mathf.Sin(p.a) * sp * dt; int t = World.TAt(nx, nz);
                 if (t == World.SEA || (p.kind == "camel" && World.CityAt(nx, nz) >= 0) || (p.panic <= 0 && p.kind != "camel" && t == World.ROAD && World.TAt(p.x, p.z) != World.ROAD && !CrossHere(p, g))) { p.a += Mathf.PI * Rng.MR(.6f, 1.4f); continue; }
@@ -104,6 +115,30 @@ namespace Khaleej
             float sx = Mathf.Round(Mathf.Cos(p.a)), sz = Mathf.Round(Mathf.Sin(p.a)); if (Mathf.Abs(sx) + Mathf.Abs(sz) != 1) return false;
             foreach (var c in g.traffic.cars) if (!c.parked && c.Speed > 3 && Rng.Dist(c.x, c.z, p.x, p.z) < 22 + c.Speed) return false;
             p.a = Mathf.Atan2(sz, sx); return true;
+        }
+
+        /// Visitors at the landmarks near you: busy in the day, a few at night.
+        void LandmarkCrowds(Vector2 tg, GameManager g)
+        {
+            var LM = GameData.W.landmarks; if (LM == null) return;
+            var counts = new Dictionary<int, int>(); foreach (var p in list) if (p.home >= 0) counts[p.home] = (counts.TryGetValue(p.home, out var n) ? n : 0) + 1;
+            int want = g.day.Night ? 3 : g.day.DayK < .6f ? 6 : 10; if (DeviceProfile.Touch) want = Mathf.CeilToInt(want * .6f);
+            if (Weather.Bad) want = Mathf.Max(1, want / 3);
+            for (int i = 0; i < LM.Length; i++)
+            {
+                var L = LM[i]; float d = Rng.Dist(L.x, L.z, tg.x, tg.y); if (d > 240) continue;
+                int have = counts.TryGetValue(i, out var h) ? h : 0; if (have >= want) continue;
+                // one at a time, on foot-friendly ground around the landmark
+                for (int k = 0; k < 6; k++)
+                {
+                    float a = Rng.MR(0, 6.28f), r = (L.r > 0 ? L.r : 8) + Rng.MR(3, 20), x = L.x + Mathf.Cos(a) * r, z = L.z + Mathf.Sin(a) * r; int t = World.TAt(x, z);
+                    if (t == World.SEA || t == World.ROAD || World.PointBlocked(x, z, .8f)) continue;
+                    if (d < 60 && Rng.Dist(x, z, tg.x, tg.y) < 25) continue;         // not right in front of you
+                    float rr = Random.value; string kind = rr < .55f ? "tourist" : rr < .75f ? "thobe" : rr < .92f ? "abaya" : "worker";
+                    var q = Make(x, z, kind); q.home = i; q.a = Mathf.Atan2(L.z - z, L.x - x); q.idle = Rng.MR(0, 3); break;
+                }
+                return;          // spread spawning over several ticks
+            }
         }
 
         void Spawn(Vector2 tg)
@@ -131,16 +166,30 @@ namespace Khaleej
         {
             foreach (var c in cars)
             {
-                float sp = c.Speed; if (sp < 5 || c.dead) continue;
+                float sp = c.Speed; if (c.dead || sp < .3f) continue;
                 foreach (var p in list)
                 {
-                    if (p.down > 0 || Mathf.Abs(p.x - c.x) > 4 || Mathf.Abs(p.z - c.z) > 4) continue;
-                    if (!c.InBox(p.x, p.z, p.kind == "camel" ? .7f : .25f)) continue;
+                    if (p.down > 0 || Mathf.Abs(p.x - c.x) > 5 || Mathf.Abs(p.z - c.z) > 5) continue;
+                    bool camel = p.kind == "camel";
+                    if (!c.InBox(p.x, p.z, camel ? .8f : .25f)) continue;
+                    if (sp < 5)
+                    {
+                        // slow: a camel is a wall of muscle and the car stops against it; people step aside
+                        if (camel) { c.x -= c.vx * .05f; c.z -= c.vz * .05f; c.vx *= -.15f; c.vz *= -.15f; if (c == g.playerCar && sp > 2) g.Shake(.2f); }
+                        else { float a = Mathf.Atan2(p.z - c.z, p.x - c.x); p.x += Mathf.Cos(a) * .4f; p.z += Mathf.Sin(a) * .4f; p.panic = Mathf.Max(p.panic, 1.5f); }
+                        continue;
+                    }
                     // a slow knock gets you up again in a few seconds; a fast hit leaves the person lying in the road
                     p.down = p.kind == "camel" ? 1.6f : sp > 12 ? 25f : 2.8f; p.vx = c.vx * .7f; p.vz = c.vz * .7f;
                     if (p.kind != "camel" && sp > 12) g.emergency?.OnPedDown(p);
-                    float k = p.kind == "camel" ? .5f : .85f; c.vx *= k; c.vz *= k;
-                    if (p.kind == "camel") c.Damage(18);
+                    float k = camel ? Mathf.Lerp(.55f, .2f, Mathf.Clamp01((sp - 5) / 25)) : .85f; c.vx *= k; c.vz *= k;
+                    if (camel)
+                    {
+                        // a camel strike is a serious crash: the body is at windscreen height
+                        p.down = Mathf.Lerp(2, 30, Mathf.Clamp01((sp - 5) / 15)); c.Damage(8 + sp * 1.6f); c.bounce = -.2f;
+                        for (int i = 0; i < 8; i++) Fx.Puff(p.x, .8f, p.z, 0xd9c9a8, Rng.MR(.4f, 1), Rng.MR(.5f, 1.2f), Rng.MR(1, 3));
+                        if (c == g.playerCar) { g.Shake(Mathf.Min(1.6f, .5f + sp * .05f)); g.Toast("You hit a camel!", Mathf.RoundToInt(sp * 3.6f) + " km/h · camels on the road are a real Gulf danger"); }
+                    }
                     if (c == g.playerCar)
                     {
                         g.police.AddWanted(p.kind != "camel" && sp > 14 ? 2 : 1, p.kind == "camel" ? "Hit a camel" : sp > 14 ? "Seriously injured a pedestrian" : "Hit a pedestrian", 2, false);
@@ -162,7 +211,7 @@ namespace Khaleej
             p.root.rotation = rot;
             float s = p.moving && p.down <= 0 ? Mathf.Sin(p.walk * (p.kind == "camel" ? 2.2f : 3f)) : 0f;
             for (int i = 0; i < p.legs.Count; i++) p.legs[i].localRotation = Quaternion.Euler(0, 0, s * (i % 2 == 0 ? 28f : -28f) * (p.kind == "camel" && i >= 2 ? -1 : 1));
-            for (int i = 0; i < p.arms.Count; i++) p.arms[i].localRotation = Quaternion.Euler((i == 0 ? -1 : 1) * 6f, 0, s * (i == 0 ? -22f : 22f) + (p.panic > 0 ? 40f : 0f));
+            for (int i = 0; i < p.arms.Count; i++) p.arms[i].localRotation = Quaternion.Euler((i == 0 ? -1 : 1) * 6f, 0, s * (i == 0 ? -22f : 22f) + (p.panic > 0 ? 40f : 0f) + (p.photo > 0 && p.down <= 0 ? 75f : 0f));
         }
     }
 }

@@ -14,7 +14,9 @@ namespace Khaleej
 
         public bool Active, Done;
         public int hits; public float timeLeft;
-        public const int Goal = 5, PerHit = 500;
+        public int Goal = 5, PerHit = 500; public string mode = "drones";
+        class S { public Vector3 p; public Transform g, glint; public bool found; public float flare; }
+        readonly List<S> stashes = new List<S>();
         Transform falcon; Transform[] wings;
         Vector3 pos, home; float yaw, pitch, roll, speed = 16, stamina = 1, strikeT = -1, stunT, introT, flap, hitstopEnd = -1, warnT;
         readonly List<D> drones = new List<D>();
@@ -25,11 +27,28 @@ namespace Khaleej
         public float Heading2 { get { var f = Fwd; var g = Coords.G(f); return Mathf.Atan2(g.y, g.x); } }
         Vector3 Fwd => Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward;
 
-        public void Begin(Transform falconT, Transform[] falconWings, Vector3 start, float startYawDeg)
+        public void Begin(Transform falconT, Transform[] falconWings, Vector3 start, float startYawDeg, string mode = "drones", List<Vector3> stashPts = null)
         {
+            this.mode = mode;
             falcon = falconT; wings = falconWings; falcon.gameObject.SetActive(true);
             home = start; pos = start + Vector3.up * 1.6f; yaw = startYawDeg; pitch = 25; roll = 0; speed = 16; stamina = 1; strikeT = -1; stunT = 0;
             introT = 1.6f; hits = 0; timeLeft = 150; Done = false; Active = true;
+            if (mode == "stash")
+            {
+                // contraband buried in the sand: only a glint gives it away from the air
+                Goal = stashPts != null ? stashPts.Count : 0; PerHit = 800; timeLeft = 180;
+                var sm = Mats.Solid(GameData.Hex(0x4a5a3a)); var gm = Mats.Emit(new Color(1f, .95f, .7f));
+                foreach (var sp in stashPts)
+                {
+                    var g = new GameObject("stash").transform; g.position = sp;
+                    var b = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(b.GetComponent<Collider>()); b.transform.SetParent(g, false); b.transform.localScale = new Vector3(1.2f, .5f, .9f); b.transform.localPosition = new Vector3(0, .2f, 0); b.GetComponent<Renderer>().sharedMaterial = sm;
+                    var gl = GameObject.CreatePrimitive(PrimitiveType.Sphere); Object.Destroy(gl.GetComponent<Collider>()); gl.transform.SetParent(g, false); gl.transform.localPosition = new Vector3(0, .55f, 0); gl.GetComponent<Renderer>().sharedMaterial = gm;
+                    stashes.Add(new S { p = sp, g = g, glint = gl.transform });
+                }
+                BuildReticle();
+                G.BigMsg("🦅 Release!", "Search the desert for the glint of buried contraband · fly low over it to mark it · Boost: " + (DeviceProfile.Touch ? "Boost" : "Shift/Space") + " · Land: " + (DeviceProfile.Touch ? "Land" : "E"), 1.4f);
+                return;
+            }
             // five drones patrolling the sky around the camp
             var pf = Resources.Load<GameObject>("Acts/drone");
             for (int i = 0; i < Goal; i++)
@@ -48,6 +67,8 @@ namespace Khaleej
             Active = false; Time.timeScale = 1;
             foreach (var d in drones) if (d.g) Object.Destroy(d.g.gameObject);
             drones.Clear();
+            foreach (var s in stashes) if (s.g) Object.Destroy(s.g.gameObject);
+            stashes.Clear();
             if (retRt) Object.Destroy(retRt.gameObject); if (arrowRt) Object.Destroy(arrowRt.gameObject);
             if (falcon) falcon.gameObject.SetActive(false);
         }
@@ -58,9 +79,18 @@ namespace Khaleej
             {
                 int bars = Mathf.RoundToInt(stamina * 8); string st = "<color=#7fd1ff>" + new string('■', bars) + "</color><color=#ffffff40>" + new string('■', 8 - bars) + "</color>";
                 int alt = Mathf.RoundToInt(pos.y - Ground(pos));
+                if (mode == "stash") return "<b>🦅 Contraband search</b> · " + hits + "/" + Goal + " · " + Mathf.FloorToInt(Mathf.Max(0, timeLeft) / 60) + ":" + (Mathf.FloorToInt(Mathf.Max(0, timeLeft)) % 60).ToString("00") + " · " + Heat() + " · alt " + alt + " m · " + st + (warnT > 0 ? " · <color=#ffb347>turn back to the camp</color>" : "");
                 return "<b>🦅 Drone hunt</b> · " + hits + "/" + Goal + " · " + Mathf.FloorToInt(Mathf.Max(0, timeLeft) / 60) + ":" + (Mathf.FloorToInt(Mathf.Max(0, timeLeft)) % 60).ToString("00") +
                        " · " + Mathf.RoundToInt(speed * 3.6f) + " km/h · alt " + alt + " m · " + st + (warnT > 0 ? " · <color=#ffb347>turn back to the camp</color>" : "");
             }
+        }
+
+        /// How close the nearest unmarked stash is: the falcon's instinct, not a marker.
+        string Heat()
+        {
+            float bd = 1e9f; foreach (var s in stashes) if (!s.found) bd = Mathf.Min(bd, new Vector2(s.p.x - pos.x, s.p.z - pos.z).magnitude);
+            if (bd > 1e8f) return "";
+            return bd < 35 ? "<color=#ff5a3c>🔥 HOT</color>" : bd < 90 ? "<color=#ffa040>warm</color>" : bd < 200 ? "<color=#ffe07a>cool</color>" : "<color=#7fd1ff>cold</color>";
         }
 
         static float Ground(Vector3 u) { var g = Coords.G(u); return World.TAt(g.x, g.y) == World.SEA ? 0 : World.ElevAt(g.x, g.y); }
@@ -150,6 +180,21 @@ namespace Khaleej
                     if (hits >= Goal) Done = true;
                 }
             }
+            // ---- contraband: fly low and slow enough over the glint to mark it ----
+            foreach (var sh in stashes)
+            {
+                if (sh.found) { sh.flare -= dt; if (sh.flare <= 0) { sh.flare = .25f; var gp0 = Coords.G(sh.p); Fx.Puff(gp0.x, sh.p.y + 1, gp0.y, new Color(1, .45f, .15f), .4f, 1.6f, 2.5f); } continue; }
+                float k = .6f + Mathf.Abs(Mathf.Sin(G.tSec * 3 + sh.p.x)) * .9f; sh.glint.localScale = Vector3.one * k * .45f;
+                var hd = new Vector2(sh.p.x - pos.x, sh.p.z - pos.z).magnitude; float alt = pos.y - sh.p.y;
+                if (hd < 7 && alt < 10 && introT <= 0)
+                {
+                    sh.found = true; hits++; sh.glint.gameObject.SetActive(false);
+                    G.money += PerHit; G.phone.AddTxn(PerHit, "Contraband reported"); G.Shake(.3f); AudioFx.Chime();
+                    G.Toast("📦 Stash marked!", hits + "/" + Goal + " · police are on their way · +$" + PerHit);
+                    if (hits >= Goal) Done = true;
+                }
+                else if (hd < 7 && alt < 25 && Time.frameCount % 40 == 0) G.Toast("Lower!", "Fly down to mark it");
+            }
             if (timeLeft <= 0) Done = true;
 
             // ---- falcon model ----
@@ -192,6 +237,7 @@ namespace Khaleej
         void Reticle(Camera cam)
         {
             if (!retRt) return;
+            if (mode == "stash") { retRt.gameObject.SetActive(false); arrowRt.gameObject.SetActive(false); return; }
             D best = null; float bd = 1e9f; bool onScreen = false; Vector3 sp = Vector3.zero;
             foreach (var d in drones)
             {

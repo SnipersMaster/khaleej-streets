@@ -90,7 +90,10 @@ namespace Khaleej
             float px = tx + vx * A.lead, pz = tz + vz * A.lead;
             if (!A.ram && pc != null) { float s = Mathf.Max(.001f, Mathf.Sqrt(vx * vx + vz * vz)); px = tx - vx / s * A.keep; pz = tz - vz / s * A.keep; }
             float d = Rng.Dist(px, pz, c.x, c.z), dr = Rng.Dist(c.x, c.z, tx, tz);
-            float df = World.AngDiff(Mathf.Atan2(pz - c.z, px - c.x), c.a), thr = 1, steer = Mathf.Clamp(df * 2.5f, -1, 1);
+            // far away: follow the roads; close: go straight for you, steering round trees, walls and traffic
+            var aim = dr > 70 ? RouteAim(c, tx, tz, g) : new Vector2(px, pz);
+            float want = AvoidHeading(c, Mathf.Atan2(aim.y - c.z, aim.x - c.x), g, pc);
+            float df = World.AngDiff(want, c.a), thr = 1, steer = Mathf.Clamp(df * 2.5f, -1, 1);
             if (c.rev > 0) { c.rev -= dt; thr = -1; steer = -steer; }
             else
             {
@@ -100,6 +103,40 @@ namespace Khaleej
                 if (Mathf.Abs(df) > 1.6f && d < 55) { thr = -.6f; steer = -steer; }
             }
             c.Physics(thr, steer, false, dt);
+        }
+
+        /// Next point on a road route to (tx, tz), refreshed every couple of seconds.
+        public static Vector2 RouteAim(Car c, float tx, float tz, GameManager g)
+        {
+            if (c.path == null || g.tSec > c.pathT)
+            {
+                c.pathT = g.tSec + 2 + Random.value;
+                var tl = Nav.RouteTiles(Nav.RoadTileOf(c.x, c.z), Nav.RoadTileOf(tx, tz));
+                c.path = tl != null && tl.Count > 1 ? Nav.LaneCorners(tl, 0) : null; c.pathI = 1;
+            }
+            if (c.path == null) return new Vector2(tx, tz);
+            while (c.pathI < c.path.Count - 1 && Rng.Dist(c.x, c.z, c.path[c.pathI].x, c.path[c.pathI].y) < 9) c.pathI++;
+            return c.pathI < c.path.Count ? c.path[c.pathI] : new Vector2(tx, tz);
+        }
+
+        static readonly float[] Probe = { 0, .3f, -.3f, .6f, -.6f, .95f, -.95f, 1.35f, -1.35f };
+        /// Picks the heading nearest to `want` whose way ahead is clear of buildings, street furniture and cars.
+        public static float AvoidHeading(Car c, float want, GameManager g, Car ignore)
+        {
+            float look = Mathf.Clamp(c.Speed * .9f, 7, 22), r = c.s.W / 2 + .5f, bestCost = 1e9f, best = want;
+            foreach (float off in Probe)
+            {
+                float h = want + off, hx = Mathf.Cos(h), hz = Mathf.Sin(h), cost = Mathf.Abs(off) * 2;
+                for (int k = 1; k <= 3; k++)
+                {
+                    float dd = look * k / 3f, x = c.x + hx * dd, z = c.z + hz * dd; bool hit = World.PointBlocked(x, z, r) || (g.sf != null && g.sf.Blocked(x, z, r));
+                    if (!hit) foreach (var o in g.traffic.cars) { if (o == c || o == ignore || o.chase) continue; if (Mathf.Abs(o.x - x) < 3 && Mathf.Abs(o.z - z) < 3) { hit = true; break; } }
+                    if (hit) { cost += (4 - k) * 10; break; }
+                }
+                if (cost < bestCost) { bestCost = cost; best = h; }
+                if (cost <= .01f) break;
+            }
+            return best;
         }
 
         /// Suspects in police-patrol work drive away from you.

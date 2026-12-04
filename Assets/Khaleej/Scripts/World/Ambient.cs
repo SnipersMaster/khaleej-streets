@@ -294,11 +294,17 @@ namespace Khaleej
                 {
                     float dx = A.p.x - c.x, dz = A.p.y - c.z; if (Mathf.Abs(dx) > 8 || Mathf.Abs(dz) > 8) continue;
                     float lx = dx * fx + dz * fz, lz = -dx * fz + dz * fx; if (Mathf.Abs(lx) > hl + A.r || Mathf.Abs(lz) > hw + A.r) continue;
-                    if (sp < 3) { if (A.big) { c.vx *= .5f; c.vz *= .5f; } continue; }
+                    if (sp < 3)
+                    {
+                        // nudging into a horse: it stands its ground and the car stops; a fox just darts away
+                        if (A.big) { c.x -= c.vx * .05f; c.z -= c.vz * .05f; c.vx *= -.15f; c.vz *= -.15f; }
+                        else if (A.o is Fox f0) { f0.down = .6f; f0.vx = -dz * 2; f0.vz = dx * 2; }
+                        continue;
+                    }
                     if (A.o is Horse h) { h.down = 2.2f; h.kx = A.p.x; h.kz = A.p.y; h.vx = c.vx * .6f; h.vz = c.vz * .6f; }
                     else if (A.o is Fox f) { f.down = 1.6f; f.vx = c.vx * .6f; f.vz = c.vz * .6f; }
                     float k = A.big ? .5f : .9f; c.vx *= k; c.vz *= k; for (int i = 0; i < 6; i++) Fx.Puff(A.p.x, .6f, A.p.y, 0xd9c9a8, Rng.MR(.4f, .9f), Rng.MR(.4f, .8f), Rng.MR(1, 3));
-                    if (A.big) { c.Damage(16); if (c == G.playerCar) { G.Shake(.6f); c.bounce = -.15f; G.police.AddWanted(1, "Hit a horse", 2, false); } }
+                    if (A.big) { c.Damage(10 + sp * 1.2f); if (c == G.playerCar) { G.Shake(Mathf.Min(1.4f, .5f + sp * .04f)); c.bounce = -.15f; G.police.AddWanted(1, "Hit a horse", 2, false); G.Toast("You hit a horse!", Mathf.RoundToInt(sp * 3.6f) + " km/h"); } }
                     else if (c == G.playerCar) G.Shake(.15f);
                 }
             }

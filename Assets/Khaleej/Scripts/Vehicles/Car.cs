@@ -56,6 +56,7 @@ namespace Khaleej
 
         // ---------------- player / free physics (port of physics() and moveCar()) ----------------
         public float thrIn;     // last throttle input (fuel use)
+        public System.Collections.Generic.List<Vector2> path; public int pathI; public float pathT;   // police / responders: road route to the target
         public void Physics(float thr, float steer, bool hb, float dt)
         {
             thrIn = thr;

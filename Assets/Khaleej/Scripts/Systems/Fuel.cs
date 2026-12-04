@@ -136,7 +136,8 @@ namespace Khaleej
 
         static void Drive(Car c, float tx, float tz, float d, float dt)
         {
-            float df = World.AngDiff(Mathf.Atan2(tz - c.z, tx - c.x), c.a), thr = d < 30 ? .4f : 1, steer = Mathf.Clamp(df * 2.4f, -1, 1);
+            var G = GameManager.I; var aim = d > 60 ? Police.RouteAim(c, tx, tz, G) : new Vector2(tx, tz);
+            float df = World.AngDiff(Police.AvoidHeading(c, Mathf.Atan2(aim.y - c.z, aim.x - c.x), G, G.playerCar), c.a), thr = d < 30 ? .4f : 1, steer = Mathf.Clamp(df * 2.4f, -1, 1);
             if (c.rev > 0) { c.rev -= dt; thr = -1; steer = -steer; }
             else
             {

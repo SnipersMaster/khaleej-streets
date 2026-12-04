@@ -68,9 +68,35 @@ namespace Khaleej
                     if (grid.TryGetValue(kx + i + (kz + j) * 64, out var L)) foreach (var s in L) if (!s.down && Mathf.Abs(s.x - x) < 9 && Mathf.Abs(s.z - z) < 9) fn(s);
         }
 
+        /// Is there a tree, lamp, pump or other street furniture within `pad` of this point?
+        public bool Blocked(float x, float z, float pad)
+        {
+            int kx = Mathf.FloorToInt(x / World.CHM), kz = Mathf.FloorToInt(z / World.CHM);
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++)
+                    if (grid.TryGetValue(kx + i + (kz + j) * 64, out var L)) foreach (var s in L) if (!s.down && Mathf.Abs(s.x - x) < s.r + pad && Mathf.Abs(s.z - z) < s.r + pad && (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z) < (s.r + pad) * (s.r + pad)) return true;
+            return false;
+        }
+
+        /// Police and emergency vehicles bump off trees and poles too (no damage, no fines).
+        void HitAi(Car c)
+        {
+            float fx = Mathf.Cos(c.a), fz = Mathf.Sin(c.a), hl = c.s.L / 2, hw = c.s.W / 2;
+            Near(c.x, c.z, s =>
+            {
+                float dx = s.x - c.x, dz = s.z - c.z, lx = dx * fx + dz * fz, lz = -dx * fz + dz * fx;
+                if (Mathf.Abs(lx) > hl + s.r || Mathf.Abs(lz) > hw + s.r) return;
+                float nx, nz, px = hl + s.r - Mathf.Abs(lx), pz = hw + s.r - Mathf.Abs(lz);
+                if (px < pz) { float sg = lx > 0 ? 1 : -1; c.x -= fx * px * sg; c.z -= fz * px * sg; nx = -fx * sg; nz = -fz * sg; }
+                else { float sg = lz > 0 ? 1 : -1; c.x += fz * pz * sg; c.z -= fx * pz * sg; nx = fz * sg; nz = -fx * sg; }
+                float vn = c.vx * nx + c.vz * nz; if (vn < 0) { c.vx -= nx * vn * 1.2f; c.vz -= nz * vn * 1.2f; }
+            });
+        }
+
         public void Tick(float dt)
         {
             var c = G.playerCar;
+            var f = G.Focus;
+            foreach (var o in G.traffic.cars) if ((o.chase || o.responder) && !o.dead && Mathf.Abs(o.x - f.x) < 200 && Mathf.Abs(o.z - f.y) < 200) HitAi(o);
             if (c != null && !c.dead) HitCar(c);
             else if (c == null) { var p = G.player; Near(p.x, p.z, s => { float dx = p.x - s.x, dz = p.z - s.z, d = Mathf.Sqrt(dx * dx + dz * dz), m = s.r + .38f; if (d < m && d > .001f) { p.x = s.x + dx / d * m; p.z = s.z + dz / d * m; } }); }
             FallTick(dt);
