@@ -59,6 +59,43 @@ namespace Khaleej
             return o;
         }
 
+        /// The route as it is driven: on the right-hand carriageway of each two-tile road, `laneOff` metres to
+        /// the right of the tile centre (the right-hand lane), turning at the crossing point of the two lanes.
+        public static List<Vector2> LaneCorners(List<Vector2Int> tiles, float laneOff)
+        {
+            if (tiles == null || tiles.Count < 2) return Corners(tiles ?? new List<Vector2Int>());
+            int DirOf(Vector2Int a, Vector2Int b) { int dx = b.x - a.x, dy = b.y - a.y; for (int k = 0; k < 4; k++) if (World.DIRS[k, 0] == dx && World.DIRS[k, 1] == dy) return k; return 0; }
+            // straight runs of tiles going the same way
+            var runs = new List<(int d, int i0, int i1)>();
+            int start = 0, cur = DirOf(tiles[0], tiles[1]);
+            for (int i = 1; i < tiles.Count - 1; i++) { int d = DirOf(tiles[i], tiles[i + 1]); if (d != cur) { runs.Add((cur, start, i)); start = i; cur = d; } }
+            runs.Add((cur, start, tiles.Count - 1));
+            // each run sits on one line: the right-hand tile of the pair (most tiles vote), plus the lane offset
+            var line = new float[runs.Count];
+            for (int r = 0; r < runs.Count; r++)
+            {
+                var (d, i0, i1) = runs[r]; int rx = -World.DIRS[d, 1], ry = World.DIRS[d, 0]; bool ew = World.DIRS[d, 0] != 0;
+                var votes = new Dictionary<int, int>(); int best = 0, bestN = -1;
+                for (int i = i0; i <= i1; i++)
+                {
+                    var t = tiles[i]; if (World.IsRoad(t.x + rx, t.y + ry) && !World.IsRoad(t.x + 2 * rx, t.y + 2 * ry)) t = new Vector2Int(t.x + rx, t.y + ry);
+                    int c = ew ? t.y : t.x; votes[c] = (votes.TryGetValue(c, out var n) ? n : 0) + 1;
+                    if (votes[c] > bestN) { bestN = votes[c]; best = c; }
+                }
+                line[r] = (best + .5f) * World.TS + (ew ? ry : rx) * laneOff;
+            }
+            bool EW(int r) => World.DIRS[runs[r].d, 0] != 0;
+            Vector2 On(int r, Vector2Int t) => EW(r) ? new Vector2((t.x + .5f) * World.TS, line[r]) : new Vector2(line[r], (t.y + .5f) * World.TS);
+            var o = new List<Vector2> { On(0, tiles[0]) };
+            for (int r = 0; r < runs.Count - 1; r++)
+            {
+                if (EW(r) != EW(r + 1)) o.Add(EW(r) ? new Vector2(line[r + 1], line[r]) : new Vector2(line[r], line[r + 1]));   // where the two lanes cross
+                else { o.Add(On(r, tiles[runs[r].i1])); o.Add(On(r + 1, tiles[runs[r + 1].i0])); }                         // U-turn
+            }
+            o.Add(On(runs.Count - 1, tiles[tiles.Count - 1]));
+            return o;
+        }
+
         public void Update(GameManager g, bool force, float dt)
         {
             var tg = Target(g);
@@ -70,7 +107,7 @@ namespace Khaleej
             var tl = RouteTiles(RoadTileOf(p.x, p.y), RoadTileOf(tg.Value.x, tg.Value.y));
             pts = new List<Vector2> { p };
             if (tl == null) { pts.Add(tg.Value); end = null; }
-            else { pts.AddRange(Corners(tl)); end = tg.Value; }
+            else { pts.AddRange(LaneCorners(tl, Car.LaneR)); end = tg.Value; }
             BuildMesh();
         }
 

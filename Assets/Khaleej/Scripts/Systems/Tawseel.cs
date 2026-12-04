@@ -38,7 +38,7 @@ namespace Khaleej
         public static Route MakeRoute(float ax, float az, float bx, float bz)
         {
             var tl = Nav.RouteTiles(Nav.RoadTileOf(ax, az), Nav.RoadTileOf(bx, bz)); if (tl == null) return null;
-            var c = Nav.Corners(tl); float L = 0; for (int i = 1; i < c.Count; i++) L += Vector2.Distance(c[i], c[i - 1]);
+            var c = Nav.LaneCorners(tl, 0); float L = 0; for (int i = 1; i < c.Count; i++) L += Vector2.Distance(c[i], c[i - 1]);
             return new Route { pts = c, len = L };
         }
         public static int Fare(Tier T, float len) => Mathf.RoundToInt(T.bas + T.km * len / 1000f);
