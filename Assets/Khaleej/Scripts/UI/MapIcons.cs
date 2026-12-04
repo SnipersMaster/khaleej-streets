@@ -42,6 +42,7 @@ namespace Khaleej
                 case "drag": return new Color(.61f, .14f, .2f);
                 case "paraglide": return new Color(.25f, .65f, .84f);
                 case "heli": return new Color(.2f, .29f, .37f);
+                case "lounge": return new Color(.56f, .23f, .43f);
                 case "job": return new Color(1f, .55f, .1f);
                 case "pin": return new Color(.9f, .2f, .2f);
                 default: return new Color(.4f, .4f, .45f);
@@ -149,6 +150,8 @@ namespace Khaleej
                     return U(U(Ring(p, new Vector2(0, -2), 14, 2.4f) + (p.y < 4 ? 40 : 0), Circle(p, new Vector2(0, -11), 2.6f)), U(Seg(p, new Vector2(-11, 6), new Vector2(0, -9), .9f), Seg(p, new Vector2(11, 6), new Vector2(0, -9), .9f)));
                 case "heli":       // an H in a ring
                     return U(Ring(p, Vector2.zero, 12, 1.8f), U(U(Seg(p, new Vector2(-4.5f, -6), new Vector2(-4.5f, 6), 1.6f), Seg(p, new Vector2(4.5f, -6), new Vector2(4.5f, 6), 1.6f)), Seg(p, new Vector2(-4.5f, 0), new Vector2(4.5f, 0), 1.6f)));
+                case "lounge":     // a shisha: bowl, stem, round base and the hose
+                    return U(U(U(Circle(p, new Vector2(0, -8), 6), Seg(p, new Vector2(0, -3), new Vector2(0, 9), 1.6f)), U(Box(p, new Vector2(0, 11), new Vector2(4, 2.5f)), Box(p, new Vector2(0, 5), new Vector2(6, 1)))), Seg(p, new Vector2(2, -2), new Vector2(11, -12), 1.1f));
                 case "job":        // briefcase
                     return U(Box(p, new Vector2(0, -3), new Vector2(13, 9), 2), Ring(p, new Vector2(0, 7), 4, 1.6f) + (p.y < 6 ? 10 : 0));
                 case "pin":        // dot

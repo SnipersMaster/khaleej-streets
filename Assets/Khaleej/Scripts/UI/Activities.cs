@@ -72,7 +72,7 @@ namespace Khaleej
             var rp = acts.Find(q => q.k == "range"); ShootingRange.Scenery(rp.x, rp.z);
             // camel track east of Abu Dhabi, dhow jetty on the Doha corniche, the Liwa-style dune field, the drag strip
             CamelRace.Scenery(2960, 1280); DhowPearl.Scenery(2125, 790); DuneField.Build(2450, 1475); DragRace.Scenery(2050, 1300);
-            HeliFlight.Scenery();
+            HeliFlight.Scenery(); Lounges.Scenery();
             var top = DuneField.Top(out _);
             acts.Add(new ActPoint { k = "camel", x = 2960, z = 1256, n = "Camel race track", ar = "سباق الهجن", col = 0xc8913a });
             acts.Add(new ActPoint { k = "dhow", x = 2125, z = 790, n = "Dhow fishing & pearl diving", ar = "الغوص على اللؤلؤ", col = 0x2a7ab8 });
@@ -82,6 +82,8 @@ namespace Khaleej
             // Oman: paragliding off the Jebel Shams ridge, and the VIP helicopter transfer from Muscat to the Burj Al Arab
             acts.Add(new ActPoint { k = "paraglide", x = Paraglide.Base.x, z = Paraglide.Base.y, n = "Jebel Shams paragliding", ar = "الطيران الشراعي", col = 0x3fa7d6 });
             acts.Add(new ActPoint { k = "heli", x = HeliFlight.Pad0.x - 12, z = HeliFlight.Pad0.y, n = "Muscat heliport", ar = "مهبط المروحيات", col = 0x34495e });
+            // a shisha lounge in every city
+            foreach (var lv in Lounges.All) acts.Add(new ActPoint { k = "lounge", x = lv.x, z = lv.z, n = lv.n, ar = lv.ar, col = 0x8e3b6e });
             var root = new GameObject("Activities").transform;
             if (DUNE != null) { var pf = Resources.Load<GameObject>("Acts/dune"); if (pf) { var g = UnityEngine.Object.Instantiate(pf, root, false); StripColliders(g); } }
             var pp = Resources.Load<GameObject>("Acts/actprops"); if (pp) StripColliders(UnityEngine.Object.Instantiate(pp, root, false));
@@ -142,7 +144,7 @@ namespace Khaleej
         public string Label()
         {
             if (near == null) return null;
-            switch (near.k) { case "talah": return "Tal'ah"; case "tafheet": return "Tafheet"; case "chop": return "Chop-shop"; case "wadi": return "Wadi"; case "falcon": return "Falcons"; case "karak": return "Karak run"; case "range": return "Range $50"; case "camel": return "Race $100"; case "dhow": return "Dhow $50"; case "dunebash": return "Dune tour"; case "sandboard": return "Board $20"; case "drag": return "Drag race"; case "paraglide": return "Fly $80"; case "heli": return "VIP flight"; }
+            switch (near.k) { case "talah": return "Tal'ah"; case "tafheet": return "Tafheet"; case "chop": return "Chop-shop"; case "wadi": return "Wadi"; case "falcon": return "Falcons"; case "karak": return "Karak run"; case "range": return "Range $50"; case "camel": return "Race $100"; case "dhow": return "Dhow $50"; case "dunebash": return "Dune tour"; case "sandboard": return "Board $20"; case "drag": return "Drag race"; case "paraglide": return "Fly $80"; case "heli": return "VIP flight"; case "lounge": return "Go in"; }
             return null;
         }
         public string Hint(GameManager g)
@@ -162,6 +164,11 @@ namespace Khaleej
                 case "drag": return "Desert drag strip · quarter mile against a rival · bet $100-$1,000 · launch on green, shift in the green band" + f;
                 case "paraglide": return "Jebel Shams paragliding · الطيران الشراعي · shuttle to the ridge, ride thermals through 5 rings, land on the Muscat beach target · $80" + f;
                 case "heli": return "Muscat heliport · fly a VIP from Oman to the helipad on the Burj Al Arab · land slow and level · $3,000+" + f;
+                case "lounge":
+                    {
+                        var lv = Lounges.At(near.x, near.z); if (lv == null) return null; string cl = Lounges.Closed(lv);
+                        return lv.n + " · " + lv.ar + " · shisha, " + Lounges.ShowName(lv) + (lv.bar ? ", licensed bar" : ", no alcohol") + " · " + (cl ?? "open till 03:00") + f;
+                    }
                 case "range": return "Desert shooting range · ميدان الرماية · precision, steel plates and skeet · $50 a session" + f;
                 case "karak": return "Late-night karak run · 3 deliveries · keep the cup from sloshing, stop right at the door" + f;
             }
@@ -249,6 +256,14 @@ namespace Khaleej
                     if (c != null) { G.Toast("Park up and walk onto the helipad", null); return; }
                     if (G.police.wanted > 0) { G.Toast("Not with the police on your tail", null); return; }
                     Play(new HeliFlight(), "heli"); return;
+                case "lounge":
+                    {
+                        var lv = Lounges.At(A.x, A.z); if (lv == null) return;
+                        if (c != null) { G.Toast("Park up and walk in", "Valet parking isn't included tonight"); return; }
+                        var cl = Lounges.Closed(lv); if (cl != null) { G.Toast(lv.n, cl); return; }
+                        if (G.police.wanted > 0) { G.Toast("The doorman won't let you in", "Not with the police after you"); return; }
+                        Play(new LoungeGame(lv), "lounge"); return;
+                    }
             }
         }
 

@@ -151,6 +151,7 @@ namespace Khaleej
             {
                 if (g.phone.open && kmh > 15 && phoneCD <= 0 && cd < 45) { phoneCD = 60; Offence(200, 4, "Using a phone while driving", false); }
                 if (Limit > 0 && kmh > Limit + 30 && witnessCD <= 0) { witnessCD = 30; Pend(SpeedFine(kmh - Limit), "Speeding at " + kmh + " km/h"); g.police.AddWanted(1, "Speeding past a patrol", 20, true); trafficStar = g.police.wanted == 1; }
+                if (g.nightlife.Noticed(cd, kmh)) { g.nightlife.dwi = true; g.police.AddWanted(2, "Drink driving", 30, true); trafficStar = false; g.Toast("Pull over!", "The patrol saw you weaving · drink driving"); }
                 if (Suspended && suspCD <= 0 && cd < 40) { suspCD = 30; g.police.AddWanted(2, "Driving with a suspended licence", 20, true); trafficStar = false; }
                 if (car.stolen && car.reportAt >= 0 && g.tSec > car.reportAt && cd < 50 && !car.resprayed) { g.police.AddWanted(2, "Driving a car reported stolen", 30, true); trafficStar = false; }
             }

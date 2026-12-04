@@ -155,7 +155,8 @@ namespace Khaleej
             int fine = Mathf.Min(g.money, 200 + wanted * 120);
             g.owner.OnArrest(g.playerCar);
             if (g.playerCar != null) g.ExitCar(true);
-            g.life.Fail("Arrested", "Fine $" + fine, fine, null);
+            g.life.Fail("Arrested", "Fine $" + fine + (g.nightlife.dwi ? " · drink driving" : ""), fine, null);
+            g.nightlife.Arrested();
         }
 
         public void Clear(GameManager g) { wanted = 0; bustT = 0; foreach (var c in g.traffic.cars) if (c.chase) EndChase(c); }

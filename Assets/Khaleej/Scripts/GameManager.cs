@@ -43,6 +43,7 @@ namespace Khaleej
         public Interior interior;
         public ShopScene scene = new ShopScene();
         public Tawseel tawseel = new Tawseel();
+        public NightLife nightlife = new NightLife();
         public StreetFurniture sf;
         public SkyWater skyWater;
         public Outfit outfit = new Outfit();
@@ -167,7 +168,7 @@ namespace Khaleej
                 day.Tick(dt, Vector3.zero);
                 Weather.Tick(dt, this);
                 life.Tick(dt);
-                daily.Tick(dt); fuel.Tick(dt); law.Tick(dt, this); owner.Tick(dt); emergency.Tick(dt); CarWear.Tick(dt, this);
+                daily.Tick(dt); nightlife.Tick(dt); fuel.Tick(dt); law.Tick(dt, this); owner.Tick(dt); emergency.Tick(dt); CarWear.Tick(dt, this);
                 ambient.Tick(dt);
                 sf.Tick(dt);
                 Fx.Tick(dt);
@@ -201,6 +202,7 @@ namespace Khaleej
             else if (activities.Ranging) activities.range.PlaceCamera(Camera.main);
             else if (activities.GameCam) activities.game.PlaceCamera(dt, Camera.main);
             else rig.Place(dt, f.x, f.y, ty, vc, player);
+            if (!frozen) nightlife.CamFx(Camera.main, dt);
             world.Stream(f.x, f.y, false);
             interior.Tick();
             skyWater.Tick(frozen ? 0 : dt, day);
@@ -234,6 +236,7 @@ namespace Khaleej
                     c.boost = want; c.nos = Mathf.Clamp01(c.nos + (want ? -.33f : .07f) * dt);
                 }
                 else c.boost = false;
+                steer = nightlife.Steer(steer, dt);
                 if (lockT > 0) thr = steer = 0;
                 if (c.fuel <= 0 || c.stallT > 0) { thr = 0; c.boost = false; }      // empty tank or a stalled engine
                 c.Physics(thr, steer, hb && !(DeviceProfile.Touch && jm > .12f && GameInput.Joystick.y < 0), dt);
@@ -505,7 +508,7 @@ namespace Khaleej
         {
             PlayerPrefs.DeleteKey(SaveKey);
             activities.Fail("", ""); hud.HideBig(); lockT = 0;
-            tawseel.Clear(); owner.Clear(); emergency.Clear(); law.Clear(); daily.energy = 100; daily.billDay = 1; Weather.Reset();
+            tawseel.Clear(); owner.Clear(); emergency.Clear(); law.Clear(); nightlife.Clear(); daily.energy = 100; daily.billDay = 1; Weather.Reset();
             phone.dayN = 1; phone.txns.Clear(); life.fit = 0;
             if (jobs.mission != null) jobs.FinishJob(false, "");
             foreach (var c in new List<Car>(traffic.cars)) traffic.Remove(c);

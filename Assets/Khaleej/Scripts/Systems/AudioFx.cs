@@ -48,6 +48,8 @@ namespace Khaleej
         {
             Ensure(); for (int i = 0; i < 3; i++) I.Add(2, new[] { 784f, 988f, 1319f }[i], 0, .35f, .12f, false, -i * .09f);
         }
+        /// A single synth voice for scripted music and effects (0 sine, 1 square, 2 triangle, 3 saw, 4 noise), starting after `delay` seconds.
+        public static void Note(int type, float f, float f1, float dur, float vol, float delay = 0) { Ensure(); I.Add(type, f, f1, dur, vol, false, -delay); }
         void Add(int type, float f, float f1, float dur, float vol, bool music, float delay = 0)
         {
             lock (lk) for (int i = 0; i < voices.Length; i++) if (!voices[i].on) { voices[i] = new Voice { type = type, f = f, f1 = f1, dur = dur, vol = vol, age = delay, music = music, on = true }; return; }
