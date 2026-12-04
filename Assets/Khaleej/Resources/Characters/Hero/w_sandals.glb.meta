@@ -1,0 +1,46 @@
+fileFormatVersion: 2
+guid: b9f2ac349921489498af1e047af0e677
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: 715df9372183c47e389bb6e19fbc3b52, type: 3}
+  editorImportSettings:
+    generateSecondaryUVSet: 0
+  importSettings:
+    nodeNameMethod: 1
+    animationMethod: 2
+    generateMipMaps: 1
+    texturesReadable: 0
+    defaultMinFilterMode: 9729
+    defaultMagFilterMode: 9729
+    anisotropicFilterLevel: 1
+  instantiationSettings:
+    mask: -1
+    layer: 0
+    skinUpdateWhenOffscreen: 1
+    lightIntensityFactor: 1
+    sceneObjectCreation: 2
+  assetDependencies:
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Characters\Hero\8dd0c692d7ba3953.jpg
+    assetPath: Assets\Khaleej\Resources\Characters\Hero\8dd0c692d7ba3953.jpg
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Characters\Hero\087a5efbd1ec1d85.jpg
+    assetPath: Assets\Khaleej\Resources\Characters\Hero\087a5efbd1ec1d85.jpg
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Characters\Hero\e4bb54383f59d162.jpg
+    assetPath: Assets\Khaleej\Resources\Characters\Hero\e4bb54383f59d162.jpg
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Characters\Hero\485a0867acea1677.jpg
+    assetPath: Assets\Khaleej\Resources\Characters\Hero\485a0867acea1677.jpg
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Characters\Hero\18c0b2e88e8a35ed.jpg
+    assetPath: Assets\Khaleej\Resources\Characters\Hero\18c0b2e88e8a35ed.jpg
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Characters\Hero\70fa9fdda5fe1725.jpg
+    assetPath: Assets\Khaleej\Resources\Characters\Hero\70fa9fdda5fe1725.jpg
+  reportItems: []

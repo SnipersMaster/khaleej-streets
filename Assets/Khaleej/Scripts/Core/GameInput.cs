@@ -1,0 +1,155 @@
+// One input layer for keyboard, mouse and the on-screen touch controls.
+// Works with either the legacy Input Manager or the Input System package (whichever the project uses).
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace Khaleej
+{
+    public enum Btn { Enter, Handbrake, Sprint, View, Map, Menu, Action, Nitro, Horn, Gas, Brake, Work, Phone, Mirsal, Flash, Strobe, Radio, Garage, Open }
+
+    public static class GameInput
+    {
+        // written by the HUD's touch controls
+        public static Vector2 Joystick;               // x right, y forward (-1..1)
+        public static Vector2 TouchLook;              // pixels this frame
+        public static bool TouchGas, TouchBrake;
+        static readonly bool[] touchHeld = new bool[32], touchDown = new bool[32];
+        public static void TouchPress(Btn b) { touchHeld[(int)b] = true; touchDown[(int)b] = true; }
+        public static void TouchRelease(Btn b) { touchHeld[(int)b] = false; }
+        public static void EndFrame() { for (int i = 0; i < touchDown.Length; i++) touchDown[i] = false; TouchLook = Vector2.zero; }
+
+        public static Vector2 Move
+        {
+            get
+            {
+                float x = 0, y = 0;
+                if (Typing) return Joystick.sqrMagnitude > .0144f ? Joystick : Vector2.zero;
+                if (KeyHeld(KeyCode.D) || KeyHeld(KeyCode.RightArrow)) x += 1;
+                if (KeyHeld(KeyCode.A) || KeyHeld(KeyCode.LeftArrow)) x -= 1;
+                if (KeyHeld(KeyCode.W) || KeyHeld(KeyCode.UpArrow)) y += 1;
+                if (KeyHeld(KeyCode.S) || KeyHeld(KeyCode.DownArrow)) y -= 1;
+                var v = new Vector2(x, y);
+                if (Joystick.sqrMagnitude > .0144f) v = Joystick;
+                return v;
+            }
+        }
+
+        public static bool Held(Btn b) => touchHeld[(int)b] || KeysFor(b, true);
+        public static bool Down(Btn b) => touchDown[(int)b] || KeysFor(b, false);
+
+        /// True while a text box (phone keypad, new message) has keyboard focus: game keys are ignored then.
+        public static bool Typing
+        {
+            get
+            {
+                var es = UnityEngine.EventSystems.EventSystem.current; var go = es != null ? es.currentSelectedGameObject : null;
+                if (go == null) return false; var f = go.GetComponent<UnityEngine.UI.InputField>(); return f != null && f.isFocused;
+            }
+        }
+
+        static bool KeysFor(Btn b, bool held)
+        {
+            if (b != Btn.Menu && Typing) return false;
+            switch (b)
+            {
+                case Btn.Enter: return K(KeyCode.E, held) || K(KeyCode.Return, held);
+                case Btn.Handbrake: return K(KeyCode.Space, held);
+                case Btn.Sprint: return K(KeyCode.LeftShift, held) || K(KeyCode.RightShift, held);
+                case Btn.View: return K(KeyCode.V, held) || K(KeyCode.C, held);
+                case Btn.Map: return K(KeyCode.M, held) || K(KeyCode.Tab, held);
+                case Btn.Menu: return K(KeyCode.Escape, held);
+                case Btn.Action: return K(KeyCode.F, held);
+                case Btn.Nitro: return K(KeyCode.N, held);
+                case Btn.Work: return K(KeyCode.Q, held);
+                case Btn.Phone: return K(KeyCode.P, held);
+                case Btn.Mirsal: return K(KeyCode.J, held);
+                case Btn.Flash: return K(KeyCode.L, held);
+                case Btn.Strobe: return K(KeyCode.K, held);
+                case Btn.Radio: return K(KeyCode.R, held);
+                case Btn.Garage: return K(KeyCode.G, held);
+                case Btn.Horn: return K(KeyCode.H, held);
+                case Btn.Open: return K(KeyCode.O, held);
+            }
+            return false;
+        }
+        static bool K(KeyCode k, bool held) => held ? KeyHeld(k) : KeyDown(k);
+
+        /// Mouse drag (any button) in pixels, for looking around on PC.
+        public static Vector2 MouseDrag
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current;
+                if (m == null) return Vector2.zero;
+                if (m.leftButton.isPressed || m.rightButton.isPressed) return m.delta.ReadValue();
+                return Vector2.zero;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+                if (Input.GetMouseButton(0) || Input.GetMouseButton(1)) return new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 12f;
+                return Vector2.zero;
+#else
+                return Vector2.zero;
+#endif
+            }
+        }
+
+        public static float Scroll
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                return Mouse.current != null ? Mouse.current.scroll.ReadValue().y / 120f : 0f;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+                return Input.mouseScrollDelta.y;
+#else
+                return 0f;
+#endif
+            }
+        }
+
+        public static bool KeyHeld(KeyCode k)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var kb = Keyboard.current; if (kb == null) return false;
+            var key = Map(k); return key != Key.None && kb[key].isPressed;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKey(k);
+#else
+            return false;
+#endif
+        }
+        public static bool KeyDown(KeyCode k)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var kb = Keyboard.current; if (kb == null) return false;
+            var key = Map(k); return key != Key.None && kb[key].wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKeyDown(k);
+#else
+            return false;
+#endif
+        }
+
+#if ENABLE_INPUT_SYSTEM
+        static Key Map(KeyCode k)
+        {
+            switch (k)
+            {
+                case KeyCode.W: return Key.W; case KeyCode.A: return Key.A; case KeyCode.S: return Key.S; case KeyCode.D: return Key.D;
+                case KeyCode.E: return Key.E; case KeyCode.F: return Key.F; case KeyCode.O: return Key.O; case KeyCode.V: return Key.V; case KeyCode.M: return Key.M;
+                case KeyCode.N: return Key.N; case KeyCode.H: return Key.H; case KeyCode.P: return Key.P;
+                case KeyCode.C: return Key.C; case KeyCode.Q: return Key.Q; case KeyCode.J: return Key.J; case KeyCode.L: return Key.L;
+                case KeyCode.K: return Key.K; case KeyCode.R: return Key.R; case KeyCode.G: return Key.G; case KeyCode.Tab: return Key.Tab;
+                case KeyCode.Backspace: return Key.Backspace;
+                case KeyCode.UpArrow: return Key.UpArrow; case KeyCode.DownArrow: return Key.DownArrow;
+                case KeyCode.LeftArrow: return Key.LeftArrow; case KeyCode.RightArrow: return Key.RightArrow;
+                case KeyCode.Space: return Key.Space; case KeyCode.Return: return Key.Enter; case KeyCode.Escape: return Key.Escape;
+                case KeyCode.LeftShift: return Key.LeftShift; case KeyCode.RightShift: return Key.RightShift;
+            }
+            return Key.None;
+        }
+#endif
+    }
+}

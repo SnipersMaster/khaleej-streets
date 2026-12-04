@@ -1,0 +1,40 @@
+fileFormatVersion: 2
+guid: 6c26ad45cbc20a3449c3a4d0f1454e8d
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: 715df9372183c47e389bb6e19fbc3b52, type: 3}
+  editorImportSettings:
+    generateSecondaryUVSet: 0
+  importSettings:
+    nodeNameMethod: 1
+    animationMethod: 2
+    generateMipMaps: 1
+    texturesReadable: 0
+    defaultMinFilterMode: 9729
+    defaultMagFilterMode: 9729
+    anisotropicFilterLevel: 1
+  instantiationSettings:
+    mask: -1
+    layer: 0
+    skinUpdateWhenOffscreen: 1
+    lightIntensityFactor: 1
+    sceneObjectCreation: 2
+  assetDependencies:
+  - type: 1
+    originalUri: Assets\Khaleej\Resources\Props\tex\af25c1e7b68168e4.jpg
+    assetPath: Assets\Khaleej\Resources\Props\tex\af25c1e7b68168e4.jpg
+  - type: 1
+    originalUri: Assets\Khaleej\Resources\Props\tex\67b2534e42fa5b3d.png
+    assetPath: Assets\Khaleej\Resources\Props\tex\67b2534e42fa5b3d.png
+  - type: 1
+    originalUri: Assets\Khaleej\Resources\Props\tex\f0856d4a3e93a161.jpg
+    assetPath: Assets\Khaleej\Resources\Props\tex\f0856d4a3e93a161.jpg
+  - type: 1
+    originalUri: Assets\Khaleej\Resources\Props\tex\c62b59352cea99ed.jpg
+    assetPath: Assets\Khaleej\Resources\Props\tex\c62b59352cea99ed.jpg
+  reportItems: []

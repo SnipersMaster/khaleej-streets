@@ -1,0 +1,114 @@
+// Procedural sound (the web build makes all of its sound with WebAudio oscillators, so this does the same):
+// the growl of loud 4x4s and V8s (engineSound), the Sheilat-style percussion loop at the Tal'ah dune (musicTick)
+// and the three-note chime when a cheat is activated (cheatNotify).
+using UnityEngine;
+
+namespace Khaleej
+{
+    [RequireComponent(typeof(AudioSource))]
+    public class AudioFx : MonoBehaviour
+    {
+        static AudioFx I;
+        int rate = 48000; double t; System.Random rnd = new System.Random(7);
+        // engine (written by the main thread)
+        volatile float engF, engCut = 520, engGain; float ph1, ph2, lp;
+        // music
+        volatile float musGain; double nextStep; int step; const double StepLen = 60.0 / 104 / 2;
+        static readonly float[] Scale = { 146.8f, 155.6f, 185f, 196f, 220f, 233.1f, 293.7f };
+        struct Voice { public int type; public float f, f1, dur, vol, age, ph; public bool music, on; }
+        readonly Voice[] voices = new Voice[48];
+        readonly object lk = new object();
+
+        public static void Ensure()
+        {
+            if (I != null) return;
+            var go = new GameObject("AudioFx", typeof(AudioSource)); DontDestroyOnLoad(go); I = go.AddComponent<AudioFx>();
+        }
+        void Awake()
+        {
+            rate = AudioSettings.outputSampleRate; var src = GetComponent<AudioSource>(); src.playOnAwake = true; src.loop = true; src.spatialBlend = 0;
+            // a silent clip keeps the filter running on every platform
+            src.clip = AudioClip.Create("synth", rate, 1, rate, false); src.Play();
+        }
+
+        public static void Chime()
+        {
+            Ensure(); for (int i = 0; i < 3; i++) I.Add(2, new[] { 784f, 988f, 1319f }[i], 0, .35f, .12f, false, -i * .09f);
+        }
+        void Add(int type, float f, float f1, float dur, float vol, bool music, float delay = 0)
+        {
+            lock (lk) for (int i = 0; i < voices.Length; i++) if (!voices[i].on) { voices[i] = new Voice { type = type, f = f, f1 = f1, dur = dur, vol = vol, age = delay, music = music, on = true }; return; }
+        }
+
+        /// Called every frame by GameManager.
+        public static void Tick(GameManager g, bool muted)
+        {
+            Ensure(); var c = g.playerCar;
+            if (c == null || c.s.loud != 1 || muted) I.engGain = 0;
+            else
+            {
+                float sp = c.Speed, thr = GameInput.Move.y > .3f || GameInput.Joystick.y > .3f || GameInput.Held(Btn.Gas) ? 1 : 0;
+                I.engF = 34 + (sp % 14) * 3.2f + sp * .9f + thr * 18; I.engCut = 380 + thr * 500 + sp * 6; I.engGain = .035f + thr * .07f;
+            }
+            var D = Activities.DUNE;
+            if (D == null || muted) I.musGain = 0;
+            else
+            {
+                var f = g.Focus; float d = Rng.Dist(D.x, D.z, f.x, f.y);
+                I.musGain = d < 260 ? Mathf.Clamp01(1 - d / 260) * .22f * (g.phone.dayN % 7 >= 5 ? 1.3f : 1) : 0;
+            }
+        }
+
+        static float Osc(int type, float ph)
+        {
+            switch (type)
+            {
+                case 0: return Mathf.Sin(ph * 2 * Mathf.PI);                       // sine
+                case 1: return ph < .5f ? 1 : -1;                                   // square
+                case 2: return 1 - 4 * Mathf.Abs(ph - .5f);                         // triangle
+                default: return 2 * ph - 1;                                         // saw
+            }
+        }
+
+        void OnAudioFilterRead(float[] data, int ch)
+        {
+            float dt = 1f / rate; float eF = engF, eG = engGain, eC = engCut, mG = musGain;
+            float a = 1 - Mathf.Exp(-2 * Mathf.PI * eC * dt);
+            for (int i = 0; i < data.Length; i += ch)
+            {
+                float s = 0;
+                // engine: saw + half-frequency square through a soft clipper and a low-pass
+                if (eG > .0005f)
+                {
+                    ph1 = (ph1 + eF * dt) % 1; ph2 = (ph2 + eF * .5f * dt) % 1;
+                    float x = (float)System.Math.Tanh((Osc(3, ph1) + Osc(1, ph2)) * 1.5f); lp += (x - lp) * a; s += lp * eG;
+                }
+                // percussion sequencer
+                if (mG > .001f)
+                {
+                    if (t >= nextStep)
+                    {
+                        if (nextStep < t - .5) nextStep = t; int k = step % 16;
+                        if (k == 0 || k == 3 || k == 6 || k == 8 || k == 11) Add(0, 70, 35, .28f, 1, true);
+                        if (k == 4 || k == 12) Add(1, 420, 0, .07f, .25f, true);
+                        if (k == 2 || k == 7 || k == 10 || k == 14 || k == 15) Add(2, 900, 0, .04f, .18f, true);
+                        if (k % 4 == 0) { float n = Scale[((step / 4) * 3 + (step >> 4)) % Scale.Length]; Add(3, n, 0, .5f, .06f, true); Add(2, n * 1.5f, 0, .5f, .04f, true); }
+                        nextStep += StepLen; step++;
+                    }
+                }
+                lock (lk)
+                    for (int v = 0; v < voices.Length; v++)
+                    {
+                        if (!voices[v].on) continue; ref var V = ref voices[v]; V.age += dt; if (V.age < 0) continue;
+                        if (V.age >= V.dur) { V.on = false; continue; }
+                        float k = V.age / V.dur, f = V.f1 > 0 ? V.f * Mathf.Pow(V.f1 / V.f, k) : V.f;
+                        V.ph = (V.ph + f * dt) % 1; float env = V.type == 2 && !V.music ? Mathf.Min(1, V.age / .02f) * Mathf.Pow(.001f / .12f, k) : Mathf.Pow(.001f, k);
+                        s += Osc(V.type, V.ph) * V.vol * env * (V.music ? mG : 1);
+                    }
+                s = Mathf.Clamp(s, -1, 1);
+                for (int c = 0; c < ch; c++) data[i + c] = s;
+                t += dt;
+            }
+        }
+    }
+}

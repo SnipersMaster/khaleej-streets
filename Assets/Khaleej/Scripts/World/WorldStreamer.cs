@@ -1,0 +1,250 @@
+// Streams the exported 160 m world chunks around the camera, and places the sea, the far ground,
+// the coast, the flyovers and all 84 landmarks.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Khaleej
+{
+    public class WorldStreamer
+    {
+        class Chunk { public GameObject go; public int cx, cz; }
+        readonly Dictionary<int, Chunk> chunks = new Dictionary<int, Chunk>();
+        readonly HashSet<int> missing = new HashSet<int>();
+        readonly List<(LandmarkData l, GameObject go)> landmarks = new List<(LandmarkData, GameObject)>();
+        readonly Transform root;
+
+        public WorldStreamer()
+        {
+            root = new GameObject("World").transform;
+        }
+
+        static int Key(int cx, int cz) => cx + cz * 64;
+
+        GameObject LoadChunk(int cx, int cz)
+        {
+            int k = Key(cx, cz);
+            if (missing.Contains(k)) return null;
+            var pf = Resources.Load<GameObject>($"World/chunk_{cx}_{cz}");
+            if (pf == null) { missing.Add(k); return null; }
+            var go = Object.Instantiate(pf, root, false);
+            go.name = $"chunk_{cx}_{cz}";
+            go.transform.localPosition = Vector3.zero;
+            foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            onChunkLoaded?.Invoke(go, cx, cz);
+            return go;
+        }
+        public System.Action<GameObject, int, int> onChunkLoaded;
+        public Renderer SeaRenderer;
+        public GameObject ChunkAt(float x, float z)
+        {
+            int cx = Mathf.FloorToInt(x / World.CHM), cz = Mathf.FloorToInt(z / World.CHM);
+            return chunks.TryGetValue(Key(cx, cz), out var c) ? c.go : null;
+        }
+
+        /// Detects the importer's axis mapping from a chunk near the start position.
+        public void DetectAxes(float x, float z)
+        {
+            int pcx = Mathf.FloorToInt(x / World.CHM), pcz = Mathf.FloorToInt(z / World.CHM);
+            for (int r = 0; r < 4 && !Coords.Detected; r++)
+                for (int dz = -r; dz <= r && !Coords.Detected; dz++)
+                    for (int dx = -r; dx <= r && !Coords.Detected; dx++)
+                    {
+                        var pf = Resources.Load<GameObject>($"World/chunk_{pcx + dx}_{pcz + dz}");
+                        if (pf == null) continue;
+                        var go = Object.Instantiate(pf);
+                        Coords.Detect(go, pcx + dx, pcz + dz, World.CHM);
+                        Object.Destroy(go);
+                    }
+        }
+
+        public void BuildStatic()
+        {
+            var w = GameData.W;
+            float W = World.MW * World.TS, H = World.MH * World.TS;
+            // sea
+            var sea = GameObject.CreatePrimitive(PrimitiveType.Plane); Object.Destroy(sea.GetComponent<Collider>());
+            sea.name = "Sea"; sea.transform.SetParent(root, false);
+            sea.transform.position = Coords.U(W / 2, World.SEAY - .3f, H / 2);
+            sea.transform.localScale = new Vector3(900, 1, 900);
+            sea.GetComponent<Renderer>().sharedMaterial = Mats.Sea; SeaRenderer = sea.GetComponent<Renderer>();
+            sea.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // far ground: the whole map at low detail, seen beyond the streamed chunks
+            var far = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(far.GetComponent<Collider>());
+            far.name = "FarGround"; far.transform.SetParent(root, false);
+            far.transform.position = Coords.U(W / 2, -.25f, H / 2);
+            // the quad faces -Z; lay it flat and orient the texture so north (game -z) is the top of the image
+            far.transform.rotation = Quaternion.LookRotation(Vector3.down, Coords.Dir(-Mathf.PI / 2));
+            far.transform.localScale = new Vector3(W, H, 1);
+            var fr = far.GetComponent<Renderer>(); fr.sharedMaterial = Mats.FarGround; fr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // with the usual glTF mirror (SX = -SZ) the quad's +x already points east; otherwise mirror the texture
+            if (Coords.SX != -Coords.SZ) { fr.material.mainTextureScale = new Vector2(-1, 1); fr.material.mainTextureOffset = new Vector2(1, 0); }
+            // coast walls and flyovers
+            Place("World/coast"); for (int i = 0; i < 4; i++) Place("World/deck_" + i);
+            // landmarks
+            foreach (var l in w.landmarks)
+            {
+                GameObject go = null;
+                if (l.proc >= 0) go = Place($"Landmarks/lmp_{l.proc:00}");
+                else if (!string.IsNullOrEmpty(l.glb)) go = PlaceGlb(l);
+                if (go != null) landmarks.Add((l, go));
+            }
+        }
+
+        GameObject Place(string path)
+        {
+            var pf = Resources.Load<GameObject>(path);
+            if (pf == null) return null;
+            var go = Object.Instantiate(pf, root, false);
+            go.name = path.Substring(path.LastIndexOf('/') + 1);
+            foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            return go;
+        }
+
+        // heritage forts and palaces: same placement as the web build (offset, scale, ground plate hidden)
+        GameObject PlaceGlb(LandmarkData l)
+        {
+            var pf = Resources.Load<GameObject>("Landmarks/" + l.glb);
+            if (pf == null) return null;
+            var g = new GameObject(l.n).transform; g.SetParent(root, false);
+            var inst = Object.Instantiate(pf, g, false).transform;
+            inst.localPosition = Coords.U(-l.ox, -l.y0, -l.oz);
+            g.localScale = Vector3.one * (l.sc > 0 ? l.sc : 1);
+            g.position = Coords.U(l.x, World.WalkY(l.x, l.z) - .02f, l.z);
+            var rs = inst.GetComponentsInChildren<Renderer>();
+            Bounds all = new Bounds(); bool any = false;
+            foreach (var r in rs) { if (!any) { all = r.bounds; any = true; } else all.Encapsulate(r.bounds); }
+            float aw = Mathf.Max(all.size.x, all.size.z);
+            foreach (var r in rs) { if (r.name.StartsWith("Interior_")) continue; var b = r.bounds; if (b.size.y < .6f * g.localScale.x && Mathf.Max(b.size.x, b.size.z) > aw * .5f) r.enabled = false; }
+            foreach (var c in inst.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            inst.gameObject.AddComponent<LandmarkDoors>();
+            return g.gameObject;
+        }
+
+        public void Stream(float x, float z, bool force)
+        {
+            int rad = DeviceProfile.StreamRadius, pcx = Mathf.FloorToInt(x / World.CHM), pcz = Mathf.FloorToInt(z / World.CHM);
+            int built = 0;
+            for (int r = 0; r <= rad; r++)
+                for (int dz = -r; dz <= r; dz++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != r) continue;
+                        int cx = pcx + dx, cz = pcz + dz;
+                        if (cx < 0 || cz < 0 || cx >= World.NCX || cz >= World.NCZ || dx * dx + dz * dz > rad * rad + 1) continue;
+                        int k = Key(cx, cz);
+                        if (chunks.TryGetValue(k, out var c)) { if (!c.go.activeSelf) c.go.SetActive(true); continue; }
+                        if (!force && built >= 1) continue;
+                        var go = LoadChunk(cx, cz);
+                        if (go == null) continue;
+                        chunks[k] = new Chunk { go = go, cx = cx, cz = cz }; built++;
+                    }
+            int lim = (rad + 1) * (rad + 1) + 1;
+            var drop = new List<int>();
+            foreach (var kv in chunks)
+            {
+                int dx = kv.Value.cx - pcx, dz = kv.Value.cz - pcz, d2 = dx * dx + dz * dz;
+                if (d2 > lim + 6) drop.Add(kv.Key);            // far away: free it
+                else if (d2 > lim) kv.Value.go.SetActive(false);  // just outside: keep it ready
+            }
+            foreach (var k in drop) { Object.Destroy(chunks[k].go); chunks.Remove(k); }
+            // landmarks are visible from far away, but not across the whole map
+            foreach (var (l, go) in landmarks)
+            {
+                float d = Mathf.Abs(l.x - x) + Mathf.Abs(l.z - z);
+                bool on = d < (DeviceProfile.Touch ? 1500 : 2200);
+                if (go.activeSelf != on) go.SetActive(on);
+            }
+        }
+    }
+
+    /// Materials created by the editor setup (Resources/Materials), with run-time fallbacks.
+    public static class Mats
+    {
+        static Material sea, far, nav;
+        static readonly Dictionary<int, Material> solids = new Dictionary<int, Material>();
+        static Shader Unlit => Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+        /// Plain lit colour (cached per colour).
+        public static Material Solid(Color c)
+        {
+            int k = (Mathf.RoundToInt(c.r * 255) << 16) | (Mathf.RoundToInt(c.g * 255) << 8) | Mathf.RoundToInt(c.b * 255);
+            if (solids.TryGetValue(k, out var m) && m) return m;
+            var bas = Resources.Load<Material>("Materials/Solid");
+            m = bas ? new Material(bas) : new Material(Lit);
+            VehicleFactory.SetColour(m, c); if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", .35f);
+            solids[k] = m; return m;
+        }
+        /// Unlit colour that can be changed at run time (strobes, lamps).
+        public static Material Emit(Color c)
+        {
+            var bas = Resources.Load<Material>("Materials/Emit");
+            var m = bas ? new Material(bas) : new Material(Unlit);
+            VehicleFactory.SetColour(m, c); return m;
+        }
+        /// Additive glow (neon underglow, light pools).
+        public static Material Glow(Color c)
+        {
+            var bas = Resources.Load<Material>("Materials/Glow");
+            Material m;
+            if (bas) m = new Material(bas);
+            else
+            {
+                m = new Material(Unlit);
+                if (m.HasProperty("_Surface")) { m.SetFloat("_Surface", 1); m.SetFloat("_Blend", 2); m.SetFloat("_SrcBlend", 1); m.SetFloat("_DstBlend", 1); m.SetFloat("_ZWrite", 0); m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.renderQueue = 3000; m.SetOverrideTag("RenderType", "Transparent"); }
+            }
+            VehicleFactory.SetColour(m, c * .75f); return m;
+        }
+        /// Unlit alpha-blended colour (dust, smoke, clouds, contrails). Alpha comes from the colour or the texture.
+        public static Material Fade(Color c, Texture tex = null)
+        {
+            var bas = Resources.Load<Material>("Materials/Fade");
+            Material m;
+            if (bas) m = new Material(bas);
+            else
+            {
+                m = new Material(Unlit);
+                if (m.HasProperty("_Surface")) { m.SetFloat("_Surface", 1); m.SetFloat("_Blend", 0); m.SetFloat("_SrcBlend", 5); m.SetFloat("_DstBlend", 10); m.SetFloat("_ZWrite", 0); m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.renderQueue = 3000; m.SetOverrideTag("RenderType", "Transparent"); }
+            }
+            if (tex) { if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex); else m.mainTexture = tex; }
+            VehicleFactory.SetColour(m, c); if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c); else m.color = c;
+            return m;
+        }
+        public static Material NavRoute
+        {
+            get
+            {
+                if (nav) return nav;
+                nav = Resources.Load<Material>("Materials/NavRoute");
+                if (!nav) { var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color"); nav = new Material(sh); VehicleFactory.SetColour(nav, GameData.Hex(0x4285f4)); }
+                return nav;
+            }
+        }
+        static Shader Lit => Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        public static Material Sea
+        {
+            get
+            {
+                if (sea) return sea;
+                sea = Resources.Load<Material>("Materials/Sea");
+                if (!sea) { sea = new Material(Lit); VehicleFactory.SetColour(sea, GameData.Hex(0x165f88)); if (sea.HasProperty("_Smoothness")) sea.SetFloat("_Smoothness", .85f); }
+                return sea;
+            }
+        }
+        public static Material FarGround
+        {
+            get
+            {
+                if (far) return far;
+                far = Resources.Load<Material>("Materials/FarGround");
+                if (!far)
+                {
+                    far = new Material(Lit);
+                    var t = Resources.Load<Texture2D>("World/farground");
+                    if (far.HasProperty("_BaseMap")) far.SetTexture("_BaseMap", t); else far.mainTexture = t;
+                    if (far.HasProperty("_AlphaClip")) { far.SetFloat("_AlphaClip", 1); far.SetFloat("_Cutoff", .5f); far.EnableKeyword("_ALPHATEST_ON"); }
+                    if (far.HasProperty("_Smoothness")) far.SetFloat("_Smoothness", 0);
+                }
+                return far;
+            }
+        }
+    }
+}
