@@ -11,6 +11,8 @@ namespace Khaleej
         readonly Dictionary<int, Chunk> chunks = new Dictionary<int, Chunk>();
         readonly HashSet<int> missing = new HashSet<int>();
         readonly List<(LandmarkData l, GameObject go)> landmarks = new List<(LandmarkData, GameObject)>();
+        /// The placed model of a landmark (null when it has none).
+        public GameObject LandmarkObject(string name) { foreach (var e in landmarks) if (e.l.n == name) return e.go; return null; }
         readonly Transform root;
 
         public WorldStreamer()

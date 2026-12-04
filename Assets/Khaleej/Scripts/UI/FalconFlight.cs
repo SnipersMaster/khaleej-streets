@@ -10,7 +10,7 @@ namespace Khaleej
 {
     public class FalconFlight
     {
-        class D { public Transform g; public Vector3 p, v; public float a, r, h, vy, blink; public bool down, crash; }
+        class D { public Transform g; public Vector3 p, v; public float a, r, h, vy, blink; public bool down, crash; public Transform[] rotors; }
 
         public bool Active, Done;
         public int hits; public float timeLeft;
@@ -56,7 +56,8 @@ namespace Khaleej
                 var g = pf ? Object.Instantiate(pf).transform : GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
                 float a = i / (float)Goal * 6.28f, r = 70 + Random.value * 120, h = 28 + Random.value * 35;
                 var p = home + new Vector3(Mathf.Cos(a) * r, h, Mathf.Sin(a) * r);
-                g.position = p; drones.Add(new D { g = g, p = p, a = a, r = r, h = h });
+                var rl = new List<Transform>(); foreach (var tr in g.GetComponentsInChildren<Transform>(true)) if (tr.name.StartsWith("rotor_")) rl.Add(tr);
+                g.position = p; drones.Add(new D { g = g, p = p, a = a, r = r, h = h, rotors = rl.ToArray() });
             }
             BuildReticle();
             G.BigMsg("🦅 Release!", "Steer: move · Climb/dive: up/down · Boost: " + (DeviceProfile.Touch ? "Boost button" : "Shift/Space") + " · Strike: " + (DeviceProfile.Touch ? "Strike" : "F") + " · Land: " + (DeviceProfile.Touch ? "Land" : "E"), 1.4f);
@@ -145,6 +146,7 @@ namespace Khaleej
             float t = G.tSec;
             foreach (var d in drones)
             {
+                if (d.rotors != null) { float rs = d.down ? 300f : 2600f; for (int ri = 0; ri < d.rotors.Length; ri++) if (d.rotors[ri]) d.rotors[ri].Rotate(0, (ri == 0 || ri == 3 ? rs : -rs) * dt, 0, Space.Self); }
                 if (d.down)
                 {
                     if (d.crash) continue;

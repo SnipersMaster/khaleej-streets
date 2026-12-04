@@ -41,11 +41,6 @@ namespace Khaleej
             // the firing hall: side walls and a back wall with a door in the middle
             for (float d = -5.2f; d <= 1.6f; d += .8f) { Solid(r.Flat(-4.6f, d), .35f); Solid(r.Flat(4.6f, d), .35f); }
             for (float s = -4.6f; s <= 4.6f; s += .8f) if (Mathf.Abs(s) > 1.1f) Solid(r.Flat(s, -5.2f), .35f);
-            // booth partitions, shooting bench, the counter at the back and the flag pole are solid too
-            foreach (float s in new[] { -1.6f, 1.6f }) for (float d = -.4f; d <= 1.05f; d += .45f) Solid(r.Flat(s, d), .18f);
-            Solid(r.Flat(-.45f, .9f), .38f); Solid(r.Flat(.45f, .9f), .38f);
-            for (float s = -1.2f; s <= 1.21f; s += .6f) Solid(r.Flat(s, -4.2f), .32f);
-            Solid(r.Flat(-7, 2), .15f);
         }
 
         // the lane direction is worked out once: afterwards the berms themselves would block the search
