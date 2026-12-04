@@ -175,10 +175,11 @@ namespace Khaleej
         }
 
         /// The tile after (tx, ty) going `dir`: mostly straight on, sometimes a turn, a U-turn at dead ends.
+        static readonly System.Collections.Generic.List<int> stepOpts = new System.Collections.Generic.List<int>(16);
         static bool Step(int tx, int ty, int dir, out Vector3Int next)
         {
             next = default;
-            var opts = new System.Collections.Generic.List<int>(8);
+            var opts = stepOpts; opts.Clear();
             for (int k = 0; k < 4; k++)
             {
                 if (k == (dir + 2) % 4) continue;

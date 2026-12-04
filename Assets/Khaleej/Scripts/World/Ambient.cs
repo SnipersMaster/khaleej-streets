@@ -366,7 +366,7 @@ namespace Khaleej
                 for (int i = 0; i + 2 < lampXYZ.Length; i += 3)
                 {
                     float dx = lampXYZ[i] - T.x, dz = lampXYZ[i + 1] - T.y, d = dx * dx + dz * dz;
-                    if (d < 160 * 160) nearL.Add((d, lampXYZ[i], lampXYZ[i + 1], Mathf.Max(lampXYZ[i + 2], World.WalkY(lampXYZ[i], lampXYZ[i + 1]))));
+                    if (d < 160 * 160 && !(G.sf != null && G.sf.LampDown(lampXYZ[i], lampXYZ[i + 1]))) nearL.Add((d, lampXYZ[i], lampXYZ[i + 1], Mathf.Max(lampXYZ[i + 2], World.WalkY(lampXYZ[i], lampXYZ[i + 1]))));
                 }
                 nearL.Sort((u, w) => u.d.CompareTo(w.d));
                 VehicleFactory.SetColour(poolMat, new Color(1, 1, 1, k));

@@ -33,17 +33,40 @@ namespace Khaleej
         {
             if (sceneryBuilt) return; sceneryBuilt = true;
             var r = new ShootingRange(); r.Lay(gx, gz); r.root = new GameObject("ShootingRangeScenery").transform; r.BuildRange(Vector3.zero);
+            // the berms and trap houses are solid
+            void Solid(Vector3 u, float rad) { var g = Coords.G(u); World.AddCircle(g.x, g.y, rad); }
+            for (float d = 2; d <= 63; d += 2) { Solid(r.Flat(-9, d), 1); Solid(r.Flat(9, d), 1); }
+            for (float s = -10; s <= 10; s += 2) Solid(r.Flat(s, 64), 2);
+            Solid(r.Flat(-12, 8), 1.5f); Solid(r.Flat(12, 8), 1.5f);
+            // the firing hall: side walls and a back wall with a door in the middle
+            for (float d = -5.2f; d <= 1.6f; d += .8f) { Solid(r.Flat(-4.6f, d), .35f); Solid(r.Flat(4.6f, d), .35f); }
+            for (float s = -4.6f; s <= 4.6f; s += .8f) if (Mathf.Abs(s) > 1.1f) Solid(r.Flat(s, -5.2f), .35f);
+            // booth partitions, shooting bench, the counter at the back and the flag pole are solid too
+            foreach (float s in new[] { -1.6f, 1.6f }) for (float d = -.4f; d <= 1.05f; d += .45f) Solid(r.Flat(s, d), .18f);
+            Solid(r.Flat(-.45f, .9f), .38f); Solid(r.Flat(.45f, .9f), .38f);
+            for (float s = -1.2f; s <= 1.21f; s += .6f) Solid(r.Flat(s, -4.2f), .32f);
+            Solid(r.Flat(-7, 2), .15f);
         }
+
+        // the lane direction is worked out once: afterwards the berms themselves would block the search
+        static float laneA = float.NaN;
 
         void Lay(float gx, float gz)
         {
             // pick the clearest direction for the lane: open, flat ground with no roads, sea or buildings
             float best = -1, ba = 0;
-            for (int k = 0; k < 8; k++)
+            if (!float.IsNaN(laneA)) ba = laneA;
+            else
             {
-                float a = k * Mathf.PI / 4, clear = 0;
-                for (float d = 4; d <= 70; d += 3) { float x = gx + Mathf.Cos(a) * d, z = gz + Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA || World.PointBlocked(x, z, 2)) break; clear = d; }
-                if (clear > best) { best = clear; ba = a; }
+                for (int k = 0; k < 8; k++)
+                {
+                    float a = k * Mathf.PI / 4, clear = 0;
+                    for (float d = 4; d <= 70; d += 3) { float x = gx + Mathf.Cos(a) * d, z = gz + Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA || World.PointBlocked(x, z, 2)) break; clear = d; }
+                    // the hall sits behind the firing line: keep it off roads and out of the sea
+                    for (float d = 1; d <= 7; d += 2) { float x = gx - Mathf.Cos(a) * d, z = gz - Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA) clear -= 25; }
+                    if (clear > best) { best = clear; ba = a; }
+                }
+                laneA = ba;
             }
             y0 = World.ElevAt(gx, gz);
             var gpos = Coords.U(gx, y0, gz); fwd0 = Coords.Dir(ba); right0 = Vector3.Cross(Vector3.up, fwd0).normalized;
@@ -89,13 +112,32 @@ namespace Khaleej
             At(Flat(-9, 32) + Vector3.up * 1.2f, new Vector3(1.5f, 2.4f, 62), berm);                       // side berms
             At(Flat(9, 32) + Vector3.up * 1.2f, new Vector3(1.5f, 2.4f, 62), berm);
             At(Flat(0, .9f) + Vector3.up * .45f, new Vector3(1.6f, .9f, .7f), wood);                       // shooting bench
-            At(Flat(0, -.2f) + Vector3.up * 2.6f, new Vector3(4.5f, .12f, 3.2f), white);                   // shade roof
-            foreach (var (sx, sz) in new[] { (-2f, -1.4f), (2f, -1.4f), (-2f, 1f), (2f, 1f) }) At(Flat(sx, sz - .2f) + Vector3.up * 1.3f, new Vector3(.12f, 2.6f, .12f), new Color(.5f, .5f, .52f));
+            // the firing hall: a covered building open towards the range, with a door at the back
+            Color wall = new Color(.86f, .8f, .68f), trim = new Color(.55f, .14f, .12f), floor = new Color(.55f, .55f, .56f);
+            At(Flat(0, -1.8f) + Vector3.up * .05f, new Vector3(9.6f, .1f, 7.2f), floor);                // concrete floor
+            At(Flat(-4.7f, -1.8f) + Vector3.up * 1.7f, new Vector3(.3f, 3.4f, 7.2f), wall);               // side walls
+            At(Flat(4.7f, -1.8f) + Vector3.up * 1.7f, new Vector3(.3f, 3.4f, 7.2f), wall);
+            At(Flat(-3f, -5.3f) + Vector3.up * 1.7f, new Vector3(3.6f, 3.4f, .3f), wall);                 // back wall either side of the door
+            At(Flat(3f, -5.3f) + Vector3.up * 1.7f, new Vector3(3.6f, 3.4f, .3f), wall);
+            At(Flat(0, -5.3f) + Vector3.up * 3f, new Vector3(2.4f, .8f, .3f), wall);                       // over the door
+            At(Flat(0, -1.8f) + Vector3.up * 3.5f, new Vector3(10.2f, .2f, 7.8f), white);                 // roof
+            At(Flat(0, 1.75f) + Vector3.up * 3.15f, new Vector3(9.6f, .5f, .25f), trim);                    // fascia over the open front
+            At(Flat(0, -5.48f) + Vector3.up * 3.85f, new Vector3(5f, .7f, .06f), trim);                    // sign board over the door
+            foreach (float s in new[] { -1.6f, 1.6f }) At(Flat(s, .3f) + Vector3.up * 1.1f, new Vector3(.06f, 2.2f, 1.6f), new Color(.4f, .32f, .24f));   // booth partitions
+            At(Flat(0, -4.2f) + Vector3.up * .45f, new Vector3(3f, .9f, .6f), wood);                       // counter / gun rack at the back
+            Sign(Flat(0, -5.53f) + Vector3.up * 3.85f, -fwd0, "DESERT SHOOTING RANGE");
             At(Flat(-12, 8) + Vector3.up * 1.1f, new Vector3(2.2f, 2.2f, 2.2f), white);                     // trap houses for the clays
             At(Flat(12, 8) + Vector3.up * 1.1f, new Vector3(2.2f, 2.2f, 2.2f), white);
             // range flag
             At(Flat(-7, 2) + Vector3.up * 2.5f, new Vector3(.06f, 5, .06f), new Color(.6f, .6f, .6f));
             At(Flat(-7, 2.4f) + Vector3.up * 4.6f, new Vector3(.02f, .5f, .8f), new Color(.85f, .1f, .1f));
+        }
+
+        void Sign(Vector3 p, Vector3 facing, string text)
+        {
+            var go = new GameObject("sign"); go.transform.SetParent(root, false); go.transform.position = p; go.transform.rotation = Quaternion.LookRotation(-facing);
+            var tm = go.AddComponent<TextMesh>(); tm.text = text; tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontSize = 64; tm.characterSize = .05f; tm.color = Color.white; tm.fontStyle = FontStyle.Bold;
+            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (f != null) { tm.font = f; go.GetComponent<MeshRenderer>().sharedMaterial = f.material; }
         }
 
         static Material BoardMat()

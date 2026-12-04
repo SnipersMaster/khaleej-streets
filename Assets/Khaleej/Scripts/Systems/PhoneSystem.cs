@@ -140,6 +140,8 @@ namespace Khaleej
 
         // ---------------- tick ----------------
         float lastTod;
+        /// After the clock is set directly (loading a save, a new game) so that it does not count as a new day.
+        public void SyncClock() { lastTod = G.day.tod; }
         public void Tick(float dt)
         {
             if (G.day.tod < lastTod) dayN++; lastTod = G.day.tod;

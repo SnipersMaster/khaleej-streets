@@ -27,10 +27,55 @@ namespace Khaleej
             var cid = Convert.FromBase64String(w.CID); CID = new sbyte[cid.Length];
             for (int i = 0; i < cid.Length; i++) CID[i] = unchecked((sbyte)cid[i]);
             coll.Clear();
-            for (int i = 0; i + 2 < w.circles.Length; i += 3) Add(new Shape { circle = true, a = w.circles[i], b = w.circles[i + 1], c = w.circles[i + 2] }, w.circles[i], w.circles[i + 1]);
-            for (int i = 0; i + 3 < w.rects.Length; i += 4) Add(new Shape { a = w.rects[i], b = w.rects[i + 1], c = w.rects[i + 2], d = w.rects[i + 3] }, (w.rects[i] + w.rects[i + 2]) * .5f, (w.rects[i + 1] + w.rects[i + 3]) * .5f);
+            // Roads always stay drivable: collision shapes exported with the landmark models (fences, posts,
+            // bridge piers of the creek model) that stick out over a road tile were invisible walls.
+            int dropped = 0;
+            // Data/ghostcoll lists every circle, box and terrace whose model is not in the Unity map (checked
+            // against the triangles of every chunk, flyover and landmark model).
+            var ghosts = new HashSet<long>(); var ghostR = new HashSet<long>(); var ghostD = new HashSet<string>(); var ga = Resources.Load<TextAsset>("Data/ghostcoll");
+            if (ga != null)
+            {
+                var gf = JsonUtility.FromJson<GhostFile>(ga.text);
+                if (gf != null && gf.c != null) for (int i = 0; i + 2 < gf.c.Length; i += 3) ghosts.Add(GKey(gf.c[i], gf.c[i + 1], gf.c[i + 2]));
+                if (gf != null && gf.r != null) for (int i = 0; i + 3 < gf.r.Length; i += 4) ghostR.Add(GKey(gf.r[i], gf.r[i + 1], gf.r[i + 2] * 7 + gf.r[i + 3]));
+                if (gf != null && gf.d != null) foreach (var n in gf.d) ghostD.Add(n);
+            }
+            for (int i = 0; i + 2 < w.circles.Length; i += 3)
+            {
+                float cx = w.circles[i], cz = w.circles[i + 1], r = w.circles[i + 2];
+                if (CircleOnRoad(cx, cz, r) || ghosts.Contains(GKey(cx, cz, r))) { dropped++; continue; }
+                Add(new Shape { circle = true, a = cx, b = cz, c = r }, cx, cz);
+            }
+            for (int i = 0; i + 3 < w.rects.Length; i += 4)
+            {
+                if (RectOnRoad(w.rects[i], w.rects[i + 1], w.rects[i + 2], w.rects[i + 3]) || ghostR.Contains(GKey(w.rects[i], w.rects[i + 1], w.rects[i + 2] * 7 + w.rects[i + 3]))) { dropped++; continue; }
+                Add(new Shape { a = w.rects[i], b = w.rects[i + 1], c = w.rects[i + 2], d = w.rects[i + 3] }, (w.rects[i] + w.rects[i + 2]) * .5f, (w.rects[i + 1] + w.rects[i + 3]) * .5f);
+            }
             decks = w.decks ?? new DeckData[0];
+            if (ghostD.Count > 0) { var keep = new List<DeckData>(); foreach (var d in decks) if (!ghostD.Contains(d.n)) keep.Add(d); else dropped++; decks = keep.ToArray(); }
+            if (dropped > 0) Debug.Log("[Khaleej] Ignored " + dropped + " collision shapes with nothing drawn (on roads, or models missing from the Unity map)");
             piers = w.piers ?? new float[0];
+        }
+
+        /// Extra solid round obstacle added at run time (the shooting range berms).
+        public static void AddCircle(float x, float z, float r) { if (!CircleOnRoad(x, z, r)) Add(new Shape { circle = true, a = x, b = z, c = r }, x, z); }
+
+        [Serializable] class GhostFile { public float[] c, r; public string[] d; }
+        static long GKey(float x, float z, float r) => ((long)Mathf.RoundToInt(x * 10) << 40) ^ ((long)Mathf.RoundToInt(z * 10) << 18) ^ Mathf.RoundToInt(r * 100);
+
+        static bool RoadAt(float x, float z) { int tx = Mathf.FloorToInt(x / TS), ty = Mathf.FloorToInt(z / TS); return Inb(tx, ty) && T[I(tx, ty)] == ROAD; }
+        static bool CircleOnRoad(float x, float z, float r)
+        {
+            if (RoadAt(x, z)) return true;
+            for (int k = 0; k < 8; k++) { float a = k * Mathf.PI / 4; if (RoadAt(x + Mathf.Cos(a) * r * .8f, z + Mathf.Sin(a) * r * .8f)) return true; }
+            return false;
+        }
+        static bool RectOnRoad(float x0, float z0, float x1, float z1)
+        {
+            if (RoadAt((x0 + x1) * .5f, (z0 + z1) * .5f)) return true;
+            float ax = Mathf.Min(x0, x1) + .5f, bx = Mathf.Max(x0, x1) - .5f, az = Mathf.Min(z0, z1) + .5f, bz = Mathf.Max(z0, z1) - .5f;
+            for (float x = ax; x <= bx + 1e-3f; x += 1) for (float z = az; z <= bz + 1e-3f; z += 1) if (RoadAt(x, z)) return true;
+            return false;
         }
 
         static int CK(float x, float z) => Mathf.FloorToInt(x / CHM) + Mathf.FloorToInt(z / CHM) * 64;
@@ -59,6 +104,7 @@ namespace Khaleej
         public static float WalkY(float x, float z)
         {
             float dh = Activities.DuneH(x, z); if (dh > 0) return dh;
+            float fh = DuneField.H(x, z); if (fh > 0) return fh;
             int tx = Mathf.FloorToInt(x / TS), ty = Mathf.FloorToInt(z / TS);
             if (!Inb(tx, ty) || CID[I(tx, ty)] < 0) return 0f;
             int t = T[I(tx, ty)];

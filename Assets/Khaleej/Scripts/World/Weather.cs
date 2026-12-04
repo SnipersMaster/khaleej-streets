@@ -115,6 +115,8 @@ namespace Khaleej
         static void Particles(GameManager g, float k)
         {
             var cam = Camera.main; if (cam == null) return;
+            bool indoor = g.scene.Active || LandmarkInterior.Current != null;      // no rain inside shops or buildings
+            if (indoor) k = 0;
             bool wet = cur == Kind.Rain || cur == Kind.Khareef, dusty = cur == Kind.Dust;
             if (rain == null && wet) { rain = MakePS("Rain", Soft(new Color(.75f, .8f, .88f, .55f)), true); var m = rain.main; m.startLifetime = 1.1f; m.startSize = .05f; }
             if (dust == null && dusty) { dust = MakePS("Dust", Soft(new Color(.78f, .62f, .42f, .22f)), false); var m = dust.main; m.startLifetime = 3.5f; m.startSize = new ParticleSystem.MinMaxCurve(5, 11); }

@@ -114,7 +114,7 @@ namespace Khaleej
         // loose garments that swing with the body: (part of the garment from the bottom that may move, how far in metres)
         static readonly Dictionary<string, (float lower, float reach)> Flow = new Dictionary<string, (float, float)>
         {
-            { "w_thobe", (.5f, .07f) }, { "w_bisht", (.7f, .09f) }, { "w_ghutra", (.55f, .05f) }, { "w_shemagh", (.55f, .05f) },
+            { "w_thobe", (.55f, .11f) }, { "w_bisht", (.7f, .09f) }, { "w_ghutra", (.55f, .05f) }, { "w_shemagh", (.55f, .05f) },
             { "h_hoodie_sand", (.12f, .015f) }, { "h_basketball_jersey_green", (.25f, .025f) }, { "h_running_shorts_black", (.35f, .02f) },
         };
         readonly List<Cloth> cloths = new List<Cloth>();

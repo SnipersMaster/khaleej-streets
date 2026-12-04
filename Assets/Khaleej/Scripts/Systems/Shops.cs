@@ -420,7 +420,7 @@ namespace Khaleej
             var Ls = HomeOf(H).cars; if (i >= Ls.Count) return; var r = Ls[i]; Ls.RemoveAt(i);
             float a = Mathf.Atan2(H.z - H.cz, H.x - H.cx);
             var c = G.traffic.Spawn(r.type, H.x, H.z, a, Driver.Player, GameData.Hex(r.col), r.mods);
-            c.hp = r.hp; c.fuel = r.fuel; c.keep = true; c.nos = 1; G.owner.Adopt(c); G.player.x = H.x; G.player.z = H.z; G.playerCar = c; G.lastCar = c; G.rig.camYaw = a;
+            c.hp = r.hp; c.fuel = r.fuel > 0 ? r.fuel : .6f; c.keep = true; c.nos = 1; G.owner.Adopt(c); G.player.x = H.x; G.player.z = H.z; G.playerCar = c; G.lastCar = c; G.rig.camYaw = a;
             G.Toast(c.s.name, "Out of your garage");
         }
         void Sleep()

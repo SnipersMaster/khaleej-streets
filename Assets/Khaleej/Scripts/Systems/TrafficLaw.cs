@@ -33,14 +33,13 @@ namespace Khaleej
                 for (int x = 1; x < World.MW - 1; x++)
                 {
                     if (!World.IsRoad(x, y)) continue;
-                    bool ew = World.IsRoad(x - 1, y) && World.IsRoad(x + 1, y) && !World.IsRoad(x, y - 1) && !World.IsRoad(x, y + 1);
-                    bool ns = World.IsRoad(x, y - 1) && World.IsRoad(x, y + 1) && !World.IsRoad(x - 1, y) && !World.IsRoad(x + 1, y);
+                    // every road is two tiles wide (one per direction): cameras go on the outer edge of a straight carriageway
+                    bool ew = World.IsRoad(x - 1, y) && World.IsRoad(x + 1, y) && World.IsRoad(x, y - 1) != World.IsRoad(x, y + 1);
+                    bool ns = World.IsRoad(x, y - 1) && World.IsRoad(x, y + 1) && World.IsRoad(x - 1, y) != World.IsRoad(x + 1, y);
                     if (!ew && !ns) continue;
                     bool city = World.CID[World.I(x, y)] >= 0; uint h = (uint)(x * 73856093 ^ y * 19349663); if (h % (city ? 41u : 29u) != 0) continue;
-                    // on the verge, on the right of traffic heading +x / +z
                     float cx = (x + .5f) * World.TS, cz = (y + .5f) * World.TS;
-                    int side = (h >> 8) % 2 == 0 ? 1 : -1; int sideTile = ew ? World.Tile(x, y + side) : World.Tile(x + side, y);
-                    if (sideTile == World.SEA) side = -side;
+                    int side = ew ? (World.IsRoad(x, y + 1) ? -1 : 1) : (World.IsRoad(x + 1, y) ? -1 : 1);
                     cams.Add(new Cam { x = ew ? cx : cx + side * 5.8f, z = ew ? cz + side * 5.8f : cz, a = ew ? 0 : Mathf.PI / 2 });
                 }
         }

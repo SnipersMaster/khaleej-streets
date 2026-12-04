@@ -68,6 +68,14 @@ namespace Khaleej
                     if (grid.TryGetValue(kx + i + (kz + j) * 64, out var L)) foreach (var s in L) if (!s.down && Mathf.Abs(s.x - x) < 9 && Mathf.Abs(s.z - z) < 9) fn(s);
         }
 
+        /// A street light that has been knocked over (its bulb should stay dark).
+        public bool LampDown(float x, float z)
+        {
+            if (!grid.TryGetValue(Key(x, z), out var L)) return false;
+            foreach (var s in L) if (s.k == "lamp" && s.down && Mathf.Abs(s.x - x) < 1 && Mathf.Abs(s.z - z) < 1) return true;
+            return false;
+        }
+
         /// Is there a tree, lamp, pump or other street furniture within `pad` of this point?
         public bool Blocked(float x, float z, float pad)
         {

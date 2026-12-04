@@ -35,6 +35,11 @@ namespace Khaleej
                 case "wadi": return new Color(.18f, .48f, .88f);
                 case "falcon": return new Color(.55f, .35f, .15f);
                 case "range": return new Color(.75f, .2f, .15f);
+                case "camel": return new Color(.78f, .57f, .23f);
+                case "dhow": return new Color(.16f, .48f, .72f);
+                case "dunebash": return new Color(.88f, .48f, .22f);
+                case "sandboard": return new Color(.95f, .65f, .25f);
+                case "drag": return new Color(.61f, .14f, .2f);
                 case "job": return new Color(1f, .55f, .1f);
                 case "pin": return new Color(.9f, .2f, .2f);
                 default: return new Color(.4f, .4f, .45f);
@@ -128,6 +133,16 @@ namespace Khaleej
                     return U(U(Seg(p, new Vector2(-14, 6), new Vector2(0, -2), 2.2f), Seg(p, new Vector2(14, 6), new Vector2(0, -2), 2.2f)), Circle(p, new Vector2(0, -2), 3.5f));
                 case "range":      // target
                     return U(Ring(p, Vector2.zero, 11, 2), U(Ring(p, Vector2.zero, 5.5f, 1.8f), Circle(p, Vector2.zero, 1.8f)));
+                case "camel":      // camel: body, hump, neck and head, legs
+                    return U(U(U(Box(p, new Vector2(-2, -1), new Vector2(8, 4), 3), Circle(p, new Vector2(-2, 4), 5)), U(Seg(p, new Vector2(6, 1), new Vector2(11, 9), 2), Circle(p, new Vector2(12, 10), 2.6f))), U(Seg(p, new Vector2(-8, -3), new Vector2(-8, -13), 1.5f), Seg(p, new Vector2(4, -3), new Vector2(4, -13), 1.5f)));
+                case "dhow":       // hull and a lateen sail
+                    return U(Tri(p, new Vector2(-14, -4), new Vector2(14, -4), new Vector2(9, -11)) + 0, U(Box(p, new Vector2(0, -7), new Vector2(11, 3)), U(Seg(p, new Vector2(0, -4), new Vector2(0, 14), 1.2f), Tri(p, new Vector2(1, 14), new Vector2(1, -2), new Vector2(12, -2)))));
+                case "dunebash":   // dunes with tyre tracks
+                    return U(Circle(p, new Vector2(-6, -26), 20), Circle(p, new Vector2(9, -22), 15)) + 0;
+                case "sandboard":  // a board on a slope
+                    return U(Seg(p, new Vector2(-12, -6), new Vector2(12, 4), 2.6f), Circle(p, new Vector2(2, 10), 3.5f));
+                case "drag":       // the christmas tree lights
+                    return U(U(Circle(p, new Vector2(0, 10), 3.2f), Circle(p, new Vector2(0, 2), 3.2f)), U(Circle(p, new Vector2(0, -6), 3.2f), Seg(p, new Vector2(0, -10), new Vector2(0, -15), 1.4f)));
                 case "job":        // briefcase
                     return U(Box(p, new Vector2(0, -3), new Vector2(13, 9), 2), Ring(p, new Vector2(0, 7), 4, 1.6f) + (p.y < 6 ? 10 : 0));
                 case "pin":        // dot

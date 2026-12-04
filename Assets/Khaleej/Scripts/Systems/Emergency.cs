@@ -142,7 +142,7 @@ namespace Khaleej
         {
             if (k.crew != null) { G.peds.Remove(k.crew); k.crew = null; }
             var c = k.car; if (c == null) return;
-            c.responder = false; c.keep = false; c.hasAi = false; c.chase = false;
+            c.responder = false; c.keep = false; c.hasAi = false;            // a patrol that joined a chase keeps chasing
             if (c.drv == Driver.Player) return;
             c.strobeOn = false;
         }

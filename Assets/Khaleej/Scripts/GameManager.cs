@@ -188,7 +188,7 @@ namespace Khaleej
             LandmarkInterior.Tick();
             signals?.Tick();
             peds.SyncAll(frozen ? 0 : dt);
-            player.Sync(dt, playerCar == null && !tawseel.Riding && !activities.Ranging);
+            player.Sync(dt, playerCar == null && !tawseel.Riding && !activities.HidePlayer);
             var f = Focus;
             var vc = ViewCar;
             if (!phone.open) rig.Look(dt, vc != null, vc != null ? vc.a : 0, vc != null ? vc.FwdSpeed : 0);
@@ -199,6 +199,7 @@ namespace Khaleej
             else if (shops.open != null && playerCar == null) rig.PlaceShop(dt, player.x, player.z, player.ey, player.a, shops.spin);
             else if (activities.Flying) activities.flight.PlaceCamera(dt, Camera.main);
             else if (activities.Ranging) activities.range.PlaceCamera(Camera.main);
+            else if (activities.GameCam) activities.game.PlaceCamera(dt, Camera.main);
             else rig.Place(dt, f.x, f.y, ty, vc, player);
             world.Stream(f.x, f.y, false);
             interior.Tick();
@@ -401,6 +402,7 @@ namespace Khaleej
         {
             if (activities.Flying) return "Strike";
             if (activities.Ranging) return "Fire";
+            if (activities.Gaming && activities.game.TakesOver) return activities.game.ActLabel;
             var fl = fuel.Label() ?? emergency.Label(); if (fl != null) return fl;
             if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; return playerCar != null ? F.item.Split(' ')[0] + " $" + F.price : "Enter " + F.n.Split(' ')[0]; }
             if (life.nearHosp != null) return "Heal $" + life.HealCost;
@@ -502,14 +504,16 @@ namespace Khaleej
         public void NewGame()
         {
             PlayerPrefs.DeleteKey(SaveKey);
+            activities.Fail("", ""); hud.HideBig(); lockT = 0;
             tawseel.Clear(); owner.Clear(); emergency.Clear(); law.Clear(); daily.energy = 100; daily.billDay = 1; Weather.Reset();
+            phone.dayN = 1; phone.txns.Clear(); life.fit = 0;
             if (jobs.mission != null) jobs.FinishJob(false, "");
             foreach (var c in new List<Car>(traffic.cars)) traffic.Remove(c);
             shops.Close(); camp.Close(); activities.rep = 0; activities.falcon = false; activities.chopStage = 0; activities.chopGot.Clear();
             playerCar = lastCar = null; found.Clear(); waypoint = null; police.wanted = 0; outfit = new Outfit(); homes.Clear();
             wardrobe.Clear(); wardrobe.Add("cut:saudi"); wardrobe.Add("col:f7f6f1"); wardrobe.Add("head:shemagh");
             life.hp = 100; life.hunger = 80; life.weight = 0;
-            var st = GameData.W.start; player.x = st.x; player.z = st.z; player.a = st.a; money = 500; day.tod = .62f;
+            var st = GameData.W.start; player.x = st.x; player.z = st.z; player.a = st.a; money = 500; day.tod = .62f; phone.SyncClock();
             CloseMenu(); Toast("Welcome to Dubai", null);
         }
 
@@ -555,12 +559,13 @@ namespace Khaleej
             var js = PlayerPrefs.GetString(SaveKey, "");
             if (string.IsNullOrEmpty(js)) { if (announce) Toast("No saved game yet", null); return false; }
             var s = JsonUtility.FromJson<SaveData>(js);
+            activities.Fail("", ""); hud.HideBig(); lockT = 0;
             tawseel.Clear();
             if (jobs.mission != null) jobs.FinishJob(false, "");
             if (playerCar != null) { var old = playerCar; playerCar = null; traffic.Remove(old); }
             player.x = s.x; player.z = s.z; player.a = s.a; money = s.money; day.tod = s.tod;
             life.hunger = s.hunger > 0 ? s.hunger : 80; life.hp = s.hp > 0 ? s.hp : 100; life.weight = s.weight; life.fit = s.fit;
-            phone.dayN = Mathf.Max(1, s.dayN); phone.txns.Clear(); if (s.txns != null) phone.txns.AddRange(s.txns);
+            phone.dayN = Mathf.Max(1, s.dayN); phone.SyncClock(); phone.txns.Clear(); if (s.txns != null) phone.txns.AddRange(s.txns);
             found.Clear(); if (s.found != null) foreach (var n in s.found) found.Add(n);
             if (s.outfit != null) outfit = s.outfit; if (s.wardrobe != null) foreach (var w in s.wardrobe) wardrobe.Add(w);
             homes.Clear(); if (s.homes != null) homes.AddRange(s.homes);

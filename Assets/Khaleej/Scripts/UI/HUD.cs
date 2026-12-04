@@ -460,7 +460,7 @@ namespace Khaleej
                 if (c != null) lab = c.Speed > 7 ? "Bail out" : "Get out";
                 else { var nb = g.NearestCar(6); if (nb != null) lab = nb.drv == Driver.Npc || nb.drv == Driver.Cop ? "Carjack" : nb.locked ? "Break in" : "Get in"; }
             }
-            if (g.activities.Flying) lab = "Land"; else if (g.activities.Ranging) lab = "Leave";
+            if (g.activities.Flying) lab = "Land"; else if (g.activities.Ranging) lab = "Leave"; else if (g.activities.Gaming && g.activities.game.TakesOver) lab = g.activities.game.LeaveLabel;
             SetBtn("car", lab == "" ? null : touch ? lab : lab + " (E)");
             string ol = VehicleParts.Hint(g); SetBtn("open", ol == null ? null : touch ? ol : ol + " (O)");
             string al = g.ActLabel();
@@ -471,7 +471,7 @@ namespace Khaleej
             SetBtn("phone", g.phone.open ? "Put away" : (badge > 0 ? "Phone (" + badge + ")" : "Phone") + (touch ? "" : " (P)"));
             SetBtn("view", touch ? "View" : "View (V)");
             SetBtn("map", "Map");
-            SetBtn("brake", g.activities.Flying ? "Boost" : g.activities.Ranging ? "Steady" : c != null ? "Brake" : "Run");
+            SetBtn("brake", g.activities.Flying ? "Boost" : g.activities.Ranging ? "Steady" : g.activities.Gaming && g.activities.game.BrakeLabel != null ? g.activities.game.BrakeLabel : c != null ? "Brake" : "Run");
             SetBtn("garage", g.GarageLabel());
             SetBtn("nitro", c != null && c.mods != null && c.mods.nitro ? "Nitro" : null);
             SetBtn("flash", c != null && (c.s.flash == 1 || (c.mods != null && c.mods.flash)) ? "Flash" : null);

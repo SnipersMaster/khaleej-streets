@@ -10,3 +10,6 @@ UserSettings/
 *.apk
 *.aab
 _backup_before_*/
+_Recovery/
+_Recovery*
+Blender/
