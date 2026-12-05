@@ -1,0 +1,183 @@
+// VIP helicopter transfer: fly from the Muscat heliport to the helipad on the side of the Burj Al Arab
+// in Dubai. Stick forward/back tilts the helicopter to fly forward or back, left/right turns it,
+// Up (Shift / Space) climbs and Down (F) descends. Watch the fuel and the sea wind near the tower;
+// touch down on the pad gently (slow and level) or it counts as a hard landing.
+using UnityEngine;
+
+namespace Khaleej
+{
+    public class HeliFlight : MiniGame
+    {
+        public static readonly Vector2 Pad0 = new Vector2(3400, 700);       // Muscat heliport
+        public override bool OwnCamera => true; public override bool HidePlayer => true;
+        public override string ActLabel => "Down"; public override string BrakeLabel => "Up"; public override string LeaveLabel => "Quit";
+
+        Vector3 pos, vel, pad; float yaw, fuel = 1, t, rotorA, gustT; Vector3 gust; bool onPad, airborne; float padY, padR = 6, holdT;
+        Transform root, heli, rotor, tail; string msg; float msgT;
+        static Vector3 padCache, shore; static Transform padRoot;
+
+        static float Ground(Vector3 u) { var g = Coords.G(u); return World.TAt(g.x, g.y) == World.SEA ? World.SEAY - .3f : World.WalkY(g.x, g.y); }
+
+        public static void Scenery()
+        {
+            // the heliport in Muscat: a pad with an H and a windsock
+            var root = new GameObject("Heliport").transform; float y = World.WalkY(Pad0.x, Pad0.y);
+            Box(root, Coords.U(Pad0.x, y + .1f, Pad0.y), Quaternion.identity, new Vector3(16, .2f, 16), new Color(.25f, .27f, .3f), PrimitiveType.Cylinder);
+            Box(root, Coords.U(Pad0.x, y + .21f, Pad0.y), Quaternion.identity, new Vector3(13, .02f, 13), Color.white, PrimitiveType.Cylinder);
+            Box(root, Coords.U(Pad0.x, y + .22f, Pad0.y), Quaternion.identity, new Vector3(12, .02f, 12), new Color(.25f, .27f, .3f), PrimitiveType.Cylinder);
+            H(root, Coords.U(Pad0.x, y + .24f, Pad0.y), 1);
+            Box(root, Coords.U(Pad0.x + 10, y + 2.5f, Pad0.y + 8), Quaternion.identity, new Vector3(.12f, 5, .12f), new Color(.6f, .6f, .6f));
+            Box(root, Coords.U(Pad0.x + 10.8f, y + 4.8f, Pad0.y + 8), Quaternion.Euler(0, 0, 90), new Vector3(.5f, 1.6f, .5f), new Color(1, .45f, .1f), PrimitiveType.Cylinder);
+        }
+
+        static void H(Transform root, Vector3 c, float s)
+        {
+            var r = Quaternion.identity;
+            Box(root, c + new Vector3(-1.6f * s, 0, 0), r, new Vector3(.6f * s, .03f, 5 * s), Color.white);
+            Box(root, c + new Vector3(1.6f * s, 0, 0), r, new Vector3(.6f * s, .03f, 5 * s), Color.white);
+            Box(root, c, r, new Vector3(3.2f * s, .03f, .6f * s), Color.white);
+        }
+
+        /// The Burj Al Arab helipad: built against the tower, on its sea side, about two thirds of the way up.
+        static Vector3 BurjPad(out float r)
+        {
+            r = 6;
+            if (padRoot != null) return padCache;
+            var lm = System.Array.Find(GameData.W.landmarks, l => l.n == "Burj Al Arab");
+            Vector2 c = lm != null ? new Vector2(lm.x, lm.z) : new Vector2(2775, 705);
+            float top = 60, half = 12;
+            var go = GameManager.I.world.LandmarkObject("Burj Al Arab");
+            if (go != null)
+            {
+                var rs = go.GetComponentsInChildren<Renderer>(); if (rs.Length > 0)
+                {
+                    var b = rs[0].bounds; foreach (var x in rs) if (x.enabled) b.Encapsulate(x.bounds);
+                    top = b.max.y; half = Mathf.Max(6, Mathf.Min(b.extents.x, b.extents.z) * .55f);
+                    var gc = Coords.G(b.center); c = gc;
+                }
+            }
+            // the side facing open sea
+            Vector2 dir = new Vector2(0, -1); int best = -1;
+            for (int k = 0; k < 8; k++)
+            {
+                float a = k * Mathf.PI / 4; var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a)); int n = 0;
+                for (float s = 20; s <= 80; s += 10) if (World.TAt(c.x + d.x * s, c.y + d.y * s) == World.SEA) n++;
+                if (n > best) { best = n; dir = d; }
+            }
+            var p = c + dir * (half + 7);
+            float y = Mathf.Max(18, top * .65f);
+            var root = new GameObject("BurjHelipad").transform; padRoot = root;
+            var u = Coords.U(p.x, y, p.y);
+            Box(root, u, Quaternion.identity, new Vector3(13, .5f, 13), new Color(.2f, .45f, .3f), PrimitiveType.Cylinder);
+            Box(root, u + Vector3.up * .26f, Quaternion.identity, new Vector3(11.4f, .02f, 11.4f), Color.white, PrimitiveType.Cylinder);
+            Box(root, u + Vector3.up * .27f, Quaternion.identity, new Vector3(10.6f, .02f, 10.6f), new Color(.2f, .45f, .3f), PrimitiveType.Cylinder);
+            H(root, u + Vector3.up * .29f, .9f);
+            var arm = Coords.U(c.x + dir.x * (half + 1), y - 1.5f, c.y + dir.y * (half + 1));
+            Box(root, (arm + u) / 2 - Vector3.up * 1, Quaternion.LookRotation(u - arm), new Vector3(2.5f, 2, (u - arm).magnitude), new Color(.85f, .85f, .85f));
+            padCache = u + Vector3.up * .3f;
+            // where the VIP and you walk off: the nearest dry ground back toward the beach
+            shore = Coords.U(c.x, 0, c.y);
+            for (float s = 10; s < 200; s += 5) { var q = c - dir * s; var tt = World.TAt(q.x, q.y); if (tt != World.SEA) { shore = Coords.U(q.x, 0, q.y); break; } }
+            return padCache;
+        }
+
+        public HeliFlight()
+        {
+            pad = BurjPad(out padR); padY = pad.y;
+            root = new GameObject("Heli").transform;
+            heli = new GameObject("helicopter").transform; heli.SetParent(root, false);
+            Color body = new Color(.12f, .13f, .16f), gold = new Color(.8f, .65f, .3f);
+            Part(heli, new Vector3(0, 1.6f, 0), new Vector3(2.2f, 2, 4.4f), body, PrimitiveType.Sphere);
+            Part(heli, new Vector3(0, 1.8f, 1.4f), new Vector3(1.7f, 1.3f, 1.9f), new Color(.2f, .35f, .5f), PrimitiveType.Sphere);
+            Part(heli, new Vector3(0, 1.9f, -4.2f), new Vector3(.35f, .35f, 5), body);
+            Part(heli, new Vector3(0, 2.6f, -6.4f), new Vector3(.12f, 1.4f, .8f), gold);
+            foreach (float s in new[] { -1f, 1f }) { Part(heli, new Vector3(s * .9f, .25f, 0), new Vector3(.12f, .12f, 3.6f), new Color(.3f, .3f, .3f)); Part(heli, new Vector3(s * .9f, .6f, .9f), new Vector3(.08f, .7f, .08f), new Color(.3f, .3f, .3f)); Part(heli, new Vector3(s * .9f, .6f, -.9f), new Vector3(.08f, .7f, .08f), new Color(.3f, .3f, .3f)); }
+            rotor = new GameObject("rotor").transform; rotor.SetParent(heli, false); rotor.localPosition = new Vector3(0, 2.85f, 0);
+            Part(rotor, Vector3.zero, new Vector3(.25f, .05f, 11), new Color(.15f, .15f, .15f)); Part(rotor, Vector3.zero, new Vector3(11, .05f, .25f), new Color(.15f, .15f, .15f));
+            tail = new GameObject("tailrotor").transform; tail.SetParent(heli, false); tail.localPosition = new Vector3(.25f, 2.3f, -6.4f);
+            Part(tail, Vector3.zero, new Vector3(.04f, 1.8f, .15f), new Color(.15f, .15f, .15f));
+            float y0 = World.WalkY(Pad0.x, Pad0.y) + .25f;
+            pos = Coords.U(Pad0.x, y0, Pad0.y); yaw = Yaw(Coords.U(-1, 0, 0)); onPad = true;
+            G.BigMsg("🚁 VIP transfer", "Muscat → Burj Al Arab helipad · Up: " + (DeviceProfile.Touch ? "Up" : "Shift/Space") + " · Down: " + (DeviceProfile.Touch ? "Down" : "F") + " · stick: fly and turn · land slow and level", 2.5f);
+        }
+
+        static void Part(Transform p, Vector3 lp, Vector3 sc, Color c, PrimitiveType t = PrimitiveType.Cube)
+        {
+            var g = GameObject.CreatePrimitive(t); Object.Destroy(g.GetComponent<Collider>()); g.transform.SetParent(p, false); g.transform.localPosition = lp; g.transform.localScale = sc; g.GetComponent<Renderer>().sharedMaterial = Mats.Solid(c);
+        }
+        void Msg(string s) { msg = s; msgT = 1.8f; }
+
+        public override string Hud
+        {
+            get
+            {
+                float alt = pos.y - Ground(pos), dist = new Vector2(pos.x - pad.x, pos.z - pad.z).magnitude;
+                return "<b>🚁 VIP transfer</b> · alt " + Mathf.RoundToInt(alt) + " m · " + Mathf.RoundToInt(new Vector2(vel.x, vel.z).magnitude * 3.6f) + " km/h · v/s " + vel.y.ToString("0.0") + " · fuel " + Bar(fuel, 8, fuel > .25f ? "#7dff9a" : "#ff5a3c") +
+                       " · Burj pad " + (dist > 1000 ? (dist / 1000f).ToString("0.0") + " km" : Mathf.RoundToInt(dist) + " m") + (dist < 60 ? " · pad height " + Mathf.RoundToInt(padY - Ground(pad)) + " m" : "") + (msgT > 0 ? " · " + msg : "");
+            }
+        }
+
+        public override void Tick(float dt)
+        {
+            t += dt; if (msgT > 0) msgT -= dt;
+            if (GameInput.Down(Btn.Enter)) { Finish(false, "Transfer cancelled", "", 0, 0); return; }
+            var mv = GameInput.Move;
+            bool up = GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Held(Btn.Handbrake), down = GameInput.Held(Btn.Action);
+            rotorA += dt * 1400; rotor.localRotation = Quaternion.Euler(0, rotorA, 0); tail.localRotation = Quaternion.Euler(rotorA * 1.6f, 0, 0);
+            fuel -= dt / 240f * (up ? 1.3f : 1);
+            if (fuel <= 0) { up = false; if (Time.frameCount % 60 == 0) Msg("<color=#ff5a3c>Out of fuel · autorotate down!</color>"); }
+
+            // controls: yaw with the stick, tilt to accelerate, collective for climb / descent
+            yaw += mv.x * 65 * dt;
+            var f = Quaternion.Euler(0, yaw, 0) * Vector3.forward; var hv = new Vector3(vel.x, 0, vel.z);
+            if (!onPad || up)
+            {
+                hv += f * mv.y * 9 * dt; hv *= Mathf.Exp(-.35f * dt); if (hv.magnitude > 38) hv = hv.normalized * 38;
+                float wantVy = fuel <= 0 ? -4 : up ? 6 : down ? -4.5f : 0; vel.y += (wantVy - vel.y) * Mathf.Min(1, dt * 1.6f);
+            }
+            else { hv = Vector3.zero; vel.y = 0; }
+            // gusts off the sea near the tower
+            gustT -= dt; if (gustT <= 0) { gustT = Rng.MR(2, 5); float near = Mathf.Clamp01(1 - new Vector2(pos.x - pad.x, pos.z - pad.z).magnitude / 120); gust = new Vector3(Rng.MR(-1, 1), 0, Rng.MR(-1, 1)) * (1 + near * 3); }
+            if (airborne) hv += gust * dt;
+            vel = new Vector3(hv.x, vel.y, hv.z);
+            pos += vel * dt;
+            if (pos.y > 160) { pos.y = 160; vel.y = Mathf.Min(0, vel.y); }
+
+            // contact: the Burj pad, the ground or the sea
+            float flat = new Vector2(pos.x - pad.x, pos.z - pad.z).magnitude;
+            float floor = flat < padR ? padY : Ground(pos);
+            if (pos.y > floor + 1.5f) airborne = true;
+            if (pos.y <= floor)
+            {
+                float impact = -vel.y, side = hv.magnitude; pos.y = floor;
+                if (airborne && (impact > 3.5f || side > 4)) { G.Shake(1.5f); Finish(false, "Hard landing!", "The VIP is not impressed · come down slower and level", 0, 0); return; }
+                if (flat >= padR && World.TAt(Coords.G(pos).x, Coords.G(pos).y) == World.SEA) { Finish(false, "Ditched in the sea", "The coastguard picks you up", 0, 0); return; }
+                vel = Vector3.zero; onPad = true;
+                if (flat < padR)
+                {
+                    holdT += dt; if (holdT > 1.5f)
+                    {
+                        int pay = 3000 + Mathf.RoundToInt(fuel * 1000) + (t < 90 ? 500 : 0);
+                        var sg = Coords.G(shore); G.player.x = sg.x; G.player.z = sg.y;   // the hotel staff walk you down to the beach
+                        Finish(true, "🚁 Landed on the Burj Al Arab!", "VIP delivered in " + Mathf.RoundToInt(t) + " s · " + Mathf.RoundToInt(fuel * 100) + "% fuel left · soft touchdown " + impact.ToString("0.0") + " m/s", pay, 6); return;
+                    }
+                }
+                else if (airborne && Time.frameCount % 90 == 0) Msg("That's not the Burj · take off again (Up)");
+            }
+            else { onPad = false; holdT = 0; }
+
+            heli.position = pos;
+            heli.rotation = Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(mv.y * 12, 0, -mv.x * 10);   // nose down to fly forward, bank into turns
+        }
+
+        public override void PlaceCamera(float dt, Camera cam)
+        {
+            var f = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+            float near = new Vector2(pos.x - pad.x, pos.z - pad.z).magnitude;
+            Chase(cam, pos + Vector3.up * 2, f, near < 40 ? 14 : 18, near < 40 ? 9 : 6, dt, 3);
+            cam.fieldOfView += (60 - cam.fieldOfView) * Mathf.Min(1, dt * 2);
+        }
+
+        public override void Stop() { base.Stop(); if (root) Object.Destroy(root.gameObject); if (!Done) { G.player.x = Pad0.x + 8; G.player.z = Pad0.y + 8; } }
+    }
+}

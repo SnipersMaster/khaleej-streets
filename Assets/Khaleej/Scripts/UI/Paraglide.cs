@@ -46,13 +46,18 @@ namespace Khaleej
             Box(root, Coords.U(Target.x, Ground(Target.x, Target.y) + .11f, Target.y), Quaternion.identity, new Vector3(2, .05f, 2), new Color(1, 1, 1), PrimitiveType.Cylinder);
             // the wing: a curved row of cells, lines and the pilot hanging below
             wing = new GameObject("wing").transform; wing.SetParent(root, false);
-            for (int i = -4; i <= 4; i++)
+            var gpf = Resources.Load<GameObject>("Acts/glider");
+            if (gpf != null) UnityEngine.Object.Instantiate(gpf, wing, false);   // full canopy: airfoil cells, cascaded A-D lines, risers, brakes
+            else
             {
-                float a = i * 9 * Mathf.Deg2Rad;
-                var cell = Box(wing, Vector3.zero, Quaternion.identity, Vector3.one, i % 2 == 0 ? new Color(.95f, .3f, .15f) : new Color(1, .85f, .2f));
-                cell.localPosition = new Vector3(Mathf.Sin(a) * 6.5f, 7 + Mathf.Cos(a) * 1.4f - 1.4f + .0f, 0); cell.localRotation = Quaternion.Euler(0, 0, -i * 9); cell.localScale = new Vector3(1.4f, .22f, 2.4f);
+                for (int i = -4; i <= 4; i++)
+                {
+                    float a = i * 9 * Mathf.Deg2Rad;
+                    var cell = Box(wing, Vector3.zero, Quaternion.identity, Vector3.one, i % 2 == 0 ? new Color(.95f, .3f, .15f) : new Color(1, .85f, .2f));
+                    cell.localPosition = new Vector3(Mathf.Sin(a) * 6.5f, 7 + Mathf.Cos(a) * 1.4f - 1.4f + .0f, 0); cell.localRotation = Quaternion.Euler(0, 0, -i * 9); cell.localScale = new Vector3(1.4f, .22f, 2.4f);
+                }
+                for (int s = -1; s <= 1; s += 2) { var l = Box(wing, Vector3.zero, Quaternion.identity, new Vector3(.03f, 6.6f, .03f), new Color(.9f, .9f, .9f)); l.localPosition = new Vector3(s * 2.6f, 3.6f, 0); l.localRotation = Quaternion.Euler(0, 0, s * -20); }
             }
-            for (int s = -1; s <= 1; s += 2) { var l = Box(wing, Vector3.zero, Quaternion.identity, new Vector3(.03f, 6.6f, .03f), new Color(.9f, .9f, .9f)); l.localPosition = new Vector3(s * 2.6f, 3.6f, 0); l.localRotation = Quaternion.Euler(0, 0, s * -20); }
             pilot = Model("Peds/ped_tourist_0"); pilot.SetParent(wing, false); pilot.localPosition = new Vector3(0, -.9f, 0);
             pos = Coords.U(Launch.x, LaunchY + 1, Launch.y); yaw = Yaw(Coords.U(Target.x - Launch.x, 0, Target.y - Launch.y)); airT = 0;
             G.BigMsg("🪂 Jebel Shams launch", "Steer: left/right · " + (DeviceProfile.Touch ? "Brakes" : "Space") + " = slow & float · " + (DeviceProfile.Touch ? "up on the stick" : "Shift") + " = speed bar · circle in thermals (birds) to climb · land on the target", 2.5f);

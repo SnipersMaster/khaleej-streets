@@ -27,11 +27,21 @@ namespace Khaleej
             SX = x; SZ = z; var root = new GameObject("Dhow").transform;
             var b = new Vector2(x + DIRX * 22, z); float y = Surf;
             var face = Quaternion.LookRotation(Coords.U(0, 0, 1));       // the dhow lies along the shore
-            Box(root, Coords.U(b.x, y + .4f, b.y), face, new Vector3(3.6f, 1.6f, 13), new Color(.45f, .3f, .18f));            // hull
-            Box(root, Coords.U(b.x, y + 1.6f, b.y + 5), face, new Vector3(3.2f, 1.2f, 3), new Color(.4f, .27f, .16f));       // raised stern
-            Box(root, Coords.U(b.x, y + 1.25f, b.y), face, new Vector3(3.3f, .1f, 12.6f), new Color(.6f, .45f, .3f));         // deck
-            Box(root, Coords.U(b.x, y + 5.5f, b.y - 1), Quaternion.identity, new Vector3(.25f, 9, .25f), new Color(.35f, .25f, .15f));   // mast
-            Box(root, Coords.U(b.x, y + 6.5f, b.y - 1.5f), face * Quaternion.Euler(-30, 0, 0), new Vector3(.05f, 6, 7), new Color(.95f, .92f, .85f));   // lateen sail
+            var dhowPf = Resources.Load<GameObject>("Acts/dhow");
+            if (dhowPf != null)
+            {   // detailed teak dhow (hull, raked stem, lateen rig); bow points along -face, stern toward +5 as before
+                var g = UnityEngine.Object.Instantiate(dhowPf, root, false).transform;
+                g.SetPositionAndRotation(Coords.U(b.x, y, b.y), face);
+                foreach (var c in g.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
+            }
+            else
+            {
+                Box(root, Coords.U(b.x, y + .4f, b.y), face, new Vector3(3.6f, 1.6f, 13), new Color(.45f, .3f, .18f));            // hull
+                Box(root, Coords.U(b.x, y + 1.6f, b.y + 5), face, new Vector3(3.2f, 1.2f, 3), new Color(.4f, .27f, .16f));       // raised stern
+                Box(root, Coords.U(b.x, y + 1.25f, b.y), face, new Vector3(3.3f, .1f, 12.6f), new Color(.6f, .45f, .3f));         // deck
+                Box(root, Coords.U(b.x, y + 5.5f, b.y - 1), Quaternion.identity, new Vector3(.25f, 9, .25f), new Color(.35f, .25f, .15f));   // mast
+                Box(root, Coords.U(b.x, y + 6.5f, b.y - 1.5f), face * Quaternion.Euler(-30, 0, 0), new Vector3(.05f, 6, 7), new Color(.95f, .92f, .85f));   // lateen sail
+            }
             // a jetty out to it
             Box(root, Coords.U(x + DIRX * 9, y + 1, z), Quaternion.identity, new Vector3(18, .2f, 2), new Color(.55f, .42f, .3f));
             for (int i = 0; i < 5; i++) Box(root, Coords.U(x + DIRX * (2 + i * 4), y, z + .9f), Quaternion.identity, new Vector3(.2f, 2.4f, .2f), new Color(.4f, .3f, .2f));

@@ -31,8 +31,12 @@ namespace Khaleej
             for (int i = 0; i < gates.Count; i++)
             {
                 var g = gates[i]; float y = DuneField.H(g.x, g.y);
-                var a = Box(root, Coords.U(g.x, y + 2.2f, g.y - 6), Quaternion.identity, new Vector3(.12f, 4.4f, .12f), new Color(.85f, .85f, .85f));
-                var b = Box(root, Coords.U(g.x, y + 2.2f, g.y + 6), Quaternion.identity, new Vector3(.12f, 4.4f, .12f), new Color(.85f, .85f, .85f));
+                foreach (float side in new[] { -6f, 6f })
+                {   // fibreglass whip pole with an orange pennant; plain post if the kit is missing
+                    var pk = Kit("dune_pole", root);
+                    if (pk != null) { pk.position = Coords.U(g.x, y, g.y + side); pk.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0); }
+                    else Box(root, Coords.U(g.x, y + 2.2f, g.y + side), Quaternion.identity, new Vector3(.12f, 4.4f, .12f), new Color(.85f, .85f, .85f));
+                }
                 var fa = Glow(root, Coords.U(g.x, y + 4.6f, g.y - 6), Vector3.one * .7f, new Color(1, .55f, .1f));
                 var fb = Glow(root, Coords.U(g.x, y + 4.6f, g.y + 6), Vector3.one * .7f, new Color(1, .55f, .1f));
                 flags.Add(new[] { fa, fb });
@@ -102,8 +106,12 @@ namespace Khaleej
         {
             x = sx; z = sz; y = DuneField.H(x, z); heading = 0; vx = 2; vz = 0;
             rider = Model("Peds/ped_tourist_0");
-            board = GameObject.CreatePrimitive(PrimitiveType.Cube).transform; Object.Destroy(board.GetComponent<Collider>());
-            board.localScale = new Vector3(.32f, .05f, 1.45f); board.GetComponent<Renderer>().sharedMaterial = Mats.Solid(new Color(.95f, .35f, .1f));
+            board = Kit("sandboard", null);   // laminated board with rocker nose and two straps
+            if (board == null)
+            {
+                board = GameObject.CreatePrimitive(PrimitiveType.Cube).transform; Object.Destroy(board.GetComponent<Collider>());
+                board.localScale = new Vector3(.32f, .05f, 1.45f); board.GetComponent<Renderer>().sharedMaterial = Mats.Solid(new Color(.95f, .35f, .1f));
+            }
             G.BigMsg("🏂 Drop in!", "Steer: left/right · Jump: " + (DeviceProfile.Touch ? "Jump" : "F") + " · spin in the air, land straight", 1.6f);
         }
         void Msg(string s) { msg = s; msgT = 1.8f; }

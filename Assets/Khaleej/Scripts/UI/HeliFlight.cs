@@ -86,16 +86,26 @@ namespace Khaleej
             pad = BurjPad(out padR); padY = pad.y;
             root = new GameObject("Heli").transform;
             heli = new GameObject("helicopter").transform; heli.SetParent(root, false);
-            Color body = new Color(.12f, .13f, .16f), gold = new Color(.8f, .65f, .3f);
-            Part(heli, new Vector3(0, 1.6f, 0), new Vector3(2.2f, 2, 4.4f), body, PrimitiveType.Sphere);
-            Part(heli, new Vector3(0, 1.8f, 1.4f), new Vector3(1.7f, 1.3f, 1.9f), new Color(.2f, .35f, .5f), PrimitiveType.Sphere);
-            Part(heli, new Vector3(0, 1.9f, -4.2f), new Vector3(.35f, .35f, 5), body);
-            Part(heli, new Vector3(0, 2.6f, -6.4f), new Vector3(.12f, 1.4f, .8f), gold);
-            foreach (float s in new[] { -1f, 1f }) { Part(heli, new Vector3(s * .9f, .25f, 0), new Vector3(.12f, .12f, 3.6f), new Color(.3f, .3f, .3f)); Part(heli, new Vector3(s * .9f, .6f, .9f), new Vector3(.08f, .7f, .08f), new Color(.3f, .3f, .3f)); Part(heli, new Vector3(s * .9f, .6f, -.9f), new Vector3(.08f, .7f, .08f), new Color(.3f, .3f, .3f)); }
-            rotor = new GameObject("rotor").transform; rotor.SetParent(heli, false); rotor.localPosition = new Vector3(0, 2.85f, 0);
-            Part(rotor, Vector3.zero, new Vector3(.25f, .05f, 11), new Color(.15f, .15f, .15f)); Part(rotor, Vector3.zero, new Vector3(11, .05f, .25f), new Color(.15f, .15f, .15f));
-            tail = new GameObject("tailrotor").transform; tail.SetParent(heli, false); tail.localPosition = new Vector3(.25f, 2.3f, -6.4f);
-            Part(tail, Vector3.zero, new Vector3(.04f, 1.8f, .15f), new Color(.15f, .15f, .15f));
+            var hpf = Resources.Load<GameObject>("Acts/heli");
+            if (hpf != null)
+            {   // detailed VIP twin: fuselage, glazing, skids, 4-blade main rotor and tail rotor on their own pivots
+                var hg = Object.Instantiate(hpf, heli, false).transform;
+                rotor = VehicleFactory.FindDeep(hg, "rotor"); tail = VehicleFactory.FindDeep(hg, "tailrotor");
+                if (rotor == null || tail == null) { Object.Destroy(hg.gameObject); rotor = tail = null; }
+            }
+            if (rotor == null)
+            {
+                Color body = new Color(.12f, .13f, .16f), gold = new Color(.8f, .65f, .3f);
+                Part(heli, new Vector3(0, 1.6f, 0), new Vector3(2.2f, 2, 4.4f), body, PrimitiveType.Sphere);
+                Part(heli, new Vector3(0, 1.8f, 1.4f), new Vector3(1.7f, 1.3f, 1.9f), new Color(.2f, .35f, .5f), PrimitiveType.Sphere);
+                Part(heli, new Vector3(0, 1.9f, -4.2f), new Vector3(.35f, .35f, 5), body);
+                Part(heli, new Vector3(0, 2.6f, -6.4f), new Vector3(.12f, 1.4f, .8f), gold);
+                foreach (float s in new[] { -1f, 1f }) { Part(heli, new Vector3(s * .9f, .25f, 0), new Vector3(.12f, .12f, 3.6f), new Color(.3f, .3f, .3f)); Part(heli, new Vector3(s * .9f, .6f, .9f), new Vector3(.08f, .7f, .08f), new Color(.3f, .3f, .3f)); Part(heli, new Vector3(s * .9f, .6f, -.9f), new Vector3(.08f, .7f, .08f), new Color(.3f, .3f, .3f)); }
+                rotor = new GameObject("rotor").transform; rotor.SetParent(heli, false); rotor.localPosition = new Vector3(0, 2.85f, 0);
+                Part(rotor, Vector3.zero, new Vector3(.25f, .05f, 11), new Color(.15f, .15f, .15f)); Part(rotor, Vector3.zero, new Vector3(11, .05f, .25f), new Color(.15f, .15f, .15f));
+                tail = new GameObject("tailrotor").transform; tail.SetParent(heli, false); tail.localPosition = new Vector3(.25f, 2.3f, -6.4f);
+                Part(tail, Vector3.zero, new Vector3(.04f, 1.8f, .15f), new Color(.15f, .15f, .15f));
+            }
             float y0 = World.WalkY(Pad0.x, Pad0.y) + .25f;
             pos = Coords.U(Pad0.x, y0, Pad0.y); yaw = Yaw(Coords.U(-1, 0, 0)); onPad = true;
             G.BigMsg("🚁 VIP transfer", "Muscat → Burj Al Arab helipad · Up: " + (DeviceProfile.Touch ? "Up" : "Shift/Space") + " · Down: " + (DeviceProfile.Touch ? "Down" : "F") + " · stick: fly and turn · land slow and level", 2.5f);

@@ -76,9 +76,14 @@ namespace Khaleej
             // the rifle in your hands
             var cam = Camera.main;
             gun = new GameObject("rifle").transform; gun.SetParent(cam.transform, false); gun.localPosition = new Vector3(.22f, -.2f, .55f);
-            Part(gun, new Vector3(0, 0, .1f), new Vector3(.05f, .07f, .7f), new Color(.12f, .12f, .13f));        // barrel and action
-            Part(gun, new Vector3(0, -.05f, -.18f), new Vector3(.06f, .12f, .28f), new Color(.36f, .24f, .14f)); // stock
-            Part(gun, new Vector3(0, .07f, -.02f), new Vector3(.04f, .04f, .22f), new Color(.08f, .08f, .09f));  // scope
+            var rpf = Resources.Load<GameObject>("Acts/rifle");
+            if (rpf != null) UnityEngine.Object.Instantiate(rpf, gun, false);   // scoped bolt-action: walnut stock, blued barrel, optics
+            else
+            {
+                Part(gun, new Vector3(0, 0, .1f), new Vector3(.05f, .07f, .7f), new Color(.12f, .12f, .13f));        // barrel and action
+                Part(gun, new Vector3(0, -.05f, -.18f), new Vector3(.06f, .12f, .28f), new Color(.36f, .24f, .14f)); // stock
+                Part(gun, new Vector3(0, .07f, -.02f), new Vector3(.04f, .04f, .22f), new Color(.08f, .08f, .09f));  // scope
+            }
             foreach (var r in gun.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // crosshair
             cross = UIKit.R(G.hud.Root, "crosshair", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(90, 90));
@@ -91,6 +96,17 @@ namespace Khaleej
         {
             var g = GameObject.CreatePrimitive(t); Object.Destroy(g.GetComponent<Collider>()); g.transform.SetParent(parent, false);
             g.transform.localPosition = lp; g.transform.localScale = sc; g.GetComponent<Renderer>().sharedMaterial = Mats.Solid(c); return g.transform;
+        }
+        /// A modelled range prop (trap house, bench, stands, steel plate, clay) from Acts/rangeprops; null if the pack is missing.
+        static GameObject rangePack;
+        Transform Prop(string name, Vector3 p, Quaternion r)
+        {
+            if (rangePack == null) rangePack = Resources.Load<GameObject>("Acts/rangeprops");
+            if (rangePack == null) return null;
+            var src = VehicleFactory.FindDeep(rangePack.transform, name); if (src == null) return null;
+            var g = UnityEngine.Object.Instantiate(src.gameObject, root, false).transform; g.SetPositionAndRotation(p, r); g.localScale = Vector3.one;
+            foreach (var c in g.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
+            return g;
         }
         Transform At(Vector3 p, Vector3 sc, Color c, PrimitiveType t = PrimitiveType.Cube)
         {
@@ -106,7 +122,7 @@ namespace Khaleej
             At(Flat(0, 64) + Vector3.up * 3, new Vector3(22, 6, 4), berm);                               // backstop berm
             At(Flat(-9, 32) + Vector3.up * 1.2f, new Vector3(1.5f, 2.4f, 62), berm);                       // side berms
             At(Flat(9, 32) + Vector3.up * 1.2f, new Vector3(1.5f, 2.4f, 62), berm);
-            At(Flat(0, .9f) + Vector3.up * .45f, new Vector3(1.6f, .9f, .7f), wood);                       // shooting bench
+            if (Prop("bench", Flat(0, .9f), Quaternion.LookRotation(fwd0)) == null) At(Flat(0, .9f) + Vector3.up * .45f, new Vector3(1.6f, .9f, .7f), wood);                       // shooting bench
             // the firing hall: a covered building open towards the range, with a door at the back
             Color wall = new Color(.86f, .8f, .68f), trim = new Color(.55f, .14f, .12f), floor = new Color(.55f, .55f, .56f);
             At(Flat(0, -1.8f) + Vector3.up * .05f, new Vector3(9.6f, .1f, 7.2f), floor);                // concrete floor
@@ -121,8 +137,8 @@ namespace Khaleej
             foreach (float s in new[] { -1.6f, 1.6f }) At(Flat(s, .3f) + Vector3.up * 1.1f, new Vector3(.06f, 2.2f, 1.6f), new Color(.4f, .32f, .24f));   // booth partitions
             At(Flat(0, -4.2f) + Vector3.up * .45f, new Vector3(3f, .9f, .6f), wood);                       // counter / gun rack at the back
             Sign(Flat(0, -5.53f) + Vector3.up * 3.85f, -fwd0, "DESERT SHOOTING RANGE");
-            At(Flat(-12, 8) + Vector3.up * 1.1f, new Vector3(2.2f, 2.2f, 2.2f), white);                     // trap houses for the clays
-            At(Flat(12, 8) + Vector3.up * 1.1f, new Vector3(2.2f, 2.2f, 2.2f), white);
+            if (Prop("trap_house", Flat(-12, 8), Quaternion.LookRotation(fwd0)) == null) At(Flat(-12, 8) + Vector3.up * 1.1f, new Vector3(2.2f, 2.2f, 2.2f), white);                     // trap houses for the clays
+            if (Prop("trap_house", Flat(12, 8), Quaternion.LookRotation(fwd0) * Quaternion.Euler(0, 180, 0)) == null) At(Flat(12, 8) + Vector3.up * 1.1f, new Vector3(2.2f, 2.2f, 2.2f), white);
             // range flag
             At(Flat(-7, 2) + Vector3.up * 2.5f, new Vector3(.06f, 5, .06f), new Color(.6f, .6f, .6f));
             At(Flat(-7, 2.4f) + Vector3.up * 4.6f, new Vector3(.02f, .5f, .8f), new Color(.85f, .1f, .1f));
@@ -160,7 +176,7 @@ namespace Khaleej
             yaw = 0; pitch = stage == 2 ? 8 : 0; mag = stage == 2 ? 2 : 5; reloadT = 0; shots = 0; introT = 2.2f; stageT = 0;
             if (stage == 0)
             {
-                var stand = At(Flat(0, 25) + Vector3.up * .6f, new Vector3(.08f, 1.2f, .08f), new Color(.4f, .3f, .2f));
+                if (Prop("target_stand", Flat(0, 25), Quaternion.LookRotation(-fwd0)) == null) At(Flat(0, 25) + Vector3.up * .6f, new Vector3(.08f, 1.2f, .08f), new Color(.4f, .3f, .2f));
                 board = GameObject.CreatePrimitive(PrimitiveType.Quad).transform; Object.Destroy(board.GetComponent<Collider>()); board.SetParent(root, false);
                 board.position = Flat(0, 25) + Vector3.up * 1.6f; board.rotation = Quaternion.LookRotation(fwd0); board.localScale = Vector3.one * 1.1f; board.GetComponent<Renderer>().sharedMaterial = BoardMat();
                 stageT = 70;
@@ -171,9 +187,10 @@ namespace Khaleej
                 float[] dist = { 12, 15, 18, 22, 27, 33 }, side = { -3.5f, 2.5f, -1, 3.8f, .5f, -2.6f };
                 for (int i = 0; i < 6; i++)
                 {
-                    var p = Flat(side[i], dist[i]); At(p + Vector3.up * .55f, new Vector3(.06f, 1.1f, .06f), new Color(.3f, .3f, .3f));
-                    var t = At(p + Vector3.up * 1.25f, new Vector3(.5f, .5f, .04f), new Color(.95f, .45f, .1f), PrimitiveType.Cylinder);
-                    t.rotation = Quaternion.LookRotation(fwd0) * Quaternion.Euler(90, 0, 0); t.localScale = new Vector3(.5f, .02f, .5f);
+                    var p = Flat(side[i], dist[i]);
+                    if (Prop("plate_stand", p, Quaternion.LookRotation(fwd0)) == null) At(p + Vector3.up * .55f, new Vector3(.06f, 1.1f, .06f), new Color(.3f, .3f, .3f));
+                    var t = Prop("plate", p + Vector3.up * 1.25f, Quaternion.LookRotation(fwd0) * Quaternion.Euler(90, 0, 0));   // AR500 gong, face normal on local Y
+                    if (t == null) { t = At(p + Vector3.up * 1.25f, new Vector3(.5f, .5f, .04f), new Color(.95f, .45f, .1f), PrimitiveType.Cylinder); t.rotation = Quaternion.LookRotation(fwd0) * Quaternion.Euler(90, 0, 0); t.localScale = new Vector3(.5f, .02f, .5f); }
                     plates.Add(new Plate { t = t, p = p + Vector3.up * 1.25f });
                 }
                 stageT = 25;
@@ -258,7 +275,8 @@ namespace Khaleej
                     bool left = clayN % 2 == 0; float s = left ? -1 : 1;
                     var p0 = Flat(12 * s, 8) + Vector3.up * 2.3f;
                     var v = right0 * (-s * Random.Range(9f, 13f)) + fwd0 * Random.Range(2f, 7f) + Vector3.up * Random.Range(8f, 11f);
-                    var ct = At(p0, new Vector3(.22f, .03f, .22f), new Color(1f, .45f, .12f), PrimitiveType.Cylinder);
+                    var ct = Prop("clay", p0, Quaternion.identity);
+                    if (ct == null) ct = At(p0, new Vector3(.22f, .03f, .22f), new Color(1f, .45f, .12f), PrimitiveType.Cylinder);
                     clays.Add(new Clay { t = ct, p = p0, v = v }); clayN++; nextClay = 2.8f; mag = 2; reloadT = 0; Msg("Pull!");
                 }
                 foreach (var c in clays)

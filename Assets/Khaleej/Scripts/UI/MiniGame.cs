@@ -35,6 +35,23 @@ namespace Khaleej
             g.transform.position = pos; g.transform.localScale = scale; g.GetComponent<Renderer>().sharedMaterial = Mats.Emit(c); return g.transform;
         }
         /// A character or animal model the way Peds builds them (models face game +x), with its arm/leg bones.
+        /// One node of the activity kit pack (Acts/actkit: sandboard, jockey, jockey_jersey, dune_pole), placed under parent; null when missing.
+        static GameObject kitPack;
+        protected static Transform Kit(string node, Transform parent)
+        {
+            if (kitPack == null) kitPack = Resources.Load<GameObject>("Acts/actkit");
+            if (kitPack == null) return null;
+            var src = VehicleFactory.FindDeep(kitPack.transform, node); if (src == null) return null;
+            var g = Object.Instantiate(src.gameObject, parent, false).transform; g.localPosition = Vector3.zero; g.localRotation = Quaternion.identity; g.localScale = Vector3.one;
+            foreach (var c in g.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            return g;
+        }
+        /// Tints every material on a model (its own copies) by a colour, for kit pieces textured white.
+        protected static void Tint(Transform t, Color c)
+        {
+            foreach (var r in t.GetComponentsInChildren<Renderer>()) foreach (var m in r.materials)
+            { if (m.HasProperty("baseColorFactor")) m.SetColor("baseColorFactor", c); if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c); if (m.HasProperty("_Color")) m.SetColor("_Color", c); }
+        }
         protected static Transform Model(string path, System.Collections.Generic.List<Transform> limbs = null)
         {
             var root = new GameObject(path).transform; var holder = new GameObject("model").transform; holder.SetParent(root, false);

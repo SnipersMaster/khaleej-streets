@@ -1,6 +1,11 @@
-// The lounge dancers: scanned-style character models (CC-BY 4.0, see README credits) baked offline into
-// Resources/Dancers/<id>.bytes (quantised mesh) + <id>.jpg (texture). The models are single, unrigged meshes
-// in a fixed pose, so they dance through a procedural deformer: feet stay planted while the hips sway, roll
+// The lounge dancers: scanned-style character models (CC-BY 4.0, see README credits).
+// Rigged version (preferred): Resources/Dancers/<id>.glb holds the scan skinned to a Mixamo-named skeleton
+// (Hips, Spine, Spine1, Spine2, Neck, Head, Shoulder/Arm/ForeArm/Hand, UpLeg/Leg/Foot/ToeBase per side), fitted
+// to each dancer's own scanned pose; the texture stays in <id>.jpg. The dance then drives the bones: the pelvis
+// sways and rolls, the chest counters, the head tilts, the legs bend through two-bone IK so the feet stay planted,
+// and the T-pose dancer gets snake arms on her arm bones. GPU skinning replaces the per-vertex loop below.
+// Fallback (no glb): Resources/Dancers/<id>.bytes (quantised mesh) + <id>.jpg, single unrigged meshes
+// in a fixed pose that dance through a procedural deformer: feet stay planted while the hips sway, roll
 // and draw figure-eights, the chest counters, the head tilts, hips shimmy on the shimmy phrases and drop on
 // the drum accents. Models with their arms held out (a T-pose) also get snake arms.
 // File layout (little-endian): "KSD1", int verts, int tris, int wide (1 = uint32 indices),
@@ -21,15 +26,22 @@ namespace Khaleej
         };
 
         public Transform root; Mesh mesh; Vector3[] basePos, cur; float[] wLeg, wUp, wHead, wShim, wArm; sbyte[] side; bool arms;
+        // rigged path
+        bool rigged; Transform hips, spine1, head, armL, armR, foreL, foreR;
+        Leg legL, legR; Vector3 hipsRestPos; Quaternion hipsRest, spine1Rest, headRest, armLRest, armRRest, foreLRest, foreRRest;
+        class Leg { public Transform up, knee, foot; public Quaternion upRest, kneeRest, footRest; public Vector3 footPos; public float a, b; }
         const float H = 1.68f;
         float updT;
 
         /// Builds the dancer, or returns null when its files are missing (the lounge then uses its own dancer).
         public static DancerModel Load(string id, Transform parent)
         {
-            var ta = Resources.Load<TextAsset>("Dancers/" + id); var tex = Resources.Load<Texture2D>("Dancers/" + id);
-            if (ta == null) return null;
+            var tex = Resources.Load<Texture2D>("Dancers/" + id);
             var d = new DancerModel(); d.arms = Array.Exists(All, a => a.id == id && a.arms);
+            var rig = Resources.Load<GameObject>("Dancers/" + id);
+            if (rig != null && d.BuildRig(rig, tex, parent)) return d;
+            var ta = Resources.Load<TextAsset>("Dancers/" + id);
+            if (ta == null) return null;
             if (!d.Build(ta.bytes, tex, parent)) return null;
             return d;
         }
@@ -81,6 +93,73 @@ namespace Khaleej
             return true;
         }
 
+        // ---------------- rigged dancer ----------------
+        bool BuildRig(GameObject prefab, Texture2D tex, Transform parent)
+        {
+            root = new GameObject("dancer model").transform; root.SetParent(parent, false);
+            var g = UnityEngine.Object.Instantiate(prefab, root, false).transform;
+            Transform B(string n) => VehicleFactory.FindDeep(g, "mixamorig:" + n);
+            hips = B("Hips"); spine1 = B("Spine1"); head = B("Head");
+            if (hips == null || spine1 == null || head == null) { UnityEngine.Object.Destroy(root.gameObject); root = null; return false; }
+            var mat = Textured(tex);
+            foreach (var r in g.GetComponentsInChildren<Renderer>())
+            {
+                r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (r is SkinnedMeshRenderer s) { s.updateWhenOffscreen = false; s.localBounds = new Bounds(new Vector3(0, 1, 0), new Vector3(3, 3, 3)); s.quality = SkinQuality.Bone4; }
+            }
+            Quaternion RR(Transform t) => Quaternion.Inverse(root.rotation) * t.rotation;      // rest rotation in dancer space
+            hipsRestPos = root.InverseTransformPoint(hips.position); hipsRest = RR(hips); spine1Rest = RR(spine1); headRest = RR(head);
+            armL = B("LeftArm"); armR = B("RightArm"); foreL = B("LeftForeArm"); foreR = B("RightForeArm");
+            if (armL) armLRest = RR(armL); if (armR) armRRest = RR(armR); if (foreL) foreLRest = RR(foreL); if (foreR) foreRRest = RR(foreR);
+            Leg L(string s)
+            {
+                var l = new Leg { up = B(s + "UpLeg"), knee = B(s + "Leg"), foot = B(s + "Foot") };
+                if (l.up == null || l.knee == null || l.foot == null) return null;
+                l.upRest = l.up.localRotation; l.kneeRest = l.knee.localRotation; l.footRest = RR(l.foot);
+                l.footPos = root.InverseTransformPoint(l.foot.position);
+                l.a = Vector3.Distance(l.up.position, l.knee.position); l.b = Vector3.Distance(l.knee.position, l.foot.position);
+                return l;
+            }
+            legL = L("Left"); legR = L("Right");
+            rigged = true; return true;
+        }
+
+        void PoseRig(float t, float sway, float hipYaw, float hipRoll, float drop, float shimmy, float counter, float headTilt, float armWave)
+        {
+            var rr = root.rotation;
+            var qHip = Quaternion.Euler(0, hipYaw, hipRoll); var qUp = Quaternion.Euler(0, -hipYaw * counter, -hipRoll * (1 + counter * .6f));
+            var qHead = Quaternion.Euler(Mathf.Sin(t * 1.3f) * 4, Mathf.Sin(t * .9f) * 8, headTilt);
+            float shim = Mathf.Sin(t * 2 * Mathf.PI * 13) * .013f * shimmy;
+            hips.position = root.TransformPoint(hipsRestPos + new Vector3(sway + shim, -drop, 0));
+            hips.rotation = rr * qHip * hipsRest;
+            spine1.rotation = rr * qHip * qUp * spine1Rest;
+            head.rotation = rr * qHip * qUp * qHead * headRest;
+            if (arms && armL && armR)
+            {   // snake arms: the same waves the old deformer drew, now on the shoulder and elbow
+                float aL = Mathf.Sin(t * 1.7f) * 28 * armWave, aR = Mathf.Sin(t * 1.7f + 1.6f) * 28 * armWave, fL = Mathf.Sin(t * 1.7f - 1f) * 22 * armWave, fR = Mathf.Sin(t * 1.7f + .6f) * 22 * armWave;
+                var up = rr * qHip * qUp;
+                armR.rotation = up * Quaternion.Euler(0, 0, aR) * armRRest; armL.rotation = up * Quaternion.Euler(0, 0, aL) * armLRest;
+                if (foreR) foreR.rotation = armR.rotation * Quaternion.Inverse(armRRest) * Quaternion.Euler(0, 0, fR) * foreRRest;
+                if (foreL) foreL.rotation = armL.rotation * Quaternion.Inverse(armLRest) * Quaternion.Euler(0, 0, fL) * foreLRest;
+            }
+            SolveLeg(legL); SolveLeg(legR);
+        }
+
+        /// Two-bone IK: the thigh and shin bend so the foot stays where it stood in the scan.
+        void SolveLeg(Leg l)
+        {
+            if (l == null) return;
+            l.up.localRotation = l.upRest; l.knee.localRotation = l.kneeRest;
+            Vector3 A = l.up.position, K = l.knee.position, C = root.TransformPoint(l.footPos);
+            var d = C - A; float dist = Mathf.Clamp(d.magnitude, Mathf.Abs(l.a - l.b) + 1e-4f, l.a + l.b - 1e-4f);
+            var n = Vector3.Cross(d, K - A); if (n.sqrMagnitude < 1e-10f) n = root.right;
+            float cosA = Mathf.Clamp((l.a * l.a + dist * dist - l.b * l.b) / (2 * l.a * dist), -1, 1);
+            var kNew = A + Quaternion.AngleAxis(Mathf.Acos(cosA) * Mathf.Rad2Deg, n.normalized) * d.normalized * l.a;
+            l.up.rotation = Quaternion.FromToRotation(K - A, kNew - A) * l.up.rotation;
+            var F = l.foot.position; l.knee.rotation = Quaternion.FromToRotation(F - kNew, C - kNew) * l.knee.rotation;
+            l.foot.rotation = root.rotation * l.footRest;
+        }
+
         public static Material Textured(Texture2D tex)
         {
             var m = new Material(Mats.Solid(Color.white));
@@ -98,6 +177,7 @@ namespace Khaleej
         /// The dance, driven by the lounge: sway (m), hip yaw/roll (deg), drop (m), shimmy (0..1), chest counter (0..1), head tilt (deg), arm wave (0..1).
         public void Pose(float t, float sway, float hipYaw, float hipRoll, float drop, float shimmy, float counter, float headTilt, float armWave, float dt)
         {
+            if (rigged) { PoseRig(t, sway, hipYaw, hipRoll, drop, shimmy, counter, headTilt, armWave); return; }
             if (mesh == null) return;
             updT += dt; if (updT < (DeviceProfile.Touch ? 1f / 30 : 0)) return; updT = 0;     // phones: 30 updates a second is plenty
             var pelvis = new Vector3(0, .53f * H, 0); var waist = new Vector3(0, .63f * H, 0); var neck = new Vector3(0, .86f * H, 0);

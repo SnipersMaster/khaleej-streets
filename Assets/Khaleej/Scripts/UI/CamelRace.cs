@@ -58,7 +58,10 @@ namespace Khaleej
                 var r = new Runner { th = -Mathf.PI / 2 - .002f, lane = -5 + i * 2.5f, me = i == 2, cruise = Rng.MR(12.4f, 14.2f), phase = Random.value * 6 };
                 r.t = Model("Peds/ped_camel_0", r.legs);
                 // a small jockey in racing silks
-                var j = Box(r.t, Vector3.zero, Quaternion.identity, new Vector3(.32f, .5f, .32f), GameData.Hex(System.Convert.ToInt32(silk[i].Substring(1), 16)));
+                var silkC = GameData.Hex(System.Convert.ToInt32(silk[i].Substring(1), 16));
+                var j = Kit("jockey", r.t);   // remote-control robot jockey, as raced in the Gulf, in its owner's silks
+                if (j != null) { var js = Kit("jockey_jersey", j); if (js != null) Tint(js, silkC); }
+                else j = Box(r.t, Vector3.zero, Quaternion.identity, new Vector3(.32f, .5f, .32f), silkC);
                 j.localPosition = new Vector3(0, 2.25f, 0);
                 run.Add(r); if (r.me) me = r;
             }
