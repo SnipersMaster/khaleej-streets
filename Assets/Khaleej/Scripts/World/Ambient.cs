@@ -241,12 +241,13 @@ namespace Khaleej
 
 
         // ---------------- livestock: sheep, cows, donkeys and camels grazing around oases, villages and the sands ----------------
-        class Grazer { public Transform m; public Animation an; public float cx, cz, x, z, tx, tz, t, down, vx, vz, r, walk, run; public string st = "graze", name = "animal"; public bool big; }
+        class Grazer { public Transform m; public Animation an; public float cx, cz, x, z, tx, tz, t, down, vx, vz, r, walk, run, natW = 1, natR = 4; public string st = "graze", name = "animal"; public bool big; }
         readonly List<Grazer> grazers = new List<Grazer>();
         void InitGrazers()
         {
-            var kinds = new (string path, float r, float walk, float run, bool big)[] {
-                ("Animals/sheep", .45f, .8f, 4.5f, false), ("Animals/cow", 1f, .9f, 4f, true), ("Animals/donkey", .8f, 1f, 5f, true), ("Animals/camel", 1.1f, 1.3f, 6f, true) };
+            // natW / natR: ground speed (m/s) of each baked Walk / Run cycle at playback speed 1, so the feet do not slide
+            var kinds = new (string path, float r, float walk, float run, bool big, float natW, float natR)[] {
+                ("Animals/sheep", .45f, .8f, 4.5f, false, .6f, 3f), ("Animals/cow", 1f, .9f, 4f, true, .75f, 3.5f), ("Animals/donkey", .8f, 1f, 5f, true, .75f, 4f), ("Animals/camel", 1.1f, 1.3f, 6f, true, .95f, 5f) };
             var pf = new GameObject[kinds.Length]; for (int i = 0; i < kinds.Length; i++) pf[i] = Resources.Load<GameObject>(kinds[i].path);
             foreach (var l in GameData.W.landmarks)
             {
@@ -261,7 +262,7 @@ namespace Khaleej
                 {
                     if (pf[k] == null) continue; var K = kinds[k];
                     var g = Object.Instantiate(pf[k], root, false); NoShadowColliders(g);
-                    var q = new Grazer { m = g.transform, an = AnimalAnim.Setup(g.transform), cx = cx, cz = cz, r = K.r, walk = K.walk, run = K.run, big = K.big, t = Random.value * 6, name = K.path.Substring(K.path.LastIndexOf('/') + 1) };
+                    var q = new Grazer { m = g.transform, an = AnimalAnim.Setup(g.transform), cx = cx, cz = cz, r = K.r, walk = K.walk, run = K.run, big = K.big, natW = K.natW, natR = K.natR, t = Random.value * 6, name = K.path.Substring(K.path.LastIndexOf('/') + 1) };
                     q.x = cx + (Random.value - .5f) * 16; q.z = cz + (Random.value - .5f) * 16; q.m.rotation = Quaternion.Euler(0, Random.value * 360, 0);
                     if (q.an) foreach (AnimationState st in q.an) st.normalizedTime = Random.value;
                     grazers.Add(q);
@@ -300,7 +301,7 @@ namespace Khaleej
                         if (World.TAt(nx, nz) == World.SEA || World.PointBlocked(nx, nz, q.r * .5f)) q.t = 0; else { q.x = nx; q.z = nz; }
                         q.m.rotation = Quaternion.Slerp(q.m.rotation, Quaternion.LookRotation(Fwd(dx, dz)), Mathf.Min(1, dt * 4));
                     }
-                    if (q.st == "flee") AnimalAnim.Play(q.an, "Run", sp / (q.big ? 5 : 4)); else AnimalAnim.Play(q.an, "Walk", sp / 1.1f);
+                    if (q.st == "flee") AnimalAnim.Play(q.an, "Run", sp / q.natR); else AnimalAnim.Play(q.an, "Walk", sp / q.natW);
                 }
                 q.m.position = Coords.U(q.x, World.WalkY(q.x, q.z), q.z);
             }

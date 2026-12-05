@@ -215,7 +215,7 @@ namespace Khaleej
             if (p.anim != null)
             {
                 float spd = p.panic > 0 ? 4.6f : p.kind == "camel" ? 1 : 1.4f;
-                if (p.down > 0 || !p.moving || p.idle > 0) AnimalAnim.Play(p.anim, "Idle"); else if (p.panic > 0 && AnimalAnim.Has(p.anim, "Run")) AnimalAnim.Play(p.anim, "Run", spd / 4.5f); else AnimalAnim.Play(p.anim, "Walk", spd / (p.kind == "camel" ? 1.5f : 1.3f));
+                if (p.down > 0 || !p.moving || p.idle > 0) AnimalAnim.Play(p.anim, "Idle"); else if (p.panic > 0 && AnimalAnim.Has(p.anim, "Run")) AnimalAnim.Play(p.anim, "Run", spd / 4.5f); else AnimalAnim.Play(p.anim, "Walk", spd / (p.kind == "camel" ? .95f : 1.4f));
             }
             for (int i = 0; i < p.legs.Count; i++) p.legs[i].localRotation = Quaternion.Euler(0, 0, s * (i % 2 == 0 ? 28f : -28f) * (p.kind == "camel" && i >= 2 ? -1 : 1));
             for (int i = 0; i < p.arms.Count; i++) p.arms[i].localRotation = Quaternion.Euler((i == 0 ? -1 : 1) * 6f, 0, s * (i == 0 ? -22f : 22f) + (p.panic > 0 ? 40f : 0f) + (p.photo > 0 && p.down <= 0 ? 75f : 0f));

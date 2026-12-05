@@ -149,7 +149,7 @@ namespace Khaleej
                 if (r.an != null)
                 {
                     // realistic camel: baked pace / gallop clips, played at a rate that matches the ground speed
-                    if (r.v < .3f) AnimalAnim.Play(r.an, "Idle"); else if (r.v < 6) AnimalAnim.Play(r.an, "Walk", r.v / 1.6f); else AnimalAnim.Play(r.an, "Run", r.v / 7f);
+                    if (r.v < .3f) AnimalAnim.Play(r.an, "Idle"); else if (r.v < 2.5f) AnimalAnim.Play(r.an, "Walk", r.v / .95f); else AnimalAnim.Play(r.an, "Run", r.v / 5f);
                     r.t.position = Coords.U(p.x, bob * .2f, p.y); r.t.rotation = Coords.Heading(a);
                 }
                 else for (int i = 0; i < r.legs.Count; i++) r.legs[i].localRotation = Quaternion.Euler(0, 0, Mathf.Sin(r.phase * 2 + (i % 2) * Mathf.PI) * 28 * Mathf.Clamp01(r.v / 6));
