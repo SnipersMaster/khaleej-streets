@@ -8,7 +8,7 @@ namespace Khaleej
 {
     public class StreetFurniture
     {
-        class SF { public string k; public float x, z, a, r; public bool down, course; }
+        class SF { public string k; public float x, z, a, r; public bool down, course; public GameObject inst; }
         class Info { public float r; public bool brk; public string n; public Info(float r, bool b, string n) { this.r = r; brk = b; this.n = n; } }
         static readonly Dictionary<string, Info> INFO = new Dictionary<string, Info>
         {
@@ -23,6 +23,14 @@ namespace Khaleej
         readonly HashSet<Mesh> owned = new HashSet<Mesh>();
         static List<object> creditsRaw;
         GameManager G => GameManager.I;
+        static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>();
+        static GameObject Prefab(string k)
+        {
+            if (prefabs.TryGetValue(k, out var p)) return p;
+            p = Resources.Load<GameObject>("SF/sf_" + k);
+            if (p != null) foreach (var r in p.GetComponentsInChildren<Renderer>(true)) foreach (var mt in r.sharedMaterials) if (mt != null) mt.enableInstancing = true;
+            prefabs[k] = p; return p;
+        }
         static int Key(float x, float z) => Mathf.FloorToInt(x / World.CHM) + Mathf.FloorToInt(z / World.CHM) * 64;
 
         /// Fuel stations: the pumps from the map, grouped into forecourts.
@@ -187,11 +195,23 @@ namespace Khaleej
 
         // ---- hide the standing object, which is part of the merged map chunk mesh ----
         /// Collapses the object's vertices in the chunk mesh (needs Read/Write on the imported meshes; otherwise it stays standing).
-        void Hide(SF s) { var go = G.world.ChunkAt(s.x, s.z); if (go != null) Collapse(go, s); }
+        void Hide(SF s) { if (s.inst != null) { Object.Destroy(s.inst); s.inst = null; } var go = G.world.ChunkAt(s.x, s.z); if (go != null) Collapse(go, s); }
         public void OnChunkLoaded(GameObject go, int cx, int cz)
         {
             if (!grid.TryGetValue(cx + cz * 64, out var L)) return;
             foreach (var s in L) if (s.down) Collapse(go, s);
+            // the detailed models stand at every furniture spot of this chunk (children of the chunk, so they stream with it)
+            foreach (var s in L)
+            {
+                if (s.down) continue;
+                var pf = Prefab(s.k); if (pf == null) continue;
+                var m = Object.Instantiate(pf, go.transform, true).transform;
+                m.position = Coords.U(s.x, World.WalkY(s.x, s.z), s.z);
+                float a = s.a;
+                if (s.k == "palm" || s.k == "tree") { uint h = (uint)(Mathf.RoundToInt(s.x * 7.1f) * 73856093 ^ Mathf.RoundToInt(s.z * 5.3f) * 19349663); a = (h % 6283) / 1000f; m.localScale = Vector3.one * (.9f + (h % 251) / 1000f); }
+                m.rotation = Coords.Heading(a);
+                s.inst = m.gameObject;
+            }
         }
         void Collapse(GameObject go, SF s)
         {

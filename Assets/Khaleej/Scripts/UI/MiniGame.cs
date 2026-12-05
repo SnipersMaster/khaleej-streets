@@ -59,7 +59,7 @@ namespace Khaleej
             var pf = Resources.Load<GameObject>(path);
             if (pf != null)
             {
-                var inst = Object.Instantiate(pf, holder, false).transform;
+                var inst = Object.Instantiate(pf, holder, false).transform; AnimalAnim.Idle(inst);
                 if (limbs != null) for (int i = 0; i < 4; i++) { var t = VehicleFactory.FindDeep(inst, "leg" + i); if (t) limbs.Add(t); }
             }
             else { var cap = GameObject.CreatePrimitive(PrimitiveType.Capsule); Object.Destroy(cap.GetComponent<Collider>()); cap.transform.SetParent(holder, false); cap.transform.localPosition = new Vector3(0, .9f, 0); cap.transform.localScale = new Vector3(.5f, .9f, .5f); }

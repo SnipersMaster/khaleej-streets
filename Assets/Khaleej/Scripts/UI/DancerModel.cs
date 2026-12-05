@@ -23,7 +23,12 @@ namespace Khaleej
             ("laceup", "Lace-Up Confidence", false), ("azure", "Azure Floral Silhouette", false), ("whiteknit", "White Knit Confidence", false),
             ("navyfit", "Navy Fit Studio Pose", false), ("pinkbikini", "Pink Stripe Bikini Stride", false), ("redstripes", "Arms Outstretched in Red Stripes", true),
             ("pinkhalter", "Pink Halter Dress Portrait", false),
+            // MakeHuman (MPFB, CC0) dancers in a modelled bedlah: beaded bra, coin hip belt, slit chiffon skirt, bangles
+            ("md_layla", "Layla · red and gold bedlah", true),
         };
+        /// MPFB dancers stand in an A-pose; lift their arms into the belly-dance frame before the waves (degrees).
+        static float ArmLift(string id) => id.StartsWith("md_") ? 42 : 0;
+        float armLift;
 
         public Transform root; Mesh mesh; Vector3[] basePos, cur; float[] wLeg, wUp, wHead, wShim, wArm; sbyte[] side; bool arms;
         // rigged path
@@ -37,7 +42,7 @@ namespace Khaleej
         public static DancerModel Load(string id, Transform parent)
         {
             var tex = Resources.Load<Texture2D>("Dancers/" + id);
-            var d = new DancerModel(); d.arms = Array.Exists(All, a => a.id == id && a.arms);
+            var d = new DancerModel(); d.arms = Array.Exists(All, a => a.id == id && a.arms); d.armLift = ArmLift(id);
             var rig = Resources.Load<GameObject>("Dancers/" + id);
             if (rig != null && d.BuildRig(rig, tex, parent)) return d;
             var ta = Resources.Load<TextAsset>("Dancers/" + id);
@@ -101,10 +106,13 @@ namespace Khaleej
             Transform B(string n) => VehicleFactory.FindDeep(g, "mixamorig:" + n);
             hips = B("Hips"); spine1 = B("Spine1"); head = B("Head");
             if (hips == null || spine1 == null || head == null) { UnityEngine.Object.Destroy(root.gameObject); root = null; return false; }
-            var mat = Textured(tex);
+            // the rigged glb carries its own texture (re-baked with seam gutters); only an untextured glb gets <id>.jpg
+            Material mat = null;
             foreach (var r in g.GetComponentsInChildren<Renderer>())
             {
-                r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var sm = r.sharedMaterial; bool own = sm != null && (sm.mainTexture != null || (sm.HasProperty("baseColorTexture") && sm.GetTexture("baseColorTexture") != null));
+                if (!own && tex != null) { if (mat == null) mat = Textured(tex); r.sharedMaterial = mat; }
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (r is SkinnedMeshRenderer s) { s.updateWhenOffscreen = false; s.localBounds = new Bounds(new Vector3(0, 1, 0), new Vector3(3, 3, 3)); s.quality = SkinQuality.Bone4; }
             }
             Quaternion RR(Transform t) => Quaternion.Inverse(root.rotation) * t.rotation;      // rest rotation in dancer space
@@ -138,9 +146,9 @@ namespace Khaleej
             {   // snake arms: the same waves the old deformer drew, now on the shoulder and elbow
                 float aL = Mathf.Sin(t * 1.7f) * 28 * armWave, aR = Mathf.Sin(t * 1.7f + 1.6f) * 28 * armWave, fL = Mathf.Sin(t * 1.7f - 1f) * 22 * armWave, fR = Mathf.Sin(t * 1.7f + .6f) * 22 * armWave;
                 var up = rr * qHip * qUp;
-                armR.rotation = up * Quaternion.Euler(0, 0, aR) * armRRest; armL.rotation = up * Quaternion.Euler(0, 0, aL) * armLRest;
-                if (foreR) foreR.rotation = armR.rotation * Quaternion.Inverse(armRRest) * Quaternion.Euler(0, 0, fR) * foreRRest;
-                if (foreL) foreL.rotation = armL.rotation * Quaternion.Inverse(armLRest) * Quaternion.Euler(0, 0, fL) * foreLRest;
+                armR.rotation = up * Quaternion.Euler(0, 0, aR + armLift) * armRRest; armL.rotation = up * Quaternion.Euler(0, 0, aL - armLift) * armLRest;
+                if (foreR) foreR.rotation = armR.rotation * Quaternion.Inverse(armRRest) * Quaternion.Euler(0, 0, fR + armLift * .35f) * foreRRest;
+                if (foreL) foreL.rotation = armL.rotation * Quaternion.Inverse(armLRest) * Quaternion.Euler(0, 0, fL - armLift * .35f) * foreLRest;
             }
             SolveLeg(legL); SolveLeg(legR);
         }
@@ -206,6 +214,9 @@ namespace Khaleej
             }
             mesh.vertices = cur;
         }
+
+        /// One line for dev tools: how this dancer was built.
+        public string Describe() => rigged ? "rigged (" + (root ? root.GetComponentsInChildren<Transform>().Length : 0) + " nodes" + (legL != null && legR != null ? ", leg IK" : ", NO LEGS") + (arms ? ", arms" : "") + ")" : "deformer mesh";
 
         public void Destroy() { if (root) UnityEngine.Object.Destroy(root.gameObject); if (mesh) UnityEngine.Object.Destroy(mesh); }
     }

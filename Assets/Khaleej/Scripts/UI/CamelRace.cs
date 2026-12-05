@@ -14,7 +14,7 @@ namespace Khaleej
         public override bool OwnCamera => true; public override bool HidePlayer => true;
         public override string ActLabel => "Ride"; public override string BrakeLabel => "Boost"; public override string LeaveLabel => "Quit";
 
-        class Runner { public float th, lane, v, stam = 1, phase, cruise, shift, nextShift; public Transform t; public List<Transform> legs = new List<Transform>(); public bool me, done; public int place; public float finishT; }
+        class Runner { public float th, lane, v, stam = 1, phase, cruise, shift, nextShift; public Transform t; public List<Transform> legs = new List<Transform>(); public Animation an; public bool anTried, me, done; public int place; public float finishT; }
         readonly List<Runner> run = new List<Runner>(); Runner me;
         float t, countdown = 4, beat, perfectT, stumbleT; int finished; string msg; float msgT;
         const float Laps = 2;
@@ -145,7 +145,14 @@ namespace Khaleej
                 var p = P(r.th, r.lane); var p2 = P(r.th + .01f, r.lane); float a = Mathf.Atan2(p2.y - p.y, p2.x - p.x);
                 float bob = Mathf.Abs(Mathf.Sin(r.phase * 2)) * .15f * Mathf.Clamp01(r.v / 8);
                 r.t.position = Coords.U(p.x, bob, p.y); r.t.rotation = Coords.Heading(a) * Quaternion.Euler(Mathf.Sin(r.phase * 2) * 3, 0, 0);
-                for (int i = 0; i < r.legs.Count; i++) r.legs[i].localRotation = Quaternion.Euler(0, 0, Mathf.Sin(r.phase * 2 + (i % 2) * Mathf.PI) * 28 * Mathf.Clamp01(r.v / 6));
+                if (r.an == null && !r.anTried) { r.an = AnimalAnim.Setup(r.t); r.anTried = true; }
+                if (r.an != null)
+                {
+                    // realistic camel: baked pace / gallop clips, played at a rate that matches the ground speed
+                    if (r.v < .3f) AnimalAnim.Play(r.an, "Idle"); else if (r.v < 6) AnimalAnim.Play(r.an, "Walk", r.v / 1.6f); else AnimalAnim.Play(r.an, "Run", r.v / 7f);
+                    r.t.position = Coords.U(p.x, bob * .2f, p.y); r.t.rotation = Coords.Heading(a);
+                }
+                else for (int i = 0; i < r.legs.Count; i++) r.legs[i].localRotation = Quaternion.Euler(0, 0, Mathf.Sin(r.phase * 2 + (i % 2) * Mathf.PI) * 28 * Mathf.Clamp01(r.v / 6));
             }
         }
 

@@ -12,12 +12,13 @@ namespace Khaleej
         public int home = -1; public float photo;      // landmark visitors: which landmark, and taking a photo
         public Transform root, holder;
         public readonly List<Transform> arms = new List<Transform>(), legs = new List<Transform>();
+        public Animation anim;      // realistic models with baked clips (Walk / Run / Idle)
     }
 
     public class Peds
     {
         public readonly List<Ped> list = new List<Ped>();
-        static readonly Dictionary<string, int> Variants = new Dictionary<string, int> { { "thobe", 5 }, { "abaya", 4 }, { "worker", 3 }, { "tourist", 5 }, { "officer", 2 }, { "camel", 1 } };
+        static readonly Dictionary<string, int> Variants = new Dictionary<string, int> { { "thobe", 5 }, { "abaya", 4 }, { "worker", 3 }, { "tourist", 5 }, { "officer", 2 }, { "camel", 2 } };
         static readonly Dictionary<string, GameObject> cache = new Dictionary<string, GameObject>();
         Transform parent;
         float spawnT;
@@ -39,6 +40,7 @@ namespace Khaleej
                 var inst = Object.Instantiate(pf, p.holder, false).transform;
                 for (int i = 0; i < 4; i++) { var t = VehicleFactory.FindDeep(inst, "arm" + i); if (t) p.arms.Add(t); t = VehicleFactory.FindDeep(inst, "leg" + i); if (t) p.legs.Add(t); }
                 foreach (var r in inst.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                p.anim = AnimalAnim.Setup(inst);
             }
             else
             {
@@ -58,7 +60,7 @@ namespace Khaleej
             if (pf == null) return null;
             var root = new GameObject("person_" + kind).transform; var holder = new GameObject("model").transform; holder.SetParent(root, false);
             holder.localRotation = Quaternion.Euler(0, -Mathf.Atan2(Coords.SX, 0) * Mathf.Rad2Deg, 0);
-            Object.Instantiate(pf, holder, false); return root;
+            var inst = Object.Instantiate(pf, holder, false); AnimalAnim.Idle(inst.transform); return root;
         }
 
         public void Remove(Ped p) { if (p.root) Object.Destroy(p.root.gameObject); list.Remove(p); }
@@ -210,6 +212,11 @@ namespace Khaleej
             if (p.down > 0) rot *= Quaternion.Euler(0, 0, 80f);   // knocked over
             p.root.rotation = rot;
             float s = p.moving && p.down <= 0 ? Mathf.Sin(p.walk * (p.kind == "camel" ? 2.2f : 3f)) : 0f;
+            if (p.anim != null)
+            {
+                float spd = p.panic > 0 ? 4.6f : p.kind == "camel" ? 1 : 1.4f;
+                if (p.down > 0 || !p.moving || p.idle > 0) AnimalAnim.Play(p.anim, "Idle"); else if (p.panic > 0 && AnimalAnim.Has(p.anim, "Run")) AnimalAnim.Play(p.anim, "Run", spd / 4.5f); else AnimalAnim.Play(p.anim, "Walk", spd / (p.kind == "camel" ? 1.5f : 1.3f));
+            }
             for (int i = 0; i < p.legs.Count; i++) p.legs[i].localRotation = Quaternion.Euler(0, 0, s * (i % 2 == 0 ? 28f : -28f) * (p.kind == "camel" && i >= 2 ? -1 : 1));
             for (int i = 0; i < p.arms.Count; i++) p.arms[i].localRotation = Quaternion.Euler((i == 0 ? -1 : 1) * 6f, 0, s * (i == 0 ? -22f : 22f) + (p.panic > 0 ? 40f : 0f) + (p.photo > 0 && p.down <= 0 ? 75f : 0f));
         }

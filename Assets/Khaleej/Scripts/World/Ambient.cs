@@ -23,12 +23,12 @@ namespace Khaleej
         public Ambient()
         {
             root = new GameObject("Ambient").transform;
-            InitBirds(); InitPlanes(); InitClouds(); InitFoxes(); InitHorses(); InitLamps(); InitProps();
+            InitBirds(); InitPlanes(); InitClouds(); InitFoxes(); InitHorses(); InitGrazers(); InitLamps(); InitProps();
         }
 
         public void Tick(float dt)
         {
-            var d = G.day; BirdsTick(dt, d.NightK); PlanesTick(dt, d.DayK, d.NightK); CloudsTick(dt, d.DayK, d.Dusk); FoxesTick(dt); HorsesTick(dt); AnimalHits(); LampTick(d.NightK); PropsTick();
+            var d = G.day; BirdsTick(dt, d.NightK); PlanesTick(dt, d.DayK, d.NightK); CloudsTick(dt, d.DayK, d.Dusk); FoxesTick(dt); HorsesTick(dt); GrazersTick(dt); AnimalHits(); LampTick(d.NightK); PropsTick();
         }
 
         // ---------------- birds ----------------
@@ -239,6 +239,73 @@ namespace Khaleej
             }
         }
 
+
+        // ---------------- livestock: sheep, cows, donkeys and camels grazing around oases, villages and the sands ----------------
+        class Grazer { public Transform m; public Animation an; public float cx, cz, x, z, tx, tz, t, down, vx, vz, r, walk, run; public string st = "graze", name = "animal"; public bool big; }
+        readonly List<Grazer> grazers = new List<Grazer>();
+        void InitGrazers()
+        {
+            var kinds = new (string path, float r, float walk, float run, bool big)[] {
+                ("Animals/sheep", .45f, .8f, 4.5f, false), ("Animals/cow", 1f, .9f, 4f, true), ("Animals/donkey", .8f, 1f, 5f, true), ("Animals/camel", 1.1f, 1.3f, 6f, true) };
+            var pf = new GameObject[kinds.Length]; for (int i = 0; i < kinds.Length; i++) pf[i] = Resources.Load<GameObject>(kinds[i].path);
+            foreach (var l in GameData.W.landmarks)
+            {
+                string n = l.n ?? ""; int[] mix;
+                if (n.Contains("Oasis") || n.Contains("Falaj") || n.Contains("Farm")) mix = new[] { 0, 0, 0, 0, 0, 1, 1, 2 };
+                else if (n.Contains("Sands") || n.Contains("Desert") || n.Contains("Dune") || n.Contains("Quarter")) mix = new[] { 3, 3, 3, 3 };
+                else if (n.Contains("Fort") || n.Contains("Village") || n.Contains("Wadi") || n.Contains("Castle")) mix = new[] { 0, 0, 0, 0, 2 };
+                else continue;
+                float a0 = Random.value * 6.28f, rr = (l.r > 0 ? l.r : 12) + 30, cx = l.x + Mathf.Cos(a0) * rr, cz = l.z + Mathf.Sin(a0) * rr;
+                if (World.TAt(cx, cz) == World.SEA || World.TAt(cx, cz) == World.ROAD) continue;
+                foreach (int k in mix)
+                {
+                    if (pf[k] == null) continue; var K = kinds[k];
+                    var g = Object.Instantiate(pf[k], root, false); NoShadowColliders(g);
+                    var q = new Grazer { m = g.transform, an = AnimalAnim.Setup(g.transform), cx = cx, cz = cz, r = K.r, walk = K.walk, run = K.run, big = K.big, t = Random.value * 6, name = K.path.Substring(K.path.LastIndexOf('/') + 1) };
+                    q.x = cx + (Random.value - .5f) * 16; q.z = cz + (Random.value - .5f) * 16; q.m.rotation = Quaternion.Euler(0, Random.value * 360, 0);
+                    if (q.an) foreach (AnimationState st in q.an) st.normalizedTime = Random.value;
+                    grazers.Add(q);
+                }
+            }
+        }
+        void GrazersTick(float dt)
+        {
+            var T0 = G.Focus; var P = G.playerCar != null ? new Vector2(G.playerCar.x, G.playerCar.z) : new Vector2(G.player.x, G.player.z);
+            float pv = G.playerCar != null ? G.playerCar.Speed : 3;
+            foreach (var q in grazers)
+            {
+                bool near = Rng.Dist(q.x, q.z, T0.x, T0.y) < 300; q.m.gameObject.SetActive(near); if (!near) continue; q.t -= dt;
+                if (q.down > 0)
+                {
+                    q.down -= dt; q.x += q.vx * dt; q.z += q.vz * dt; q.vx *= Mathf.Exp(-4 * dt); q.vz *= Mathf.Exp(-4 * dt);
+                    q.m.position = Coords.U(q.x, World.WalkY(q.x, q.z), q.z); q.m.rotation = Quaternion.Slerp(q.m.rotation, Quaternion.LookRotation(q.m.forward) * Quaternion.Euler(0, 0, 90), Mathf.Min(1, dt * 8));
+                    AnimalAnim.Play(q.an, "Idle", 0); if (q.down <= 0) { q.st = "walk"; q.t = 0; q.m.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(q.m.forward, Vector3.up).normalized); }
+                    continue;
+                }
+                float pd = Rng.Dist(q.x, q.z, P.x, P.y);
+                if (pd < (pv > 8 ? 18 : 6) && q.st != "flee") { q.st = "flee"; q.t = 3; float a = Mathf.Atan2(q.x - P.x, q.z - P.y) + (Random.value - .5f) * .7f; q.tx = q.x + Mathf.Sin(a) * 25; q.tz = q.z + Mathf.Cos(a) * 25; }
+                else if (q.t <= 0)
+                {
+                    if (q.st != "graze") { q.st = "graze"; q.t = 4 + Random.value * 8; }
+                    else { q.st = "walk"; q.t = 7; float a = Random.value * 6.28f, r = Random.value * 14; q.tx = q.cx + Mathf.Cos(a) * r; q.tz = q.cz + Mathf.Sin(a) * r; }
+                }
+                if (q.st == "graze") AnimalAnim.Play(q.an, "Idle", 1, .4f);
+                else
+                {
+                    float sp = q.st == "flee" ? q.run : q.walk, dx = q.tx - q.x, dz = q.tz - q.z, d = Mathf.Sqrt(dx * dx + dz * dz);
+                    if (d < .5f) q.t = 0;
+                    else
+                    {
+                        float s = Mathf.Min(d, sp * dt), nx = q.x + dx / d * s, nz = q.z + dz / d * s;
+                        if (World.TAt(nx, nz) == World.SEA || World.PointBlocked(nx, nz, q.r * .5f)) q.t = 0; else { q.x = nx; q.z = nz; }
+                        q.m.rotation = Quaternion.Slerp(q.m.rotation, Quaternion.LookRotation(Fwd(dx, dz)), Mathf.Min(1, dt * 4));
+                    }
+                    if (q.st == "flee") AnimalAnim.Play(q.an, "Run", sp / (q.big ? 5 : 4)); else AnimalAnim.Play(q.an, "Walk", sp / 1.1f);
+                }
+                q.m.position = Coords.U(q.x, World.WalkY(q.x, q.z), q.z);
+            }
+        }
+
         // ---------------- horses ----------------
         class Horse { public Transform m; public Animation an; public float off, lane, down, rec, kx, kz, vx, vz; }
         class Herd { public float cx, cz, r, u, spd; public List<Horse> list = new List<Horse>(); }
@@ -275,7 +342,7 @@ namespace Khaleej
                         SetSpeed(h.an, 0); if (h.down <= 0) h.rec = 2; continue;
                     }
                     if (h.rec > 0) { h.rec -= dt; float kk = Mathf.Max(0, h.rec / 2); x += (h.kx - x) * kk; z += (h.kz - z) * kk; }
-                    h.m.position = Coords.U(x, World.WalkY(x, z), z); h.m.rotation = Quaternion.LookRotation(Fwd(tx, tz)); SetSpeed(h.an, gallop ? 1 : .35f);
+                    h.m.position = Coords.U(x, World.WalkY(x, z), z); h.m.rotation = Quaternion.LookRotation(Fwd(tx, tz)); if (AnimalAnim.Has(h.an, "Gallop")) AnimalAnim.Play(h.an, gallop ? "Gallop" : "Walk", gallop ? 1.1f : 1f, .5f); else SetSpeed(h.an, gallop ? 1 : .35f);
                 }
             }
         }
@@ -286,6 +353,7 @@ namespace Khaleej
             var list = new List<(object o, Vector2 p, float r, bool big)>();
             foreach (var H in herds) foreach (var h in H.list) if (h.m.gameObject.activeSelf && h.down <= 0) list.Add((h, Coords.G(h.m.position), 1.25f, true));
             foreach (var f in foxes) if (f.m.gameObject.activeSelf && f.down <= 0) list.Add((f, new Vector2(f.x, f.z), .45f, false));
+            foreach (var q in grazers) if (q.m.gameObject.activeSelf && q.down <= 0) list.Add((q, new Vector2(q.x, q.z), q.r, q.big));
             if (list.Count == 0) return;
             foreach (var c in G.traffic.cars)
             {
@@ -303,8 +371,9 @@ namespace Khaleej
                     }
                     if (A.o is Horse h) { h.down = 2.2f; h.kx = A.p.x; h.kz = A.p.y; h.vx = c.vx * .6f; h.vz = c.vz * .6f; }
                     else if (A.o is Fox f) { f.down = 1.6f; f.vx = c.vx * .6f; f.vz = c.vz * .6f; }
+                    else if (A.o is Grazer q) { q.down = A.big ? 2.2f : 1.6f; q.x = A.p.x; q.z = A.p.y; q.vx = c.vx * .6f; q.vz = c.vz * .6f; }
                     float k = A.big ? .5f : .9f; c.vx *= k; c.vz *= k; for (int i = 0; i < 6; i++) Fx.Puff(A.p.x, .6f, A.p.y, 0xd9c9a8, Rng.MR(.4f, .9f), Rng.MR(.4f, .8f), Rng.MR(1, 3));
-                    if (A.big) { c.Damage(10 + sp * 1.2f); if (c == G.playerCar) { G.Shake(Mathf.Min(1.4f, .5f + sp * .04f)); c.bounce = -.15f; G.police.AddWanted(1, "Hit a horse", 2, false); G.Toast("You hit a horse!", Mathf.RoundToInt(sp * 3.6f) + " km/h"); } }
+                    if (A.big) { c.Damage(10 + sp * 1.2f); if (c == G.playerCar) { G.Shake(Mathf.Min(1.4f, .5f + sp * .04f)); c.bounce = -.15f; string an = A.o is Grazer gz ? gz.name : "horse"; G.police.AddWanted(1, "Hit a " + an, 2, false); G.Toast("You hit a " + an + "!", Mathf.RoundToInt(sp * 3.6f) + " km/h"); } }
                     else if (c == G.playerCar) G.Shake(.15f);
                 }
             }
