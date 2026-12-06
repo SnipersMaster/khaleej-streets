@@ -1,5 +1,5 @@
-// Streams the exported 160 m world chunks around the camera, and places the sea, the far ground,
-// the coast, the flyovers and all 84 landmarks.
+// Streams the exported 160 m world chunks and the landmark models around the camera, and places the sea,
+// the far ground, the coast and the flyovers.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,9 +10,30 @@ namespace Khaleej
         class Chunk { public GameObject go; public int cx, cz; }
         readonly Dictionary<int, Chunk> chunks = new Dictionary<int, Chunk>();
         readonly HashSet<int> missing = new HashSet<int>();
-        readonly List<(LandmarkData l, GameObject go)> landmarks = new List<(LandmarkData, GameObject)>();
-        /// The placed model of a landmark (null when it has none).
-        public GameObject LandmarkObject(string name) { foreach (var e in landmarks) if (e.l.n == name) return e.go; return null; }
+        // Landmarks stream like the chunks: a model is loaded when you come within LoadNear and destroyed (and its
+        // textures freed) once you are LoadNear + LoadSlack away. Loading all 131 at the start needed 26 GB.
+        class Lm { public LandmarkData l; public GameObject go; public ResourceRequest req; public bool none; }
+        readonly List<Lm> landmarks = new List<Lm>();
+        static float LoadNear => DeviceProfile.Touch ? 700f : 1000f;
+        const float LoadSlack = 400f;
+        bool unloadPending; float nextUnload;
+        /// The placed model of a landmark (loaded now if it isn't yet; null when it has none).
+        public GameObject LandmarkObject(string name)
+        {
+            foreach (var e in landmarks) if (e.l.n == name) { if (e.go == null && !e.none) LoadNow(e); return e.go; }
+            return null;
+        }
+        static string LmPath(LandmarkData l) => l.proc >= 0 ? $"Landmarks/lmp_{l.proc:00}" : !string.IsNullOrEmpty(l.glb) ? "Landmarks/" + l.glb : null;
+        GameObject Spawn(Lm e, GameObject pf)
+        {
+            if (pf == null) { e.none = true; return null; }
+            return e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf);
+        }
+        void LoadNow(Lm e)
+        {
+            var p = LmPath(e.l); if (p == null) { e.none = true; return; }
+            e.go = Spawn(e, e.req != null && e.req.isDone ? e.req.asset as GameObject : Resources.Load<GameObject>(p)); e.req = null;
+        }
         readonly Transform root;
 
         public WorldStreamer()
@@ -82,19 +103,14 @@ namespace Khaleej
             if (Coords.SX != -Coords.SZ) { fr.material.mainTextureScale = new Vector2(-1, 1); fr.material.mainTextureOffset = new Vector2(1, 0); }
             // coast walls and flyovers
             Place("World/coast"); for (int i = 0; i < 4; i++) Place("World/deck_" + i);
-            // landmarks
-            foreach (var l in w.landmarks)
-            {
-                GameObject go = null;
-                if (l.proc >= 0) go = Place($"Landmarks/lmp_{l.proc:00}");
-                else if (!string.IsNullOrEmpty(l.glb)) go = PlaceGlb(l);
-                if (go != null) landmarks.Add((l, go));
-            }
+            // landmarks: listed now, loaded by Stream when you get near
+            foreach (var l in w.landmarks) landmarks.Add(new Lm { l = l, none = LmPath(l) == null });
+            WaterTowers.Place(root);
         }
 
-        GameObject Place(string path)
+        GameObject Place(string path) => PlaceProc(Resources.Load<GameObject>(path), path);
+        GameObject PlaceProc(GameObject pf, string path)
         {
-            var pf = Resources.Load<GameObject>(path);
             if (pf == null) return null;
             var go = Object.Instantiate(pf, root, false);
             go.name = path.Substring(path.LastIndexOf('/') + 1);
@@ -103,9 +119,8 @@ namespace Khaleej
         }
 
         // heritage forts and palaces: same placement as the web build (offset, scale, ground plate hidden)
-        GameObject PlaceGlb(LandmarkData l)
+        GameObject PlaceGlb(LandmarkData l, GameObject pf)
         {
-            var pf = Resources.Load<GameObject>("Landmarks/" + l.glb);
             if (pf == null) return null;
             var g = new GameObject(l.n).transform; g.SetParent(root, false);
             var inst = Object.Instantiate(pf, g, false).transform;
@@ -149,14 +164,32 @@ namespace Khaleej
                 else if (d2 > lim) kv.Value.go.SetActive(false);  // just outside: keep it ready
             }
             foreach (var k in drop) { Object.Destroy(chunks[k].go); chunks.Remove(k); }
-            // landmarks are visible from far away, but not across the whole map
-            foreach (var (l, go) in landmarks)
+            // landmarks: load the near ones (in the background, one started per frame; all at once when forced,
+            // e.g. at the start or after a teleport), destroy the far ones and free their textures
+            float near = LoadNear, far = near + LoadSlack; int started = 0;
+            foreach (var e in landmarks)
             {
-                float d = Mathf.Abs(l.x - x) + Mathf.Abs(l.z - z);
-                bool on = d < (DeviceProfile.Touch ? 1500 : 2200);
-                if (go.activeSelf != on) go.SetActive(on);
+                if (e.none) continue;
+                float dx = e.l.x - x, dz = e.l.z - z, d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (e.go != null)
+                {
+                    if (d > far) { Object.Destroy(e.go); e.go = null; unloadPending = true; }
+                    continue;
+                }
+                if (d > near) { e.req = null; continue; }                       // drove away before it finished loading
+                if (force) { LoadNow(e); continue; }
+                if (e.req == null) { if (started < 1) { e.req = Resources.LoadAsync<GameObject>(LmPath(e.l)); started++; } }
+                else if (e.req.isDone) { e.go = Spawn(e, e.req.asset as GameObject); e.req = null; }
+            }
+            if (unloadPending && Time.unscaledTime >= nextUnload)
+            {
+                unloadPending = false; nextUnload = Time.unscaledTime + 8f;
+                Resources.UnloadUnusedAssets();
             }
         }
+
+        /// How many landmark models are in memory now (for the stats overlay / debugging).
+        public int LandmarksLoaded { get { int n = 0; foreach (var e in landmarks) if (e.go != null) n++; return n; } }
     }
 
     /// Materials created by the editor setup (Resources/Materials), with run-time fallbacks.

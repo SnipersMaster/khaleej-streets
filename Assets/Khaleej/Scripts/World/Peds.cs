@@ -104,7 +104,7 @@ namespace Khaleej
                     if (p.idle > 0) { p.idle -= dt; if (p.photo > 0) p.photo -= dt; p.moving = false; continue; }
                 }
                 float nx = p.x + Mathf.Cos(p.a) * sp * dt, nz = p.z + Mathf.Sin(p.a) * sp * dt; int t = World.TAt(nx, nz);
-                if (t == World.SEA || (p.kind == "camel" && World.CityAt(nx, nz) >= 0) || (p.panic <= 0 && p.kind != "camel" && t == World.ROAD && World.TAt(p.x, p.z) != World.ROAD && !CrossHere(p, g))) { p.a += Mathf.PI * Rng.MR(.6f, 1.4f); continue; }
+                if ((t == World.SEA && World.ElevAt(nx, nz, World.ElevAt(p.x, p.z)) <= .3f) || (p.kind == "camel" && World.CityAt(nx, nz) >= 0) || (p.panic <= 0 && p.kind != "camel" && t == World.ROAD && World.TAt(p.x, p.z) != World.ROAD && !CrossHere(p, g))) { p.a += Mathf.PI * Rng.MR(.6f, 1.4f); continue; }
                 p.x = nx; p.z = nz; p.walk += sp * dt * 1.6f;
                 if (World.PointBlocked(p.x, p.z, .5f)) { float vx1 = 0, vz1 = 0; World.CollideB(ref p.x, ref p.z, ref vx1, ref vz1, false, .5f, 0); p.a += Rng.MR(1, 2.5f); }
             }
@@ -129,13 +129,18 @@ namespace Khaleej
             for (int i = 0; i < LM.Length; i++)
             {
                 var L = LM[i]; float d = Rng.Dist(L.x, L.z, tg.x, tg.y); if (d > 240) continue;
-                int have = counts.TryGetValue(i, out var h) ? h : 0; if (have >= want) continue;
-                // one at a time, on foot-friendly ground around the landmark
+                int ns = L.spots != null ? L.spots.Length / 2 : 0; bool tour = ns > 0;
+                int have = counts.TryGetValue(i, out var h) ? h : 0; if (have >= want + (tour ? 4 : 0)) continue;
+                // one at a time, on foot-friendly ground around the landmark; where the model has visitor spots
+                // (world.json "spots": x,z pairs inside courtyards, on terraces...) most visitors gather there instead
                 for (int k = 0; k < 6; k++)
                 {
-                    float a = Rng.MR(0, 6.28f), r = (L.r > 0 ? L.r : 8) + Rng.MR(3, 20), x = L.x + Mathf.Cos(a) * r, z = L.z + Mathf.Sin(a) * r; int t = World.TAt(x, z);
-                    if (t == World.SEA || t == World.ROAD || World.PointBlocked(x, z, .8f)) continue;
-                    if (d < 60 && Rng.Dist(x, z, tg.x, tg.y) < 25) continue;         // not right in front of you
+                    float x, z; bool atStop = tour && Random.value < .65f;
+                    if (atStop) { int j = Random.Range(0, ns) * 2; x = L.spots[j] + Rng.MR(-2.5f, 2.5f); z = L.spots[j + 1] + Rng.MR(-2.5f, 2.5f); }
+                    else { float a = Rng.MR(0, 6.28f), r = (L.r > 0 ? L.r : 8) + Rng.MR(3, 20); x = L.x + Mathf.Cos(a) * r; z = L.z + Mathf.Sin(a) * r; }
+                    int t = World.TAt(x, z);
+                    if ((t == World.SEA && World.ElevAt(x, z) <= .3f) || t == World.ROAD || World.PointBlocked(x, z, .8f)) continue;
+                    if (d < 60 && Rng.Dist(x, z, tg.x, tg.y) < (atStop ? 8 : 25)) continue;         // not right in front of you
                     float rr = Random.value; string kind = rr < .55f ? "tourist" : rr < .75f ? "thobe" : rr < .92f ? "abaya" : "worker";
                     var q = Make(x, z, kind); q.home = i; q.a = Mathf.Atan2(L.z - z, L.x - x); q.idle = Rng.MR(0, 3); break;
                 }

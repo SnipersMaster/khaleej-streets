@@ -148,7 +148,7 @@ namespace Khaleej
                 float ta = Mathf.Atan2(dz, dx);
                 a += Mathf.Clamp(World.AngDiff(ta, a), -10 * dt, 10 * dt);
                 float nx = x + dx * sp * dt, nz = z + dz * sp * dt;
-                if (World.TAt(nx, nz) != World.SEA) { x = nx; z = nz; }
+                if (World.TAt(nx, nz) != World.SEA || World.ElevAt(nx, nz, ey) > .3f) { x = nx; z = nz; }   // piers, causeways and island decks over the sea are walkable
                 float vx = 0, vz = 0;
                 World.CollideB(ref x, ref z, ref vx, ref vz, false, .5f, ey);
                 PushFromCars(traffic);

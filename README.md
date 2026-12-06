@@ -5,7 +5,10 @@ This is a native Unity 6 port of the Khaleej Streets web game, set up for the Un
 It contains the game's own data, so the Unity version matches the web version:
 
 - **The map:** the whole Gulf map, built from the web game's own world (the same tiles, roads, buildings, palms and coast).
-- **Landmarks:** all 84 of them, including your 20 forts and palaces.
+- **Landmarks:** 131 of them across Saudi Arabia, Kuwait, Bahrain, Qatar, the UAE and Oman, including your 20 forts and palaces.
+- **Walk-through landmarks:** the newer landmarks are built with room to explore on foot: courtyards, terraces, steps and rooms you can walk into. A landmark can list visitor spots in world.json ("spots"), and most of its tourists gather there.
+- **Sea:** open water has rolling waves from the "Water Animation" model by Artise1 (Sketchfab, CC BY 4.0). Its 100 m wave loop is baked into Resources/World/water_waves.bytes and played on a grid that follows the camera, with its water texture on the whole sea. Waves stay calm within 40 m of coasts, landmarks, decks and islands. The grid is off on Low graphics.
+- **Water towers:** one stands just outside each city: "Water Tower Water Tanker" by Mehdi Shahsavan (Sketchfab, CC BY 4.0). It is solid, so nobody walks or drives through it.
 - **Vehicles:** all 33 vehicle types, including your Sketchfab cars, trucks and six 4x4s.
 - **The character:** the X Bot model with its idle, walk and run animations.
 
@@ -164,7 +167,7 @@ If something went wrong during the first import, use the **Khaleej** menu in the
 - At each prayer time, the adhan is heard across the city with an echo, and the car radio turns down while it plays. It is synthesised. To use a real recording instead, put it at `Resources/Sound/adhan` (and `Resources/Sound/adhan_fajr` for the dawn call if you like).
 - Code: `Scripts/Systems/CitySound.cs`.
 
-**Gulf life (H, or Gulf life in the menu)**
+**Gulf life (B, or Gulf life in the menu)**
 - **Holidays from the real calendar:**
   - Ramadan: cafés open from iftar until 03:00, shops open 10:00 to 16:00 and 20:00 to 02:00, and the iftar cannon fires at Maghrib.
   - Eid al-Fitr and Eid al-Adha: every contact sends you Eidiya, and there are fireworks over the cities at night.
@@ -175,8 +178,8 @@ If something went wrong during the first import, use the **Khaleej** menu in the
 - **Trophies:** winning a drag race, street race, the camel race, the Tafheet trial, the Tal'ah dune climb, a paragliding bullseye, the Burj Al Arab helipad landing and other challenges adds a trophy. Ten trophies earn a $10,000 bonus.
 - **Businesses:** a karak stand, a car rental office, a shisha café, a tyre and oil shop and a desert safari company. Each pays every morning and can be upgraded twice. Shisha and karak earn more in Ramadan, and rentals and safaris earn more at Eid.
 - **Collections:** passport stamps (all six countries earn $5,000), landmarks, trophies, cars and plates.
-- **Local currency:** prices show in the money of the country you're in (dirham, riyal, dinar, Omani rial), using real exchange rates. You can switch to dollars in the panel. The game still keeps your money in dollars.
-- **Borders:** crossing into another country stamps your passport and switches the currency.
+- **One currency:** every price in every country is in dollars.
+- **Borders:** crossing into another country stamps your passport.
 - **Friends:** each evening one of your contacts may invite you for karak at a café in your city. On Fridays, Majid invites you to a kashta in the desert. Going earns energy, food, reputation and friendship, and every third visit they pay you back for the fuel.
 - Code: `Scripts/Systems/GulfLife.cs`. Its progress is saved with your game.
 

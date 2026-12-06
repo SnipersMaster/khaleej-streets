@@ -168,7 +168,7 @@ namespace Khaleej
             {
                 case KeyCode.W: return Key.W; case KeyCode.A: return Key.A; case KeyCode.S: return Key.S; case KeyCode.D: return Key.D;
                 case KeyCode.E: return Key.E; case KeyCode.F: return Key.F; case KeyCode.O: return Key.O; case KeyCode.V: return Key.V; case KeyCode.M: return Key.M;
-                case KeyCode.N: return Key.N; case KeyCode.H: return Key.H; case KeyCode.P: return Key.P;
+                case KeyCode.N: return Key.N; case KeyCode.H: return Key.H; case KeyCode.P: return Key.P; case KeyCode.B: return Key.B;
                 case KeyCode.C: return Key.C; case KeyCode.Q: return Key.Q; case KeyCode.J: return Key.J; case KeyCode.L: return Key.L;
                 case KeyCode.K: return Key.K; case KeyCode.R: return Key.R; case KeyCode.G: return Key.G; case KeyCode.Tab: return Key.Tab;
                 case KeyCode.Backspace: return Key.Backspace;

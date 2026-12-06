@@ -38,9 +38,9 @@ namespace Khaleej
         Car prevCar, lastSrc; bool started, wasAudible; int curSt = -1, curItem = -1, lastStation = -1, adopt; float quietT;
         readonly System.Random rng = new System.Random(11);
 #if UNITY_WEBGL && !UNITY_EDITOR
-        const bool NoFilter = true;                    // WebGL has no OnAudioFilterRead: set the volume on the sources instead
+        static readonly bool NoFilter = true;          // WebGL has no OnAudioFilterRead: set the volume on the sources instead
 #else
-        const bool NoFilter = false;
+        static readonly bool NoFilter = false;
 #endif
 
         // shared with the audio thread

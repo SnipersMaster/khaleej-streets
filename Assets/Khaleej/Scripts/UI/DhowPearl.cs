@@ -13,11 +13,11 @@ namespace Khaleej
         public override bool OwnCamera => true; public override bool HidePlayer => true;
         public override string ActLabel => stage == 0 ? (netT > 0 ? null : "Cast") : "Open"; public override string BrakeLabel => stage == 1 ? "Swim up" : null; public override string LeaveLabel => "Quit";
 
-        class School { public Vector2 c, v; public int n; public List<Transform> fish = new List<Transform>(); public float respawn; }
+        class School { public Vector2 c, v; public int n; public List<Transform> fish = new List<Transform>(); public float respawn; public Transform shadow; }
         class Oyster { public Transform t; public Vector3 p; public bool open; }
         readonly List<School> schools = new List<School>(); readonly List<Oyster> oysters = new List<Oyster>();
         int stage, casts = 6, caught, dive, pearls, pearlCash, diveCash; float netT, breath = 1, restT, t; Vector2 aim, netAt; Vector3 diver; float dYaw;
-        Transform root, ring, net, diverT, seabed; string msg; float msgT;
+        Transform root, ring, net, diverT, seabed; string msg; float msgT; Material ringOff, ringOn; Oyster reach;
         Color fogC; float fogD; bool fogSaved;
         static float Surf => World.SEAY - .3f;
         Vector2 Boat => new Vector2(SX + DIRX * 22, SZ);
@@ -51,14 +51,34 @@ namespace Khaleej
         {
             root = new GameObject("DhowTrip").transform;
             var fishM = new Color(.15f, .2f, .25f);
-            for (int i = 0; i < 3; i++) { var s = new School(); NewSchool(s); for (int k = 0; k < 10; k++) { var f = Box(root, Vector3.zero, Quaternion.identity, new Vector3(.25f, .08f, .6f), fishM, PrimitiveType.Sphere); s.fish.Add(f); } schools.Add(s); }
+            // the sea is opaque, so a school shows as a dark patch on the water with fish breaking the surface and leaping
+            var shadowM = Mats.Fade(new Color(.02f, .08f, .12f, .45f));
+            for (int i = 0; i < 3; i++)
+            {
+                var s = new School(); NewSchool(s);
+                s.shadow = Box(root, Vector3.zero, Quaternion.identity, new Vector3(7, .01f, 7), fishM, PrimitiveType.Cylinder); s.shadow.GetComponent<Renderer>().sharedMaterial = shadowM;
+                for (int k = 0; k < 10; k++) { var f = Box(root, Vector3.zero, Quaternion.identity, new Vector3(.3f, .12f, .7f), fishM, PrimitiveType.Sphere); s.fish.Add(f); }
+                schools.Add(s);
+            }
             ring = Box(root, Vector3.zero, Quaternion.identity, new Vector3(11, .02f, 11), new Color(1, .85f, .3f), PrimitiveType.Cylinder);
-            ring.GetComponent<Renderer>().sharedMaterial = Mats.Fade(new Color(1, .85f, .3f, .35f));
+            ringOff = Mats.Fade(new Color(1, .85f, .3f, .35f)); ringOn = Mats.Fade(new Color(.35f, 1, .45f, .45f));
+            ring.GetComponent<Renderer>().sharedMaterial = ringOff;
             net = Box(root, Vector3.zero, Quaternion.identity, new Vector3(1, .02f, 1), new Color(.85f, .85f, .8f), PrimitiveType.Cylinder); net.gameObject.SetActive(false);
             aim = Boat + new Vector2(DIRX * 20, 0);
-            G.BigMsg("⛵ Dhow trip", "Steer the ring onto a school of fish · " + (DeviceProfile.Touch ? "Cast" : "F") + " to throw the net · " + casts + " casts", 2);
+            G.BigMsg("⛵ Dhow trip", "Steer the ring onto a dark patch of fish (it turns green) · " + (DeviceProfile.Touch ? "Cast" : "F") + " to throw the net · " + casts + " casts, then a pearl dive", 3);
         }
         void Msg(string s) { msg = s; msgT = 1.8f; }
+
+        /// A pointer for the diver: how far the nearest closed oyster is, and whether it is ahead, left, right or behind.
+        string NearestOyster()
+        {
+            Oyster best = null; float bd = 1e9f; foreach (var o in oysters) if (!o.open) { float d = (o.p - diver).magnitude; if (d < bd) { bd = d; best = o; } }
+            if (best == null) return " · no oysters left";
+            var to = best.p - diver; to.y = 0; var f = Quaternion.Euler(0, dYaw, 0) * Vector3.forward;
+            float ang = Vector3.SignedAngle(f, to, Vector3.up);
+            string dir = Mathf.Abs(ang) < 35 ? "ahead" : Mathf.Abs(ang) > 135 ? "behind" : ang > 0 ? "to the right" : "to the left";
+            return " · oyster " + Mathf.RoundToInt(bd) + " m " + dir;
+        }
 
         void NewSchool(School s)
         {
@@ -69,8 +89,10 @@ namespace Khaleej
         {
             get
             {
+                string act = DeviceProfile.Touch ? "Open" : "F", up = DeviceProfile.Touch ? "Swim up" : "Shift";
                 if (stage == 0) return "<b>⛵ Net fishing</b> · casts left " + casts + " · fish " + caught + (msgT > 0 ? " · " + msg : "");
-                return "<b>🦪 Pearl dive " + (dive + 1) + "/2</b> · breath " + Bar(breath, 10, breath > .3f ? "#7fd1ff" : "#ff5a3c") + " · depth " + Mathf.RoundToInt(Mathf.Max(0, Surf - diver.y)) + " m · this dive $" + diveCash + " · pearls " + pearls + (restT > 0 ? " · catching your breath…" : "") + (msgT > 0 ? " · " + msg : "");
+                string hint = restT > 0 ? " · catching your breath…" : reach != null ? " · <color=#ffe9a8>oyster in reach: " + act + "</color>" : breath < .3f ? " · <color=#ff5a3c>" + up + " to surface!</color>" : NearestOyster();
+                return "<b>🦪 Pearl dive " + Mathf.Min(dive + 1, 2) + "/2</b> · breath " + Bar(breath, 10, breath > .3f ? "#7fd1ff" : "#ff5a3c") + " · depth " + Mathf.RoundToInt(Mathf.Max(0, Surf - diver.y)) + " m · this dive $" + diveCash + " · pearls " + pearls + hint + (msgT > 0 ? " · " + msg : "");
             }
         }
 
@@ -88,18 +110,25 @@ namespace Khaleej
             aim += new Vector2(DIRX * mv.y, DIRX * mv.x) * 14 * dt;          // up = out to sea, sideways along the shore
             var off = aim - b; if (off.magnitude > 45) aim = b + off.normalized * 45; if (off.x * DIRX < 8) aim.x = b.x + DIRX * 8;
             ring.position = Coords.U(aim.x, Surf + .05f, aim.y);
+            bool onFish = false;
             foreach (var s in schools)
             {
-                if (s.respawn > 0) { s.respawn -= dt; foreach (var f in s.fish) f.gameObject.SetActive(false); if (s.respawn <= 0) NewSchool(s); continue; }
+                if (s.respawn > 0) { s.respawn -= dt; s.shadow.gameObject.SetActive(false); foreach (var f in s.fish) f.gameObject.SetActive(false); if (s.respawn <= 0) NewSchool(s); continue; }
                 s.c += s.v * dt; var rel = s.c - b; if (rel.x * DIRX < 10 || rel.x * DIRX > 50 || Mathf.Abs(rel.y) > 30) s.v = -s.v + new Vector2(Rng.MR(-.5f, .5f), Rng.MR(-.5f, .5f));
+                if ((s.c - aim).magnitude < 4f) onFish = true;
+                s.shadow.gameObject.SetActive(true); s.shadow.position = Coords.U(s.c.x, Surf + .03f, s.c.y);
+                float sz = 3 + s.n * .25f; s.shadow.localScale = new Vector3(sz, .01f, sz);
                 for (int i = 0; i < s.fish.Count; i++)
                 {
                     var f = s.fish[i]; f.gameObject.SetActive(i < s.n);
                     float a = t * 1.3f + i * 2.1f, r = 1 + (i % 4) * .7f; var p = s.c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-                    f.position = Coords.U(p.x, Surf - .35f, p.y); f.rotation = Quaternion.LookRotation(Coords.U(-Mathf.Sin(a), 0, Mathf.Cos(a)));
+                    // backs just breaking the surface; now and then one leaps clear
+                    float leap = Mathf.Pow(Mathf.Max(0, Mathf.Sin(t * .9f + i * 2.7f + s.c.x)), 24) * 1.1f;
+                    f.position = Coords.U(p.x, Surf - .02f + leap, p.y); f.rotation = Quaternion.LookRotation(Coords.U(-Mathf.Sin(a), 0, Mathf.Cos(a))) * Quaternion.Euler(-leap * 40, 0, 0);
                 }
-                if (Random.value < dt * .6f) Fx.Puff(s.c.x + Rng.MR(-2, 2), Surf + .2f, s.c.y + Rng.MR(-2, 2), new Color(.9f, .95f, 1), .2f, .5f, .6f);
+                if (Random.value < dt * 2f) Fx.Puff(s.c.x + Rng.MR(-2, 2), Surf + .2f, s.c.y + Rng.MR(-2, 2), new Color(.9f, .95f, 1), .2f, .5f, .6f);
             }
+            ring.GetComponent<Renderer>().sharedMaterial = onFish ? ringOn : ringOff;
             if (netT > 0)
             {
                 netT -= dt; float k = 1 - netT / 1.1f; var p = Vector2.Lerp(b, netAt, k);
@@ -120,10 +149,12 @@ namespace Khaleej
         // ---------------- pearl diving ----------------
         void StartDive()
         {
-            stage = 1; ring.gameObject.SetActive(false); foreach (var s in schools) foreach (var f in s.fish) f.gameObject.SetActive(false);
+            stage = 1; ring.gameObject.SetActive(false); foreach (var s in schools) { s.shadow.gameObject.SetActive(false); foreach (var f in s.fish) f.gameObject.SetActive(false); }
             var b = Boat; float bed = Surf - 9;
             seabed = new GameObject("Seabed").transform; seabed.SetParent(root, false);
             Box(seabed, Coords.U(b.x + DIRX * 30, bed - .1f, b.y), Quaternion.identity, new Vector3(80, .2f, 80), new Color(.78f, .7f, .52f));
+            // the sea surface is one-sided and opaque: from below you would see straight up into the sky, so give it an underside
+            Box(seabed, Coords.U(b.x + DIRX * 30, Surf - .06f, b.y), Quaternion.identity, new Vector3(160, .02f, 160), new Color(.25f, .55f, .6f));
             var rnd = new System.Random(4242); float R(float a, float c) => a + (float)rnd.NextDouble() * (c - a);
             for (int i = 0; i < 40; i++)
             {
@@ -135,7 +166,7 @@ namespace Khaleej
             for (int i = 0; i < 26; i++)
             {
                 var p = Coords.U(b.x + DIRX * R(3, 55), bed + .12f, b.y + R(-30, 30));
-                var o = Box(seabed, p, Quaternion.Euler(0, R(0, 360), 0), new Vector3(.45f, .14f, .4f), new Color(.32f, .3f, .3f), PrimitiveType.Sphere);
+                var o = Box(seabed, p, Quaternion.Euler(0, R(0, 360), 0), new Vector3(.6f, .2f, .55f), new Color(.62f, .56f, .5f), PrimitiveType.Sphere);
                 oysters.Add(new Oyster { t = o, p = p });
             }
             var pf = Model("Peds/ped_worker_0"); diverT = pf; diverT.SetParent(root, true);
@@ -158,13 +189,17 @@ namespace Khaleej
             var b = Coords.U(Boat.x, 0, Boat.y); var flat = new Vector3(diver.x - b.x, 0, diver.z - b.z); if (flat.magnitude > 60) { flat = flat.normalized * 60; diver.x = b.x + flat.x; diver.z = b.z + flat.z; }
             breath -= dt / 45f;
             diverT.position = diver; diverT.rotation = Quaternion.Euler(0, dYaw, 0) * Quaternion.Euler(80, 0, 0);          // lying flat, head first
-            // open the nearest oyster
+            // the nearest closed oyster within reach pulses so you can see what F will open
+            Oyster best = null; float bd = 2f; foreach (var o in oysters) if (!o.open && (o.p - diver).magnitude < bd) { bd = (o.p - diver).magnitude; best = o; }
+            if (reach != null && reach != best && !reach.open) reach.t.localScale = new Vector3(.6f, .2f, .55f);
+            reach = best;
+            if (best != null) best.t.localScale = new Vector3(.6f, .2f, .55f) * (1.15f + .15f * Mathf.Sin(t * 8));
+            // open it
             if (GameInput.Down(Btn.Action))
             {
-                Oyster best = null; float bd = 2f; foreach (var o in oysters) if (!o.open && (o.p - diver).magnitude < bd) { bd = (o.p - diver).magnitude; best = o; }
                 if (best != null)
                 {
-                    best.open = true; best.t.localScale = new Vector3(.45f, .05f, .4f);
+                    best.open = true; reach = null; best.t.localScale = new Vector3(.6f, .06f, .55f);
                     if (Random.value < .24f) { int v = Mathf.RoundToInt(Rng.MR(150, 900) / 10) * 10; diveCash += v; pearls++; Msg("<color=#ffe9a8>A pearl! $" + v + "</color>"); AudioFx.Chime(); }
                     else { diveCash += 8; Msg("Empty · $8 of shell"); }
                 }

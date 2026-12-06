@@ -10,7 +10,10 @@ namespace Khaleej
 {
     public class SkyWater
     {
-        Transform dome; Material sky, water; Vector2 scroll; Volume vol; Bloom bloom;
+        Transform dome; Material sky, water, waveMat; Vector2 scroll; Volume vol; Bloom bloom;
+        // the wave grid (water_animation.glb by Artise1, CC-BY-4.0: its flipbook baked to Resources/World/water_waves.bytes)
+        Transform grid; float waveT, waveFrames = 1, waveDur = 1;
+        const float GridStep = 2.5f, GridHalf = 240f, GridFade = 60f;
 
         public SkyWater(Renderer sea)
         {
@@ -31,7 +34,11 @@ namespace Khaleej
                 // the map's corner (0,0) and far corner in Unity xz; the colour map is in game tile order
                 Vector3 a = Coords.U(0, 0, 0), b = Coords.U(W, 0, H);
                 water.SetVector("_Origin", new Vector4(a.x, a.z, b.x - a.x, b.z - a.z));
+                var det = Resources.Load<Texture2D>("World/water_detail");
+                if (det != null) { water.SetTexture("_Detail", det); water.SetFloat("_DetailMean", .40f); }
+                water.SetFloat("_Mode", 0);
                 sea.sharedMaterial = water; sea.receiveShadows = false;
+                BuildWaves(sea.transform.position.y);
             }
             // ---- post-processing ----
             var go = new GameObject("PostFx"); vol = go.AddComponent<Volume>(); vol.isGlobal = true; vol.priority = 10;
@@ -41,6 +48,42 @@ namespace Khaleej
             var ca = prof.Add<ColorAdjustments>(true); ca.saturation.Override(8); ca.contrast.Override(4); ca.postExposure.Override(.11f); ca.colorFilter.Override(new Color(1.01f, 1f, .98f));
             var vg = prof.Add<Vignette>(true); vg.intensity.Override(.24f); vg.smoothness.Override(.5f);
             var fg = prof.Add<FilmGrain>(true); fg.intensity.Override(.05f);
+            ApplyQuality();
+        }
+
+        /// Loads the baked wave flipbook and makes the camera-following grid it is played on (none on Low graphics).
+        void BuildWaves(float seaY)
+        {
+            var ta = Resources.Load<TextAsset>("World/water_waves"); if (ta == null) { Debug.LogWarning("[Khaleej] water_waves.bytes missing - flat sea"); return; }
+            var b = ta.bytes;
+            if (b.Length < 36 || b[0] != 'K' || b[1] != 'W' || b[2] != 'A' || b[3] != 'V') { Debug.LogWarning("[Khaleej] water_waves.bytes unreadable - flat sea"); return; }
+            int N = System.BitConverter.ToInt32(b, 4), C = System.BitConverter.ToInt32(b, 8), R = System.BitConverter.ToInt32(b, 12), F = System.BitConverter.ToInt32(b, 16);
+            float tile = System.BitConverter.ToInt32(b, 20), lo = System.BitConverter.ToSingle(b, 24), hi = System.BitConverter.ToSingle(b, 28), dur = System.BitConverter.ToSingle(b, 32);
+            int w = C * N, h = R * N; if (b.Length < 36 + w * h) { Debug.LogWarning("[Khaleej] water_waves.bytes short - flat sea"); return; }
+            var px = new byte[w * h]; System.Buffer.BlockCopy(b, 36, px, 0, px.Length);
+            var tex = new Texture2D(w, h, TextureFormat.R8, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "WaveAtlas" };
+            tex.LoadRawTextureData(px); tex.Apply(false, true);
+            waveFrames = F; waveDur = Mathf.Max(.1f, dur);
+            foreach (var m in new[] { water })
+            {
+                m.SetTexture("_Waves", tex); m.SetVector("_WaveInfo", new Vector4(N, C, R, F)); m.SetVector("_WaveH", new Vector4(lo, hi, .3f, tile));
+            }
+            waveMat = new Material(water) { name = "WaveGrid" }; waveMat.SetFloat("_Mode", 1);
+            // flat grid, one vertex per height texel (2.5 m), moved in whole steps so the waves never swim
+            int n = Mathf.RoundToInt(GridHalf * 2 / GridStep), v = n + 1;
+            var verts = new Vector3[v * v]; var idx = new int[n * n * 6];
+            for (int j = 0; j < v; j++) for (int i = 0; i < v; i++) verts[j * v + i] = new Vector3(-GridHalf + i * GridStep, 0, -GridHalf + j * GridStep);
+            int k = 0;
+            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
+                {
+                    int a = j * v + i; idx[k++] = a; idx[k++] = a + v; idx[k++] = a + 1; idx[k++] = a + 1; idx[k++] = a + v; idx[k++] = a + v + 1;
+                }
+            var mesh = new Mesh { name = "WaveGrid", indexFormat = verts.Length > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+            mesh.vertices = verts; mesh.triangles = idx; mesh.RecalculateNormals();
+            mesh.bounds = new Bounds(Vector3.zero, new Vector3(GridHalf * 2, 8, GridHalf * 2));
+            var go = new GameObject("SeaWaves"); go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = waveMat; mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
+            go.transform.position = new Vector3(0, seaY + .02f, 0); grid = go.transform;
             ApplyQuality();
         }
 
@@ -60,6 +103,7 @@ namespace Khaleej
                 if (d != null && cam == Camera.main) { d.renderPostProcessing = on; d.antialiasing = DeviceProfile.Quality >= GfxQuality.High ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None; }
             }
             if (vol) vol.enabled = on;
+            if (grid) grid.gameObject.SetActive(on);
         }
 
         public void Tick(float dt, DayNight dn)
@@ -83,6 +127,20 @@ namespace Khaleej
                 water.SetVector("_Scroll", new Vector4(scroll.x, scroll.y, 0, 0)); water.SetFloat("_Day", Mathf.Clamp01(day * 1.2f));
                 water.SetVector("_SunDir", dn.sun != null ? -dn.sun.transform.forward : Vector3.up);
                 water.SetColor("_SunCol", dn.sun != null && dn.sun.enabled ? dn.sun.color : new Color(.5f, .6f, .8f)); water.SetColor("_SkyCol", hor);
+                if (waveMat != null)
+                {
+                    waveMat.SetVector("_Scroll", new Vector4(scroll.x, scroll.y, 0, 0)); waveMat.SetFloat("_Day", Mathf.Clamp01(day * 1.2f));
+                    waveMat.SetVector("_SunDir", water.GetVector("_SunDir")); waveMat.SetColor("_SunCol", water.GetColor("_SunCol")); waveMat.SetColor("_SkyCol", hor);
+                }
+                waveT = (waveT + dt) % waveDur;
+                Shader.SetGlobalFloat("_KWFrame", waveT / waveDur * waveFrames);
+                if (grid && grid.gameObject.activeSelf && cam)
+                {
+                    var p = cam.transform.position; float gx = Mathf.Round(p.x / GridStep) * GridStep, gz = Mathf.Round(p.z / GridStep) * GridStep;
+                    grid.position = new Vector3(gx, grid.position.y, gz);
+                    Shader.SetGlobalVector("_KWGrid", new Vector4(gx, gz, GridHalf, GridFade));
+                }
+                else Shader.SetGlobalVector("_KWGrid", Vector4.zero);
             }
             if (bloom != null) bloom.intensity.Override(.55f + night * .5f);
         }
@@ -91,6 +149,7 @@ namespace Khaleej
         static Texture2D ShoreMap()
         {
             int W = World.MW, H = World.MH; var px = new Color[W * H];
+            var wave = WaveMask(W, H);
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
                 {
@@ -98,12 +157,56 @@ namespace Khaleej
                     if (World.Tile(x, y) != World.SEA) near = -1;
                     else for (int r = 1; r <= 3 && near == 0; r++) for (int dy = -r; dy <= r && near == 0; dy++) for (int dx = -r; dx <= r; dx++) { int t = World.Tile(x + dx, y + dy); if (t != World.SEA && t >= 0) { near = r; break; } }
                     float k = near < 0 ? 0 : near == 1 ? .15f : near > 0 ? .45f : 1;
-                    var c = new Color(.06f - .05f * k, .6f - .34f * k, .66f - .2f * k);
+                    var c = new Color(.06f - .05f * k, .6f - .34f * k, .66f - .2f * k, wave[y * W + x]);
                     px[y * W + x] = c;   // u = game x, v = game z: the shader maps world positions the same way
                 }
             var tex = new Texture2D(W, H, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             tex.SetPixels(px); tex.Apply(); return tex;
         }
+        /// 1 where the big waves may rise: sea tiles at least 4 tiles (40 m) from any shore, and clear of every landmark,
+        /// deck, island and causeway by 40 m, so nothing built on or by the water ever has waves through it. Softened.
+        static float[] WaveMask(int W, int H)
+        {
+            var m = new float[W * H]; float ts = World.TS;
+            const int M = 4;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    bool ok = true;
+                    for (int dy = -M; dy <= M && ok; dy++) for (int dx = -M; dx <= M; dx++) if (World.Tile(x + dx, y + dy) != World.SEA) { ok = false; break; }
+                    m[y * W + x] = ok ? 1 : 0;
+                }
+            var w = GameData.W;
+            void Calm(float gx, float gz, float r)
+            {
+                int x0 = Mathf.FloorToInt((gx - r) / ts), x1 = Mathf.FloorToInt((gx + r) / ts), y0 = Mathf.FloorToInt((gz - r) / ts), y1 = Mathf.FloorToInt((gz + r) / ts);
+                for (int y = Mathf.Max(0, y0); y <= Mathf.Min(H - 1, y1); y++) for (int x = Mathf.Max(0, x0); x <= Mathf.Min(W - 1, x1); x++)
+                    {
+                        float cx = (x + .5f) * ts - gx, cz = (y + .5f) * ts - gz; if (cx * cx + cz * cz <= (r + ts) * (r + ts)) m[y * W + x] = 0;
+                    }
+            }
+            if (w.landmarks != null) foreach (var l in w.landmarks) Calm(l.x, l.z, Mathf.Max(30, l.r) + 40);
+            if (w.decks != null)
+                foreach (var d in w.decks)
+                {
+                    float hw = d.w / 2 + 40;
+                    for (float t = 0; t <= d.L + ts; t += ts * .5f) { float tt = Mathf.Min(t, d.L); Calm(d.x0 + d.dx * tt, d.z0 + d.dz * tt, hw); }
+                }
+            // soften: two box blurs, then keep only what stays mostly open sea
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var o = new float[W * H];
+                for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+                    {
+                        float s = 0; int c = 0;
+                        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; s += m[yy * W + xx]; c++; }
+                        o[y * W + x] = m[y * W + x] > 0 ? s / c : 0;      // never spill waves onto a calm tile
+                    }
+                m = o;
+            }
+            return m;
+        }
+
         static Texture2D WaveNormals()
         {
             const int S = 256; var hgt = new float[S * S];

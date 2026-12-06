@@ -27,7 +27,7 @@ namespace Khaleej.EditorTools
         [MenuItem("Khaleej/Open game scene")] static void OpenScene() { if (File.Exists(ScenePath)) EditorSceneManager.OpenScene(ScenePath); else Run(true); }
         [MenuItem("Khaleej/Reimport all models")] static void Reimport() => ReimportModels();
 
-        static bool HasGltfast() => AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetType("GLTFast.GltfImport") != null);
+        static bool HasGltfast() => Type.GetType("GLTFast.GltfImport, glTFast") != null;
 
         static void Run(bool force)
         {

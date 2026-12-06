@@ -51,12 +51,27 @@ namespace Khaleej
         // ------------------------------------------------------------------ money in the local currency
 
         /// The country the player is in (UAE, KSA, QAT, BHR, KWT, OMN); set by GulfLife.
-        public static string Country = "";
-        /// Show prices in US dollars everywhere instead of the local currency.
+        /// Changing it re-renders every LocText, so prices already on screen switch currency at the border.
+        public static string Country
+        {
+            get => country;
+            set
+            {
+                if (value == null) value = "";
+                if (value == country) return;
+                country = value;
+                if (Dollars) return;   // prices stay in dollars: nothing on screen changes
+                Version++; segCache.Clear();
+                foreach (var t in LocText.All) if (t != null) t.Refresh();
+            }
+        }
+        static string country = "";
+        /// The whole game uses one currency (dollars, as before the local-currency experiment). The conversion
+        /// code below is kept but switched off; set this to read a preference again to bring it back.
         public static bool Dollars
         {
-            get => PlayerPrefs.GetInt("khaleej.usd", 0) == 1;
-            set { PlayerPrefs.SetInt("khaleej.usd", value ? 1 : 0); PlayerPrefs.Save(); Version++; segCache.Clear(); foreach (var t in LocText.All) if (t != null) t.Refresh(); }
+            get => true;
+            set { }
         }
         // the Gulf currencies are pegged to the dollar (the Kuwaiti dinar to a basket, close to this)
         static float Rate(string c) { switch (c) { case "UAE": return 3.6725f; case "KSA": return 3.75f; case "QAT": return 3.64f; case "BHR": return .376f; case "KWT": return .307f; case "OMN": return .3845f; default: return 1f; } }

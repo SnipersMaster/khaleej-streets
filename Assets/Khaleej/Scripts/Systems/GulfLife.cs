@@ -6,11 +6,10 @@
 //   mods, your car and your plate; VIP number plates sold each week; trophies for the races and challenges you win.
 // - Businesses you buy and upgrade that pay out every morning.
 // - Collections: passport stamps for every country, trophies, plates, landmarks and cars.
-// - Local currencies: prices show in the money of the country you are in (dirham, riyal, dinar...), or in dollars
-//   if you prefer (the game keeps its money in dollars underneath).
+// - One currency: every price in every country is in dollars (Loc.Dollars is fixed on; local currencies were removed).
 // - Borders: crossing into another country stamps your passport and welcomes you.
 // - Friends: your contacts invite you for karak at a café, and on Fridays Majid calls you out for a desert kashta.
-// The panel opens with H, or Gulf life in the menu.
+// The panel opens with B (H is the horn), or Gulf life in the menu.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -146,7 +145,7 @@ namespace Khaleej
                 if (!first || stamps.Count == 0)
                 {
                     bool newStamp = stamps.Add(c);
-                    g.Toast("Welcome to " + NameOf(c), (newStamp ? "Passport stamped · " : "") + "Prices in " + Loc.CurrencyName(c));
+                    g.Toast("Welcome to " + NameOf(c), newStamp ? "Passport stamped" : null);
                     if (newStamp && stamps.Count == Countries.Length) Reward(5000, "Gulf traveller · every passport stamp");
                 }
             }
@@ -158,7 +157,7 @@ namespace Khaleej
             {
                 int days = Mathf.Min(7, dayN - bizDay), total = 0; bizDay = dayN;
                 foreach (var b in Businesses) if (biz.TryGetValue(b.id, out int lv) && lv > 0) total += Income(b, lv) * days;
-                if (total > 0) { g.money += total; g.phone.AddTxn(total, "Business income"); g.hud.Notify(Ownership.Bank, "Your businesses earned " + Content.Money(total) + (days > 1 ? " over " + days + " days" : " yesterday") + ".", () => Open()); }
+                if (total > 0) { g.money += total; g.phone.AddTxn(total, "Business income"); g.hud.Notify(Ownership.Bank, "Your businesses earned " + Rng.Money(total) + (days > 1 ? " over " + days + " days" : " yesterday") + ".", () => Open()); }
             }
 
             // holidays
@@ -171,7 +170,7 @@ namespace Khaleej
                 foreach (var ct in Content.Contacts)
                 {
                     int gift = UnityEngine.Random.Range(1, 6) * 100; var cc = ct;
-                    g.Later(2 + k * 2.5f, () => { g.money += gift; g.phone.AddTxn(gift, "Eidiya from " + cc.name); g.hud.Notify(cc, "Eid Mubarak! Here is your Eidiya: " + Content.Money(gift), null); });
+                    g.Later(2 + k * 2.5f, () => { g.money += gift; g.phone.AddTxn(gift, "Eidiya from " + cc.name); g.hud.Notify(cc, "Eid Mubarak! Here is your Eidiya: " + Rng.Money(gift), null); });
                     k++;
                 }
             }
@@ -198,7 +197,7 @@ namespace Khaleej
 
         void Reward(int money, string why)
         {
-            var g = G; g.money += money; g.phone.AddTxn(money, why); g.Toast(why, "+" + Content.Money(money)); AudioFx.Chime();
+            var g = G; g.money += money; g.phone.AddTxn(money, why); g.Toast(why, "+" + Rng.Money(money)); AudioFx.Chime();
         }
 
         void Firework(Vector2 f)
@@ -303,7 +302,7 @@ namespace Khaleej
         }
         void BuyPlate(PlateOffer o)
         {
-            var g = G; if (g.money < o.price) { g.Toast("Not enough money", Content.Money(o.price)); return; }
+            var g = G; if (g.money < o.price) { g.Toast("Not enough money", Rng.Money(o.price)); return; }
             g.money -= o.price; g.phone.AddTxn(-o.price, "VIP plate " + o.num); plates.Add(o.num);
             g.Toast("VIP plate " + o.num, "Fit it to one of your cars below"); Build();
         }
@@ -403,7 +402,7 @@ namespace Khaleej
             // today
             UIB.Head(L, "Today");
             string eid = Eid, nat = NationalDay;
-            string today = g.daily.DayName + " · " + NameOf(Country) + " · prices in " + Loc.CurrencyName(Country);
+            string today = g.daily.DayName + " · " + NameOf(Country);
             if (Ramadan) today += "\nRamadan Kareem: cafés open from iftar until 03:00, the cannon fires at Maghrib";
             if (eid != null) today += "\n" + eid + " Mubarak: fireworks over the cities tonight";
             if (nat != null) today += "\n" + NameOf(nat) + " National Day: fireworks, and the car meet pays double";
@@ -418,12 +417,12 @@ namespace Khaleej
             {
                 var bb = b; biz.TryGetValue(b.id, out int lv);
                 int cost = lv == 0 ? b.price : Mathf.RoundToInt(b.price * .6f * lv);
-                string sub = b.desc + (lv > 0 ? " · level " + lv + " · " + Content.Money(Income(b, lv)) + " a day" : " · earns " + Content.Money(b.income) + " a day");
-                string right = lv >= 3 ? "Max" : (lv == 0 ? "Buy " : "Upgrade ") + Content.Money(cost);
+                string sub = b.desc + (lv > 0 ? " · level " + lv + " · " + Rng.Money(Income(b, lv)) + " a day" : " · earns " + Rng.Money(b.income) + " a day");
+                string right = lv >= 3 ? "Max" : (lv == 0 ? "Buy " : "Upgrade ") + Rng.Money(cost);
                 UIB.Item(L, b.name, sub, right, lv < 3, false, null, () =>
                 {
                     if (lv >= 3) return;
-                    if (g.money < cost) { g.Toast("Not enough money", Content.Money(cost)); return; }
+                    if (g.money < cost) { g.Toast("Not enough money", Rng.Money(cost)); return; }
                     g.money -= cost; g.phone.AddTxn(-cost, (lv == 0 ? "Bought " : "Upgraded ") + bb.name); biz[bb.id] = lv + 1;
                     g.Toast(lv == 0 ? "Mabrouk! " + bb.name + " is yours" : bb.name + " upgraded", "Income every morning"); Build();
                 });
@@ -431,7 +430,7 @@ namespace Khaleej
 
             // plates
             UIB.Head(L, "VIP number plates");
-            foreach (var o in Offers()) { var oo = o; UIB.Item(L, "Plate " + o.num, o.num < 10 ? "A single digit: the rarest plate in the Gulf" : o.num < 100 ? "Two digits: serious status" : o.num < 1000 ? "Three digits" : "A clean number", Content.Money(o.price), g.money >= o.price, o.num < 10, new Color(1, 1, 1), () => BuyPlate(oo)); }
+            foreach (var o in Offers()) { var oo = o; UIB.Item(L, "Plate " + o.num, o.num < 10 ? "A single digit: the rarest plate in the Gulf" : o.num < 100 ? "Two digits: serious status" : o.num < 1000 ? "Three digits" : "A clean number", Rng.Money(o.price), g.money >= o.price, o.num < 10, new Color(1, 1, 1), () => BuyPlate(oo)); }
             foreach (var p in plates)
             {
                 int pp = p; string on = null; foreach (var kv in plateOnCar) if (kv.Value == p) { foreach (var r in g.owner.cars) if (r.id == kv.Key) on = GameData.Specs.ContainsKey(r.type) ? GameData.Specs[r.type].name : r.type; }
@@ -454,10 +453,6 @@ namespace Khaleej
                 var ct = Content.Contacts[i]; int lv = friend[i];
                 UIB.Item(L, ct.name, ct.role + " · " + (lv == 0 ? "accept an invitation to get to know them" : "met " + lv + (lv == 1 ? " time" : " times")), new string('\u2665', Mathf.Min(5, (lv + 2) / 3)), false, false, ct.col, null);
             }
-
-            // currency
-            UIB.Head(L, "Money");
-            UIB.Item(L, "Show prices in", Loc.Dollars ? "US dollars everywhere" : "The local currency of the country you are in", Loc.Dollars ? "US dollars" : "Local", true, false, null, () => { Loc.Dollars = !Loc.Dollars; Build(); });
         }
     }
 }
