@@ -54,7 +54,7 @@ namespace Khaleej
         public void ApplyQuality()
         {
             bool on = DeviceProfile.Quality != GfxQuality.Low;
-            foreach (var cam in Object.FindObjectsByType<Camera>(FindObjectsSortMode.None))
+            foreach (var cam in Object.FindObjectsByType<Camera>())
             {
                 var d = cam.GetComponent<UniversalAdditionalCameraData>(); if (d == null && cam == Camera.main) d = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
                 if (d != null && cam == Camera.main) { d.renderPostProcessing = on; d.antialiasing = DeviceProfile.Quality >= GfxQuality.High ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None; }

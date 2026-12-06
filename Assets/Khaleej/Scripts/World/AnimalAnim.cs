@@ -6,6 +6,7 @@ namespace Khaleej
 {
     public static class AnimalAnim
     {
+        static readonly System.Collections.Generic.Dictionary<Animation, string> last = new System.Collections.Generic.Dictionary<Animation, string>();
         /// The Animation on a freshly instantiated model, with every clip set to loop. Null for models without clips.
         public static Animation Setup(Transform t)
         {
@@ -28,10 +29,12 @@ namespace Khaleej
         public static void Play(Animation an, string clip, float speed = 1, float fade = .25f)
         {
             if (an == null) return;
+            if (last.Count > 512) { var dead = new System.Collections.Generic.List<Animation>(); foreach (var k in last.Keys) if (k == null) dead.Add(k); foreach (var k in dead) last.Remove(k); }   // pedestrians come and go
             foreach (AnimationState st in an)
                 if (st.name.EndsWith(clip, System.StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!an.IsPlaying(st.name) || st.weight < .99f) an.CrossFade(st.name, fade);
+                    // only start a cross-fade when the wanted clip changes (re-issuing it every frame would keep restarting the fade)
+                    if (!last.TryGetValue(an, out var cur) || cur != st.name || !an.IsPlaying(st.name)) { an.CrossFade(st.name, fade); last[an] = st.name; }
                     st.speed = speed; return;
                 }
         }

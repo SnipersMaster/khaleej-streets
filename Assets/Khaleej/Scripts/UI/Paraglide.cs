@@ -16,7 +16,7 @@ namespace Khaleej
 
         class Thermal { public Vector2 p; public float r, lift; public List<Transform> birds = new List<Transform>(); }
         readonly List<Thermal> thermals = new List<Thermal>(); readonly List<(Vector2 p, float y, Transform t, bool done)> rings = new List<(Vector2, float, Transform, bool)>();
-        Vector3 pos; float yaw, roll, airT, vs, t, score; int ringsDone; bool landed; Transform root, wing, pilot; string msg; float msgT;
+        Vector3 pos; float yaw, roll, vs, t, score; int ringsDone; bool landed; Transform root, wing, pilot; string msg; float msgT;
         static float Ground(float x, float z) => World.TAt(x, z) == World.SEA ? World.SEAY - .3f : World.WalkY(x, z);
 
         public Paraglide()
@@ -59,7 +59,7 @@ namespace Khaleej
                 for (int s = -1; s <= 1; s += 2) { var l = Box(wing, Vector3.zero, Quaternion.identity, new Vector3(.03f, 6.6f, .03f), new Color(.9f, .9f, .9f)); l.localPosition = new Vector3(s * 2.6f, 3.6f, 0); l.localRotation = Quaternion.Euler(0, 0, s * -20); }
             }
             pilot = Model("Peds/ped_tourist_0"); pilot.SetParent(wing, false); pilot.localPosition = new Vector3(0, -.9f, 0);
-            pos = Coords.U(Launch.x, LaunchY + 1, Launch.y); yaw = Yaw(Coords.U(Target.x - Launch.x, 0, Target.y - Launch.y)); airT = 0;
+            pos = Coords.U(Launch.x, LaunchY + 1, Launch.y); yaw = Yaw(Coords.U(Target.x - Launch.x, 0, Target.y - Launch.y));
             G.BigMsg("🪂 Jebel Shams launch", "Steer: left/right · " + (DeviceProfile.Touch ? "Brakes" : "Space") + " = slow & float · " + (DeviceProfile.Touch ? "up on the stick" : "Shift") + " = speed bar · circle in thermals (birds) to climb · land on the target", 2.5f);
         }
         void Msg(string s) { msg = s; msgT = 1.8f; }

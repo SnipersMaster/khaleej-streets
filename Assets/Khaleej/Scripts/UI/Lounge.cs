@@ -555,7 +555,7 @@ namespace Khaleej
         {
             float tod = G.day.tod, closing = .125f, left = tod >= .75f ? 1 - tod + closing : closing - tod;
             float h = Mathf.Min(hours, Mathf.Max(0, left * 24 - .1f));
-            G.day.tod = (tod + h / 24f) % 1f; G.phone.SyncClock();
+            G.day.tod = (tod + h / 24f) % 1f;   // no SyncClock: waiting past midnight must still start a new day
             G.nightlife.drunk = Mathf.Max(0, G.nightlife.drunk - h * NightLife.PerGameHour); G.nightlife.smoke = 0;
             G.daily.energy = Mathf.Max(0, G.daily.energy - h * 4);
             G.hud.Fade(1); G.Later(.5f, () => G.hud.Fade(0));
@@ -567,7 +567,7 @@ namespace Khaleej
         {
             float tod = G.day.tod, want = hour / 24f; float h = (want - tod + 1) % 1 * 24;
             if (h > 4) { G.Toast("Too long to wait", null); return; }
-            G.day.tod = want; G.phone.SyncClock(); G.hud.Fade(1); G.Later(.5f, () => G.hud.Fade(0));
+            G.day.tod = want; G.hud.Fade(1); G.Later(.5f, () => G.hud.Fade(0));
             G.Toast("Time passes · " + DailyLife.Hhmm(G.day.tod), "The lights dim for the show");
             if (v.show == "dance" && !show) { show = true; bpm = 104; }
             Rebuild();

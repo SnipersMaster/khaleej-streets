@@ -23,6 +23,7 @@ namespace Khaleej
         public VehicleSpec sBase;
         public float rev, stuck, deadT, id = Random.value * 1000f;
         // realism: fuel (0..1 of the tank), ownership, punctured tyres (bits 1 FL, 2 FR, 4 RL, 8 RR), engine stalls, honking
+        public float odo = Random.Range(4000f, 160000f) * 1000f;   // odometer in metres (cars on the road are second-hand)
         public float fuel = Random.Range(.35f, .95f), reportAt = -1, stallT, blockT, burnT; public bool owned, stolen, reported, resprayed, insured, responder; public int flat;
         // AI
         public bool hasAi; public int aiTx, aiTy, aiDir; public float aiCruise = 11;
@@ -142,7 +143,7 @@ namespace Khaleej
             }
             GameManager.I.emergency?.OnFire(this);
             if (drv == Driver.Player) GameManager.I.OnPlayerCarDestroyed(this);
-            if (drv != Driver.Player) drv = Driver.None;
+            drv = Driver.None;                 // a wreck has no driver (the player's wreck used to stay marked as player-driven)
         }
 
         // ---------------- traffic AI (port of initAI / nextTile / aiDrive, plus lanes and overtaking) ----------------

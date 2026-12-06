@@ -30,13 +30,15 @@ namespace Khaleej
             if (title == "Car destroyed") { where = "hospital"; hp = Mathf.Min(hp, 60); }
             G.money = Mathf.Max(0, G.money - cost);
             if (cost > 0) G.phone.AddTxn(-cost, title == "Arrested" ? "Police fine" : "Hospital bill");
-            G.police.wanted = 0; G.police.bustT = 0;
+            G.police.Clear(G);                                     // also drops a pending witness call, so no stars right after the hospital
+            if (G.playerCar != null) G.ExitCar(true);              // e.g. passing out drunk at the wheel: you wake up at the hospital, not still driving
             // leave whatever you were doing: shops, garage, camp, café, a taxi ride, being knocked down
             if (G.tawseel.Active) G.tawseel.Clear();
             if (G.shops.open != null) G.shops.Close(); if (G.garage.open) G.garage.Close(); if (G.camp.open) G.camp.Close();
             if (G.hud.CafeOpen) G.hud.CloseCafe(); if (G.scene.Active) G.scene.End(); G.knockT = 0;
             if (G.phone.open && G.phone.inCall == null) G.phone.Close();
             if (G.jobs.mission != null) { G.jobs.FinishJob(false, ""); sub += " · job failed"; }
+            if (G.activities.act != null) G.activities.Fail("Activity abandoned", "");   // a dune climb or mini-game must not carry on after the hospital
             G.BigMsg(title, sub, 2.6f);
             respawnAt = G.tSec + 1.5f; respawnWhere = where; respawnTitle = title;
         }

@@ -78,9 +78,9 @@ namespace Khaleej
         public static Text Label(Transform parent, string text, int size, TextAnchor align, Color? col = null, FontStyle style = FontStyle.Normal)
         {
             var rt = R(parent, "label", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
-            var t = rt.gameObject.AddComponent<Text>();
-            t.font = Font; t.text = text; t.fontSize = size; t.alignment = align; t.color = col ?? Ink; t.fontStyle = style; t.raycastTarget = false;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow;
+            var t = rt.gameObject.AddComponent<LocText>();   // translated and laid out right-to-left in Arabic
+            t.font = Font; t.fontSize = size; t.alignment = align; t.color = col ?? Ink; t.fontStyle = style; t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.text = text;
             var sh = rt.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, .55f); sh.effectDistance = new Vector2(1, -1);
             return t;
         }

@@ -147,10 +147,11 @@ namespace Khaleej
                 }
             }
             // a fast car hits you while walking
-            if (pc == null && g.knockT <= 0)
+            // (not while riding in a Taws'eel: you sit at the taxi's position, which made your own ride run you over)
+            if (pc == null && g.knockT <= 0 && !g.tawseel.Riding && !g.activities.HidePlayer)
                 foreach (var c in cars)
                 {
-                    float sp = c.Speed; if (sp < 4 || c.dead) continue;
+                    float sp = c.Speed; if (sp < 4 || c.dead || c == g.tawseel.car) continue;
                     if (Mathf.Abs(c.ey - g.player.ey) < 1.5f && c.InBox(g.player.x, g.player.z, .25f))
                     {
                         g.life.Hurt(sp * 2.2f, "accident"); g.Knock(c.vx * .6f, c.vz * .6f);

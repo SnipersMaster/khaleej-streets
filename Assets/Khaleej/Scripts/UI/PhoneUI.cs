@@ -129,8 +129,8 @@ namespace Khaleej
         static Text T(Transform parent, string s, int size, Color col, FontStyle st = FontStyle.Normal, TextAnchor a = TextAnchor.UpperLeft)
         {
             var rt = UIKit.R(parent, "t", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
-            var t = rt.gameObject.AddComponent<Text>(); t.font = UIKit.Font; t.text = s; t.fontSize = size; t.color = col; t.fontStyle = st; t.alignment = a; t.raycastTarget = false;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.supportRichText = true;
+            var t = rt.gameObject.AddComponent<LocText>(); t.font = UIKit.Font; t.fontSize = size; t.color = col; t.fontStyle = st; t.alignment = a; t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.supportRichText = true; t.text = s;
             return t;
         }
         static void Stretch(Graphic g, float l, float r) { var rt = (RectTransform)g.transform; rt.offsetMin = new Vector2(l, 0); rt.offsetMax = new Vector2(-r, 0); }
@@ -406,7 +406,7 @@ namespace Khaleej
         static InputField MakeInput(Transform parent, string placeholder, string val, Action<string> changed, InputField.ContentType type, float h = 36, int size = 15, TextAnchor align = TextAnchor.MiddleLeft, Color? bgc = null)
         {
             var rt = UIKit.R(parent, "input", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); var bg = UIKit.Img(rt, bgc ?? new Color(.46f, .46f, .5f, .12f), PhoneArt.Round(Mathf.Min(18, Mathf.RoundToInt(h / 2))), true); LE(rt, ph: h);
-            var tx = T(rt, "", size, Ink, FontStyle.Normal, align); ((RectTransform)tx.transform).offsetMin = new Vector2(14, 0); ((RectTransform)tx.transform).offsetMax = new Vector2(-14, 0); tx.supportRichText = false;
+            var tx = T(rt, "", size, Ink, FontStyle.Normal, align); ((RectTransform)tx.transform).offsetMin = new Vector2(14, 0); ((RectTransform)tx.transform).offsetMax = new Vector2(-14, 0); tx.supportRichText = false; if (tx is LocText ltx) ltx.raw = true;   // typed text is shown as typed
             var phT = T(rt, placeholder, size - 1, Sub, FontStyle.Normal, align); ((RectTransform)phT.transform).offsetMin = new Vector2(14, 0); ((RectTransform)phT.transform).offsetMax = new Vector2(-14, 0);
             var f = rt.gameObject.AddComponent<InputField>(); f.textComponent = tx; f.placeholder = phT; f.targetGraphic = bg; f.contentType = type; f.text = val;
             f.onValueChanged.AddListener(v => changed(v)); return f;
@@ -752,7 +752,7 @@ namespace Khaleej
                     Tile(row, GameData.Hex(r.col), "", 36);
                     var col = Box(row, true, 3, new RectOffset(0, 0, 0, 0)); LE(col, fw: 1);
                     string where = r.impound ? "<color=#d03030>Impounded</color>" : c != null && c == g.playerCar ? "Driving it now" : World.PlaceName(r.x, r.z) + " · " + (Rng.Dist(r.x, r.z, g.Focus.x, g.Focus.y) / 1000f).ToString("0.0") + " km";
-                    T(col, "<b>" + S.name + "</b>\n<size=11><color=#6b7480>" + where + " · body " + Mathf.RoundToInt(r.hp) + "% · fuel " + Mathf.RoundToInt(r.fuel * 100) + "%" + (r.insured ? " · insured" : "") + "</color></size>", 13, Ink);
+                    T(col, "<b>" + S.name + "</b>\n<size=11><color=#6b7480>" + where + " · " + Fuel.Km(r.odo) + " · body " + Mathf.RoundToInt(r.hp) + "% · fuel " + Mathf.RoundToInt(r.fuel * 100) + "%" + (r.insured ? " · insured" : "") + "</color></size>", 13, Ink);
                     var acts = Box(col, false, 6, new RectOffset(0, 0, 0, 0)); LE(acts, ph: 28);
                     if (r.impound) Btn(acts, "Release $" + Ownership.ImpoundFee, GameData.Hex(0xd03030), Color.white, () => { O.Release(rr); built = ""; }, -1, 28, 11);
                     else if (c != g.playerCar) Btn(acts, "Locate", GameData.Hex(0x1a73e8), Color.white, () => O.Locate(rr), -1, 28, 11);

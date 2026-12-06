@@ -13,7 +13,7 @@ namespace Khaleej
     public class HUD
     {
         Canvas canvas; CanvasScaler scaler; RectTransform root;
-        RectTransform tl, tr, br, btns, miniArrow, toastRt, mapPanel, menu, touchRoot, misRt, navRt, bigRt, notifRt, ringRt, cafeRt, miniInner;
+        RectTransform tl, tr, br, btns, miniArrow, miniNorth, toastRt, mapPanel, menu, touchRoot, misRt, navRt, bigRt, notifRt, ringRt, cafeRt, miniInner;
         RawImage mini; UILines miniLines;
         Text loc, clock, money, lmk, spd, hint, toastT, toastS, starsT, mis, navI, navT, navS, bigT, bigS, notifT, ringName, wtL, hgL, carName;
         Image hpFill, hgFill, carHp, notifAv, ringAv; Text notifIni, ringIni;
@@ -55,6 +55,10 @@ namespace Khaleej
             for (int i = 0; i < 48; i++) { var d = UIKit.R(miniInner, "dot", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(8, 8)); miniDots.Add(UIKit.Img(d, Color.white, UIKit.Circle)); }
             miniArrow = UIKit.R(miniInner, "me", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
             UIKit.Img(miniArrow, UIKit.Coral, UIKit.Triangle);
+            // heading-up minimap: an N on the rim shows where north is
+            miniNorth = UIKit.R(miniMask, "north", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(18, 18));
+            UIKit.Img(miniNorth, new Color(.1f, .12f, .16f, .92f), UIKit.Circle);
+            UIKit.Label(miniNorth, "N", 11, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
             ring.gameObject.AddComponent<Button>().onClick.AddListener(() => ToggleMap());
             var locRt = UIKit.R(tl, "loc", new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -156), new Vector2(190, 26));
             UIKit.Img(locRt, UIKit.Panel, UIKit.Round); loc = UIKit.Label(locRt, "", 14, TextAnchor.MiddleLeft, null, FontStyle.Bold); ((RectTransform)loc.transform).offsetMin = new Vector2(9, 0);
@@ -155,6 +159,7 @@ namespace Khaleej
             BuildCafe();
             phoneUI = new PhoneUI(root, g.phone);
             BuildMenu(g);
+            if (!Loc.Chosen) LangPicker();
             Rescale();
         }
 
@@ -179,7 +184,7 @@ namespace Khaleej
 
         static void EnsureEventSystem()
         {
-            if (UnityEngine.Object.FindFirstObjectByType<EventSystem>() != null) return;
+            if (UnityEngine.Object.FindAnyObjectByType<EventSystem>() != null) return;
             var es = new GameObject("EventSystem", typeof(EventSystem));
 #if ENABLE_INPUT_SYSTEM
             es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
@@ -320,14 +325,32 @@ namespace Khaleej
                 ? "Left thumb: walk, steer and drive · Right side: drag to look\nGet in / Carjack: take a car · Brake: brake and drift (sprint on foot)\nPhone: Mirsal chats, calls, map, wallet · Buy: shops and food · Work: taxi, bus, water truck, police\nView: behind, driver seat, bird's-eye · Map: GPS · Minimap: tap for the big map"
                 : "WASD / arrows: walk, drive · E: get in / out · Space: handbrake · Shift: sprint\nV or C: switch view · P: phone · J: Mirsal · M or Tab: map · F: shops, food and activities · Q: vehicle work\nN: nitro · G: garage · L: flash · K: strobe · R: radio · Mouse drag: look around · Esc: menu", 14, TextAnchor.MiddleCenter);
             Row(col, ("Resume", () => g.CloseMenu()), ("Save game", () => Slots(g, true)), ("Load game", () => Slots(g, false)), ("New game", () => g.NewGame()));
-            Row(col, ("Credits", () => Credits()));
+            Row(col, ("Gulf life", () => { g.CloseMenu(); g.gulf.Open(); }), ("Credits", () => Credits()));
             Choice(col, "Graphics", new[] { "Low", "Medium", "High", "Ultra" }, () => (int)DeviceProfile.Quality, i => DeviceProfile.SetQuality((GfxQuality)i));
             string auto = DeviceProfile.Auto == DeviceKind.Phone ? "Phone" : DeviceProfile.Auto == DeviceKind.Tablet ? "Tablet" : "PC";
             Choice(col, "Layout", new[] { "Auto (" + auto + ")", "Phone", "Tablet", "PC" },
                 () => DeviceProfile.Pick == "phone" ? 1 : DeviceProfile.Pick == "tablet" ? 2 : DeviceProfile.Pick == "desktop" ? 3 : 0,
                 i => { DeviceProfile.SetPick(i == 1 ? "phone" : i == 2 ? "tablet" : i == 3 ? "desktop" : "auto"); g.RebuildHud(); });
+            Choice(col, "Language", new[] { "English", "العربية" }, () => Loc.Arabic ? 1 : 0, i => Loc.Set(i == 1 ? "ar" : "en"));
             Choice(col, "HUD size", new[] { "Small", "Normal", "Large" }, () => DeviceProfile.HudPick < .9f ? 0 : DeviceProfile.HudPick > 1.1f ? 2 : 1, i => { DeviceProfile.SetHud(i == 0 ? .85f : i == 2 ? 1.2f : 1f); Rescale(); });
             menu.gameObject.SetActive(false);
+        }
+
+        // ---------------- first launch: choose a language ----------------
+        void LangPicker()
+        {
+            var pk = UIKit.R(root, "language", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
+            UIKit.Img(pk, new Color(.06f, .05f, .08f, .96f), null, true);
+            var col = UIKit.R(pk, "col", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(520, 300));
+            var v = col.gameObject.AddComponent<VerticalLayoutGroup>(); v.spacing = 16; v.childAlignment = TextAnchor.MiddleCenter; v.childControlHeight = false; v.childControlWidth = false; v.childForceExpandHeight = false; v.childForceExpandWidth = false;
+            var title = UIKit.R(col, "title", Vector2.zero, Vector2.zero, new Vector2(.5f, .5f), Vector2.zero, new Vector2(520, 90));
+            UIKit.Label(title, "<b>Choose your language</b>\n<b>اختر لغتك</b>", 26, TextAnchor.MiddleCenter, Color.white);
+            void Pick(string l) { Loc.Set(l); UnityEngine.Object.Destroy(pk.gameObject); }
+            UIKit.MakeButton(col, "English", () => Pick("en"), new Vector2(300, 56), UIKit.Coral, 20);
+            UIKit.MakeButton(col, "العربية", () => Pick("ar"), new Vector2(300, 56), UIKit.Coral, 22);
+            var note = UIKit.R(col, "note", Vector2.zero, Vector2.zero, new Vector2(.5f, .5f), Vector2.zero, new Vector2(520, 30));
+            UIKit.Label(note, "You can change it later in the menu · يمكنك تغييرها لاحقًا من القائمة", 13, TextAnchor.MiddleCenter, new Color(1, 1, 1, .6f));
+            pk.SetAsLastSibling();
         }
 
         // ---------------- save slots and credits ----------------
@@ -444,7 +467,7 @@ namespace Khaleej
             br.gameObject.SetActive(c != null && g.rig.mode != ViewMode.First);
             if (c != null)
             {
-                spd.text = Mathf.RoundToInt(Mathf.Abs(c.FwdSpeed) * 3.6f) + "<size=12> km/h</size>"; carName.text = c.s.name;
+                spd.text = Mathf.RoundToInt(Mathf.Abs(c.FwdSpeed) * 3.6f) + "<size=12> km/h</size>"; carName.text = c.s.name + " · " + Fuel.Odo(c);
                 Fill(carHp, Mathf.Clamp01(c.hp / 100f), c.hp > 50 ? new Color(.49f, .88f, .54f) : c.hp > 25 ? new Color(.95f, .76f, .19f) : new Color(1, .35f, .29f));
                 bool hasNos = c.mods != null && c.mods.nitro; nosFill.transform.parent.gameObject.SetActive(hasNos); if (hasNos) Fill(nosFill, c.nos, new Color(.3f, .75f, 1f));
                 Fill(fuelFill, c.fuel, c.fuel > .2f ? new Color(1, .62f, .2f) : (Time.time % .8f < .4f ? new Color(1, .2f, .15f) : new Color(.5f, .1f, .08f)));
@@ -516,11 +539,17 @@ namespace Khaleej
 
         void Minimap(GameManager g, Vector2 p, float heading)
         {
-            float MWm = World.MW * World.TS, MHm = World.MH * World.TS, sw = Span / MWm, sh = Span / MHm;
-            mini.uvRect = new Rect(p.x / MWm - sw / 2, 1 - p.y / MHm - sh / 2, sw, sh);
-            miniArrow.localRotation = Quaternion.Euler(0, 0, ArrowDeg(heading));
+            // heading-up: the map turns under the player, whose arrow always points up (the N on the rim marks north).
+            // The map image is drawn 1.42x the window so its corners stay covered while it turns.
+            const float Over = 1.42f;
+            float MWm = World.MW * World.TS, MHm = World.MH * World.TS, sw = Span * Over / MWm, sh = Span * Over / MHm;
             float R = miniInner.rect.width / 2; int k = 0;
-            Vector2 Loc(float x, float z) => new Vector2((x - p.x) / Span * 2 * R, -(z - p.y) / Span * 2 * R);
+            var turn = Quaternion.Euler(0, 0, -ArrowDeg(heading));
+            var mrt = mini.rectTransform; mrt.sizeDelta = new Vector2(R * 2 * (Over - 1), R * 2 * (Over - 1)); mrt.localRotation = turn;
+            mini.uvRect = new Rect(p.x / MWm - sw / 2, 1 - p.y / MHm - sh / 2, sw, sh);
+            miniArrow.localRotation = Quaternion.identity;
+            if (miniNorth != null) miniNorth.anchoredPosition = (Vector2)(turn * new Vector3(0, R + 1, 0));
+            Vector2 Loc(float x, float z) => (Vector2)(turn * new Vector3((x - p.x) / Span * 2 * R, -(z - p.y) / Span * 2 * R, 0));
             void MDot(float x, float z, Color col, float size, bool clampEdge)
             {
                 if (k >= miniDots.Count) return;
@@ -541,6 +570,7 @@ namespace Khaleej
             if (g.waypoint.HasValue) MDot(g.waypoint.Value.x, g.waypoint.Value.y, new Color(.95f, .2f, .2f), 10, true);
             for (int i = k; i < miniDots.Count; i++) if (miniDots[i].gameObject.activeSelf) miniDots[i].gameObject.SetActive(false);
             miniArrow.SetAsLastSibling();
+            if (miniNorth != null) miniNorth.SetAsLastSibling();
         }
 
         /// UI rotation (degrees, counter-clockwise) for an arrow pointing along game heading a on a north-up map.

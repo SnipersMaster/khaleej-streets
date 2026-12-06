@@ -1,0 +1,2968 @@
+; Khaleej Streets - Arabic translation (English<TAB>Arabic, one per line).
+; # stands for a number (#1, #2... to reorder), {} for a name or other changing text ({0}, {1}... to reorder).
+; Edit freely: a line that is missing just leaves that text in English. Lines starting with ; are notes.
+# a session	# للجلسة
+# black points	# نقاط سوداء
+# board hire	# إيجار اللوح
+# boat hire	# إيجار القارب
+# clays from the trap houses	# أطباق من منصات الرماية
+# days without a licence	# أيام بدون رخصة
+# deliveries	# توصيلات
+# deliveries tonight	# توصيلات الليلة
+# each	# للواحد
+# entry, # to the winner	# رسوم الدخول، # للفائز
+# fee	# رسوم
+# fine	# مخالفة
+# fitness from every workout	# لياقة من كل تمرين
+# for bronze	# للبرونزية
+# health	# صحة
+# health on every camp meal	# صحة مع كل وجبة في المخيم
+# health, eases hunger	# صحة، يخفف الجوع
+# hours	# ساعات
+# laps	# لفات
+# laps against # rivals	# لفات ضد # منافسين
+# left	# متبقي
+# less crash damage	# ضرر أقل في الحوادث
+# litres	# لتر
+# of shell	# من المحار
+# on	# على
+# on Desert Lions to score next	# على أسود الصحراء ليسجلوا الهدف التالي
+# on Gulf Hawks to score next	# على صقور الخليج ليسجلوا الهدف التالي
+# points	# نقاط
+# points in # s	# نقاط في # ث
+# rounds at # m	# جولات على # م
+# runs	# جولات
+# runs (#x# only)	# جولات (#x# فقط)
+# shells each	# محارات لكل واحد
+# speed on sand	# سرعة على الرمل
+# stars	# نجوم
+% fuel left	% وقود متبقٍ
+% in the tank	% في الخزان
+% of the light	% من الضوء
+(# stars)	(# نجوم)
+(incl. $	(يشمل $
+(short by $	(ينقصك $
+(with tip)	(مع البقشيش)
+) are yours	) لك
+*cough cough*	*كح كح*
++speed	+سرعة
+, NO LEGS	، بدون أرجل
+, Takaful	، تكافل
+, Takaful $	، تكافل $
+, arms	، الذراعين
+, day	، اليوم
+, home utilities	، خدمات المنزل
+, licensed bar	، بار مرخّص
+, no alcohol	، بدون كحول
+1979 Corniche saloon	كورنيش صالون 1979
+360 Mall	مول 360
+= slow & float	= بطء وطفو
+= speed bar	= شريط السرعة
+A # Corniche saloon is beside you	سيارة كورنيش صالون # بجانبك
+A Dar Shas # pickup is beside you	بيك أب دار شاص # بجانبك
+A Jabal #x# is beside you	جبل #x# بجانبك
+A Nahla hatchback is beside you	هاتشباك نحلة بجانبك
+A Najdi retro #x# is beside you	نجدي كلاسيكي #x# بجانبك
+A Najm Majlis # is beside you	نجم مجلس # بجانبك
+A Rahhal expedition is beside you	رحّال إكسبديشن بجانبك
+A Rimal utility is beside you	رمال يوتيليتي بجانبك
+A Safar # van is beside you	فان سفر # بجانبك
+A Sahel double cab is beside you	ساحل غمارتين بجانبك
+A Sahm Badia VTC on balloon tyres is beside you	سهم بادية VTC بإطارات بالون بجانبك
+A Saqr GT-R is parked beside you	صقر GT-R واقفة بجانبك
+A Sarab desert hypercar is beside you	سراب الصحراوية الخارقة بجانبك
+A Shurta Interceptor is beside you	دورية شرطة اعتراض بجانبك
+A Wadi soft-top is beside you	وادي سوفت توب بجانبك
+A black Dar Sultan VXR with the Wasta strobe is beside you	دار سلطان VXR سوداء مع فلاشر الواسطة بجانبك
+A company truck is waiting for you	شاحنة الشركة بانتظارك
+A customer is waving at the	زبون يلوّح لـ
+A driver picks you up where you stand.	السائق يأخذك من مكانك.
+A fuel truck is on its way	شاحنة وقود في الطريق
+A full tank costs $	تعبئة الخزان كاملاً بـ $
+A nod from the qanun player	إيماءة من عازف القانون
+A pearl	لؤلؤة
+A ranger reported your camp	حارس المحمية أبلغ عن مخيمك
+A round of karak for your table	جولة كرك لطاولتك
+A session costs #	الجلسة بـ #
+A shamal is blowing in	رياح الشمال قادمة
+A tow truck dropped your	شاحنة السحب أنزلت
+A trained saker falcon is waiting at the falconry camp	صقر حر مدرّب ينتظرك في مخيم الصقارة
+A truck is on its way	شاحنة في الطريق
+A unit is already on its way.	الدورية في الطريق بالفعل.
+ATM	صراف آلي
+Abu	أبو
+Abu Dhabi	أبوظبي
+Abu Fahad	أبو فهد
+Abu Jassim	أبو جاسم
+Abu Jassim's chop-shop	تشليح أبو جاسم
+Acceleration	التسارع
+Accept	قبول
+Accessories	إكسسوارات
+Accident!	حادث!
+Activities	الأنشطة
+Activity	نشاط
+Activity abandoned	تم ترك النشاط
+Add	إضافة
+Adhan	الأذان
+Adliya	العدلية
+Adliya Nights	ليالي العدلية
+Ads	إعلانات
+Advert break	فاصل إعلاني
+Agal	عقال
+Ahlan	أهلاً
+Ahlan cousin	أهلاً يا ولد العم
+Ain Dubai	عين دبي
+Air	هواء
+Air down your tyres	نفّس الإطارات
+Al Ain Oasis	واحة العين
+Al Andalus	الأندلس
+Al Balad	البلد
+Al Baleed ruins	آثار البليد
+Al Barsha	البرشاء
+Al Bateen	البطين
+Al Batha	البطحاء
+Al Bidya Mosque	مسجد البدية
+Al Dafna	الدفنة
+Al Dahariz	الدهاريز
+Al Diwaniya Sports Café	مقهى الديوانية الرياضي
+Al Fahidi Fort	قلعة الفهيدي
+Al Fahidi Historical District	حي الفهيدي التاريخي
+Al Faisaliah Tower	برج الفيصلية
+Al Ghubra	الغبرة
+Al Haffa	الحافة
+Al Hamra	الحمراء
+Al Hamra Tower	برج الحمراء
+Al Hilal	الهلال
+Al Hisn	الحصن
+Al Jahili Fort	قلعة الجاهلي
+Al Jalali Fort	قلعة الجلالي
+Al Khalidiyah	الخالدية
+Al Khobar Water Tower	برج مياه الخبر
+Al Khuwair	الخوير
+Al Koot Fort	قلعة الكوت
+Al Malaz	الملز
+Al Markaziyah	المركزية
+Al Marmoom desert reserve	محمية المرموم الصحراوية
+Al Maryah	المارية
+Al Mughsail Beach	شاطئ المغسيل
+Al Murabba	المربع
+Al Mushrif	المشرف
+Al Nahyan	آل نهيان
+Al Nakheel	النخيل
+Al Qouf	القوف
+Al Quoz	القوز
+Al Rawdah	الروضة
+Al Saada	السعادة
+Al Sadd	السد
+Al Safa	الصفا
+Al Shati	الشاطئ
+Al Soudah cable car	تلفريك السودة
+Al Sulimaniyah	السليمانية
+Al Waab	الوعب
+Al Wadi	الوادي
+Al Yasmin	الياسمين
+Al Zahiyah	الزاهية
+Al Zahra	الزهراء
+Al Zubarah Fort	قلعة الزبارة
+Al-Ahsa Oasis	واحة الأحساء
+Al-Balad old town	البلد القديمة
+Al-Khaleej Garage	كراج الخليج
+Al-Rahma Floating Mosque	مسجد الرحمة العائم
+AlUla canyons	أخاديد العُلا
+Alcohol is on the Bar menu	الكحول في قائمة البار
+All	الكل
+All # drones down	تم إسقاط كل الطائرات المسيّرة (#)
+All Hemmah clothes and equipment unlocked	تم فتح كل ملابس ومعدات همّة
+All contraband reported	تم الإبلاغ عن كل المهربات
+All four tyres are fine	الإطارات الأربعة سليمة
+All landmarks	كل المعالم
+All parts found!	تم العثور على كل القطع!
+All plates down	تم إسقاط كل الأطباق
+All transactions (	كل العمليات (
+All units, maximum force	جميع الدوريات، أقصى قوة
+All-terrain tyres	إطارات لكل الطرق
+Almost empty	شبه فارغ
+Alo	ألو
+Ambient	الأجواء
+Ambulance	الإسعاف
+Amwaj island villa	فيلا جزر أمواج
+An Emir luxury SUV is beside you	أمير الفاخرة بجانبك
+Anaqa	أناقة
+Anaqa boutique	بوتيك أناقة
+Anaqa boutiques carry the full bisht collection.	بوتيكات أناقة فيها تشكيلة البشوت كاملة.
+Another workout	تمرين آخر
+Answer	رد
+Any work for me today?	فيه شغل لي اليوم؟
+Anything else you drive belongs to someone, and they will report it stolen	أي سيارة ثانية تسوقها لها صاحب، وراح يبلّغ إنها مسروقة
+Apartment block	عمارة سكنية
+Arabic coffee & dates	قهوة عربية وتمر
+Arabic coffee and dates	قهوة عربية وتمر
+Arabic fade	تدريج عربي
+Arad Fort	قلعة عراد
+Arak	عرق
+Arak with water and ice	عرق مع ماء وثلج
+Are you trying to kill us?	تبي تذبحنا؟
+Armour	تدريع
+Arms Outstretched in Red Stripes	أذرع ممدودة بخطوط حمراء
+Arrested	تم القبض عليك
+Arrived	وصلت
+Arrived safe	وصلت بالسلامة
+Arriving	على وشك الوصول
+Asir highlands	مرتفعات عسير
+Ask for the next dancer	اطلب الراقصة التالية
+Ask the mechanic	اسأل الميكانيكي
+Aspire Torch	برج الشعلة
+Asr	العصر
+At-Turaif, Diriyah	حي الطريف، الدرعية
+Athletic body	جسم رياضي
+Atlantis The Palm	أتلانتس النخلة
+Auto (	تلقائي (
+Aviator style	ستايل طيار
+Awqad	عوقد
+Azure Floral Silhouette	ظل زهري لازوردي
+BAYT	بيت
+BISHT	بشت
+Bab Al Bahrain	باب البحرين
+Back in harbour	رجعنا للميناء
+Back in your thobe	رجعت لثوبك
+Back to the bottom for another run	ارجع للأسفل لجولة ثانية
+Badly hurt in an accident	إصابة بليغة في حادث
+Bahla Fort	قلعة بهلا
+Bahrain Fort	قلعة البحرين
+Bahrain World Trade Center	مركز البحرين التجاري العالمي
+Bail out	اقفز
+Bailed out!	قفزت!
+Balance	الرصيد
+Bar	البار
+Barzan Towers	أبراج برزان
+Bausher	بوشر
+Beard	اللحية
+Beaten on the strip	انهزمت في الحلبة
+Bedu 70 classic 4x4	بدو 70 كلاسيك دفع رباعي
+Beige	بيج
+Best run	أفضل جولة
+Bet on	راهن على
+Bet on who scores next	راهن على من يسجل الهدف التالي
+Bet placed	تم الرهان
+Better grip and sharper steering	تماسك أفضل وتوجيه أدق
+Big tread	نقشة كبيرة
+Bin Mahmoud	بن محمود
+Bird's-eye view	منظر علوي
+Bisht	بشت
+Bisht cloak	عباءة البشت
+Black	أسود
+Black bisht	بشت أسود
+Black cap	كاب أسود
+Black cord ring	عقال أسود
+Black goat-hair tent	بيت شعر أسود
+Black points	النقاط السوداء
+Black track pants	بنطلون رياضي أسود
+Black trainers	حذاء رياضي أسود
+Blocks	بلوكات
+Blue	أزرق
+Blueberry ice	توت أزرق مثلج
+Bneid Al Gar	بنيد القار
+Board #	اللوح #
+Body kit	بودي كت
+Bogged!	غرّزت!
+Book a Taws'eel ride and leave	احجز مشوار توصيل وامشِ
+Boost	تعزيز
+Boost button	زر التعزيز
+Border security zone	منطقة أمن الحدود
+Bought	تم الشراء
+Boutique	بوتيك
+Boxing bag	كيس ملاكمة
+Boxing gloves	قفازات ملاكمة
+Boxing workouts # more effective	تمارين الملاكمة أفعل بـ #
+Brake	فرامل
+Brakes	الفرامل
+Bravo	برافو
+Break in	اقتحام
+Breathable training top	تيشيرت تمرين يتنفس
+Breathes clean air in sandstorms	هواء نظيف في العواصف الرملية
+Brew Arabic coffee with cardamom	سوِّ قهوة عربية بالهيل
+Brew gahwa	سوِّ قهوة
+Brewing, cooking, a fire or resting here will bring the police	القهوة أو الطبخ أو النار أو الراحة هنا بتجيب الشرطة
+Bring a car to the strip	جيب سيارة للحلبة
+Bring a pickup, #x# or truck	جيب بيك أب أو #x# أو شاحنة
+Bring an SUV or pickup with four-wheel drive	جيب سيارة دفع رباعي أو بيك أب
+Bring an SUV or pickup, tuned at Al-Khaleej Garage	جيب دفع رباعي أو بيك أب معدّل في كراج الخليج
+Bring them back to the	رجّعهم إلى
+Bring them to Abu Jassim	ودّهم لأبو جاسم
+Broke into a car	اقتحمت سيارة
+Bronze	برونزي
+Brought to your window	يوصلك للشباك
+Brown	بني
+Brown bisht	بشت بني
+Browse	تصفح
+Building	مبنى
+Builds fitness and strength, burns a little weight.	يبني اللياقة والقوة، ويحرق شوية وزن.
+Bull bar	صدام حماية
+Bullseye	في الصميم
+Bur Dubai	بر دبي
+Burj Al Arab	برج العرب
+Burj Khalifa	برج خليفة
+Burj pad	مهبط البرج
+Burns the most weight	يحرق أكثر وزن
+Bus route	خط الباص
+Bus stop	موقف باص
+Business Bay	الخليج التجاري
+Busy	مشغول
+Buy	شراء
+Buy a training top, shorts and trainers at Hemmah	اشترِ تيشيرت تمرين وشورت وحذاء رياضي من همّة
+Buy a training top, shorts or track pants, and trainers at a Hemmah store	اشترِ تيشيرت تمرين وشورت أو بنطلون رياضي وحذاء رياضي من فرع همّة
+Buy firewood at Rahhal	اشترِ حطب من رحّال
+Buy level	اشترِ المستوى
+Buy one below.	اشترِ واحد تحت.
+Buy provisions at Rahhal	اشترِ مؤونة من رحّال
+Buzz & line-up	حلاقة قصيرة وتحديد
+CHEAT ACTIVATED	تم تفعيل الغش
+Caffeine kicks in	الكافيين بدأ يشتغل
+Café	مقهى
+Call connected	تم الاتصال
+Call failed	فشل الاتصال
+Calls	المكالمات
+Camel bisht	بشت جملي
+Camel race entry	رسوم سباق الهجن
+Camel race track	ميدان سباق الهجن
+Camera ticket	مخالفة كاميرا
+Camp	المخيم
+Camp chairs & log bench	كراسي مخيم ومقعد خشب
+Camp lanterns	فوانيس المخيم
+Camping	التخييم
+Camping at a landmark	التخييم عند معلم
+Camping gear (izba tent, dallah, stove, firewood) is sold at Rahhal shops.	معدات التخييم (خيمة عزبة، دلة، موقد، حطب) تُباع في محلات رحّال.
+Camping in a protected reserve	التخييم في محمية
+Camping inside the city	التخييم داخل المدينة
+Camping kit	عدة التخييم
+Cancel	إلغاء
+Cancel ride	إلغاء المشوار
+Cancel the job to stop it	ألغِ المهمة لإيقافها
+Cancellation fee #	رسوم الإلغاء #
+Caps	كابات
+Car delivered	تم تسليم السيارة
+Car destroyed	السيارة تدمرت
+Car parked in your garage	السيارة في كراجك
+Car pickup	استلام سيارة
+Car released	تم الإفراج عن السيارة
+Car repaired	تم إصلاح السيارة
+Car reported stolen	تم الإبلاغ عن سرقة السيارة
+Carbon running shoes	حذاء جري كربون
+Cardamom coffee from the dallah	قهوة بالهيل من الدلة
+Careful with the cargo!	انتبه للحمولة!
+Cargo condition	حالة الحمولة
+Cargo loaded	تم تحميل الحمولة
+Carjack	سرقة سيارة
+Carjacking	سرقة سيارة بالإكراه
+Carries rooftop tent and camping gear	يحمل خيمة سقف ومعدات تخييم
+Carry # provisions instead of #	احمل # مؤونة بدل #
+Cast	ارمِ
+Castle	قلعة
+Caught at	انمسكت عند
+Caught stealing in the Sanayia	انمسكت تسرق في الصناعية
+Champagne	شمبانيا
+Champagne for the table	شمبانيا للطاولة
+Change back to my thobe	رجّعني لثوبي
+Changing your look can shake off the police, if none of them saw you come in.	تغيير شكلك ممكن يضيّع الشرطة، إذا ما شافك أحد منهم وأنت داخل.
+Charcoal	فحمي
+Charcoal mangal grill	منقل فحم
+Chats	المحادثات
+Cheaper than the platform rack	أرخص من رف المنصة
+Check Mirsal for work	شيّك مرسال للشغل
+Checkpoint	نقطة تفتيش
+Checkpoint saved	تم حفظ نقطة التقدم
+Checkpoint!	نقطة تفتيش!
+Chicken shawarma	شاورما دجاج
+Chips Oman sandwich	ساندويش شيبس عمان
+Choose a hunt	اختر رحلة صيد
+Choose a ride	اختر مشوار
+Choose a workout	اختر تمرين
+Chop-shop	التشليح
+Chrome	كروم
+Chubby	ممتلئ
+Cities	المدن
+City Centre Bahrain	سيتي سنتر البحرين
+City bus	باص المدينة
+City centre	وسط المدينة
+City taxi	تاكسي المدينة
+City tour	جولة في المدينة
+Civil Defence	الدفاع المدني
+Civil Defence on scene	الدفاع المدني في الموقع
+Classic	كلاسيك
+Classic and sharp	كلاسيكي وأنيق
+Clean edge-up	تحديد نظيف
+Clean shave	حلاقة على الصفر
+Clear	صافي
+Clear GPS	مسح الملاحة
+Clear glass	زجاج شفاف
+Clear route	مسح المسار
+Clear skies	سماء صافية
+Clipped a lamppost	صدمت عمود إنارة
+Clock	الساعة
+Close	إغلاق
+Closed	مغلق
+Closed for prayer	مغلق للصلاة
+Closing time	وقت الإغلاق
+Clothes	ملابس
+Clouds gather	الغيوم تتجمع
+Coffee & tea	قهوة وشاي
+Coffee and kunafa	قهوة وكنافة
+Cold water	ماء بارد
+Collarless, long tarboosh tassel	بدون ياقة، بكركوشة طويلة
+Collect	استلم
+Comfort	كمفورت
+Comfort bonus	مكافأة الراحة
+Compact winch	ونش صغير
+Condition	الحالة
+Cone	قمع
+Consumables	مستهلكات
+Contacts	جهات الاتصال
+Continue for	استمر لمسافة
+Continue from here next time	كمّل من هنا المرة الجاية
+Contraband reported	تم الإبلاغ عن المهربات
+Cook kabsa	اطبخ كبسة
+Cook kabsa from provisions	اطبخ كبسة من المؤونة
+Cooking	الطبخ
+Cooking & tools	الطبخ والأدوات
+Cooler box	ثلاجة رحلات
+Coral coast reserve	محمية الساحل المرجاني
+Corniche	الكورنيش
+Corniche Lights	أضواء الكورنيش
+Corniche Nights Café	مقهى ليالي الكورنيش
+Court fine	غرامة المحكمة
+Cousin	ولد العم
+Cream	كريمي
+Credits	الشكر والتقدير
+Criss-Cross Pink Marble Mini Dress	فستان قصير رخامي وردي متقاطع
+Curls with a fade	كيرلي مع تدريج
+Curly top fade	تدريج مع كيرلي فوق
+Cut	القصّة
+DESERT LIONS	أسود الصحراء
+DESERT SHOOTING RANGE	ميدان الرماية الصحراوي
+DING!	دينغ!
+DNF	لم يكمل
+DRIVING LICENCE	رخصة القيادة
+Dallah & finjan set	طقم دلة وفناجيل
+Damaged public property	إتلاف ممتلكات عامة
+Dancer request	طلب راقصة
+Dar Shas	دار شاص
+Dar Shas 70 pickup	بيك أب دار شاص 70
+Dar Sultan	دار سلطان
+Dar Sultan VXR	دار سلطان VXR
+Dark #	غامق #
+Dasman	دسمان
+Dawn	الفجر
+Day	اليوم
+Deal?	اتفقنا؟
+Dealership	المعرض
+Decline	رفض
+Declined	مرفوض
+Deira	ديرة
+Delicious	لذيذ
+Deliver to	وصّل إلى
+Deliver to the	وصّل إلى
+Delivered	تم التوصيل
+Delivered beside you	وصلت جنبك
+Deliveries and sightseeing bonuses will show here.	التوصيلات ومكافآت المعالم بتظهر هنا.
+Delivery	توصيل
+Delivery #	توصيل #
+Desert	الصحراء
+Desert Lions	أسود الصحراء
+Desert Rose cocktail	كوكتيل وردة الصحراء
+Desert camp	مخيم صحراوي
+Desert drag strip	حلبة التسارع الصحراوية
+Desert electronic	إلكتروني صحراوي
+Desert near	صحراء قرب
+Desert sand	رمل الصحراء
+Desert shooting range	ميدان الرماية الصحراوي
+Dhofar Mountains	جبال ظفار
+Dhow	سفينة شراعية
+Dhow #	سفينة #
+Dhow fishing & pearl diving	صيد السمك والغوص على اللؤلؤ بالسفينة
+Dhow hire	إيجار السفينة
+Dhow trip	رحلة سفينة
+Dhuhr	الظهر
+Dialled	تم الاتصال بـ
+Diplomatic Area	المنطقة الدبلوماسية
+Diplomatic quarter estate	قصر الحي الدبلوماسي
+Diriyah	الدرعية
+Discovered	مكتشف
+Ditched in the sea	غرقت في البحر
+Diwan limousine	ليموزين ديوان
+Diwan limousine with chauffeur	ليموزين ديوان مع سائق
+Do it	سوّها
+Do not use hazard lights while moving.	لا تستخدم الإشارات التحذيرية وأنت ماشي.
+Doha	الدوحة
+Doha Tower	برج الدوحة
+Dome tent & sleeping bag	خيمة قبة وكيس نوم
+Done	تم
+Doors closing	الأبواب تتسكر
+Double apple	تفاحتين
+Down	أسفل
+Down you go	انزل
+Downtown	وسط البلد
+Drag race	سباق تسارع
+Drag race bet	رهان سباق التسارع
+Drag slicks	إطارات سباق
+Drag to move	اسحب للتحريك
+Draught lager	بيرة سحب
+Drift chain ×	سلسلة تفحيط ×
+Drift through the # rings for ×#	فحّط خلال # حلقات لمضاعف ×#
+Drink driving	القيادة تحت تأثير الكحول
+Drink water	اشرب ماء
+Drinks	المشروبات
+Drive	سُق
+Drive a car into your driveway and press F to park it here.	ادخل بسيارة للممر واضغط F عشان توقفها هنا.
+Drive it to Al-Khaleej Garage	وديها كراج الخليج
+Drive out	اطلع بالسيارة
+Drive out to open desert.	اطلع للصحراء المفتوحة.
+Drive safely.	قُد بأمان.
+Drive to the start line and stop	روح لخط البداية ووقف
+Drive-throughs serve around the clock	خدمة السيارات شغالة على مدار الساعة
+Driver could not reach you	السائق ما قدر يوصلك
+Driver on the way in a	السائق في الطريق بسيارة
+Driving a car reported stolen	تسوق سيارة مبلّغ عن سرقتها
+Driving it now	تسوقها الحين
+Driving now means arrest.	السواقة الحين يعني القبض عليك.
+Driving with a suspended licence	السواقة برخصة موقوفة
+Drone hunt	صيد الطائرات المسيّرة
+Drone hunt over	انتهى صيد الطائرات المسيّرة
+Drone takedown	إسقاط طائرة مسيّرة
+Drop him at	نزّله عند
+Drop the guest at	نزّل الضيف عند
+Drum solo request	طلب صولو طبل
+Drunk	سكران
+Dubai	دبي
+Dubai Creek	خور دبي
+Dubai Frame	برواز دبي
+Dubai Marina	دبي مارينا
+Dubai Miracle Garden	حديقة دبي المعجزة
+Dug in!	غرّزت!
+Dump truck	قلّاب
+Dune	الكثيب
+Dune bashing	التطعيس
+Dune bashing needs a #x#	التطعيس يبي سيارة #x#
+Dune bashing tours	رحلات التطعيس
+Dune bashing!	تطعيس!
+Dune tour	جولة الكثبان
+Dunes at Dawn	كثبان الفجر
+Dust	غبار
+Dust storm warning	تحذير من عاصفة غبار
+EMPTY	فارغ
+EXPLORER	مستكشف
+Earned	المكتسب
+Easy, take smaller puffs	على راحتك، خذ أنفاس أصغر
+Eat first, or you will get little out of it.	كُل أول، وإلا ما بتستفيد كثير.
+Eat something or you will collapse	كُل شي وإلا بتطيح
+Edge of the World	حافة العالم
+Elephant Rock	صخرة الفيل
+Emerald	زمردي
+Emir SUV	أمير SUV
+Emir luxury SUV	أمير SUV الفاخرة
+Emirates Palace	قصر الإمارات
+Emirati kandura	كندورة إماراتية
+Emirati wrapped ghutra	غترة إماراتية ملفوفة
+Empty	فارغ
+Empty Quarter	الربع الخالي
+Empty Quarter dunes	كثبان الربع الخالي
+Empty net	المرمى فاضي
+Energy	الطاقة
+Energy #	الطاقة #
+Engine	المحرك
+Engine flooded	المحرك غرق
+Engine restarted	المحرك اشتغل من جديد
+Engine, tyres, armour, nitro	المحرك، الإطارات، التدريع، النيترو
+Enter	دخول
+Enter a number	اكتب رقم
+Enter home	ادخل البيت
+Equipment	المعدات
+Every Zahi and Anaqa item is in your wardrobe	كل قطع زاهي وأناقة في خزانتك
+Everyday Gulf style	ستايل خليجي يومي
+Everyday gym shoes	حذاء نادي يومي
+Everyone climbs out shaken	الكل نزل مرعوب
+Exhausted	مرهق
+Explore	استكشف
+FIT	لياقة
+FLAT	بنشر
+FM	إف إم
+FOOD	أكل
+FUEL	وقود
+Fabric colour	لون القماش
+Fahad Logistics	فهد للخدمات اللوجستية
+Fajr	الفجر
+Falafel wrap	لفافة فلافل
+Falaj	فلج
+Falcon	صقر
+Falcon hunt	صيد بالصقر
+Falconry	الصقارة
+Falconry camp	مخيم الصقارة
+Falcons	الصقور
+Family villa	فيلا عائلية
+Fare $	الأجرة $
+Farm	مزرعة
+Fast on asphalt, poor in sand	سريعة على الإسفلت، ضعيفة في الرمل
+Faster traffic wants to pass	سيارات أسرع تبي تتجاوز
+Fed	شبعان
+Fill the tank at the	عبّي الخزان في
+Fill up $	عبّي $
+Find the client's	دوّر سيارة العميل
+Find them in the Sanayia (industrial areas)	تلقاهم في الصناعية (المناطق الصناعية)
+Fine	مخالفة
+Fine $	مخالفة $
+Finish or cancel your current job before parking or swapping cars.	خلّص أو ألغِ مهمتك قبل ما توقف أو تبدّل السيارات.
+Finish the call first	خلّص المكالمة أول
+Finish your current job first	خلّص مهمتك الحالية أول
+Finish your job first	خلّص مهمتك أول
+Finish!	النهاية!
+Fire	نار
+Firewood	حطب
+First week costs $	الأسبوع الأول بـ $
+First-person view	منظر السائق
+Fit	ركّب
+Fit a heavy-duty winch at Al-Khaleej Garage (Overland tab)	ركّب ونش ثقيل في كراج الخليج (قسم الرحلات البرية)
+Fit one at Al-Khaleej Garage (#x#s)	ركّب واحد في كراج الخليج (سيارات #x#)
+Fit one at Al-Khaleej Garage (Style tab)	ركّب واحد في كراج الخليج (قسم الستايل)
+Fitness	اللياقة
+Fitness +	اللياقة +
+Fitness watch	ساعة رياضية
+Fix the engine, body and smoke	صلّح المحرك والهيكل والدخان
+Flash	فلاش
+Flash slow cars out of the fast lane (L)	فلّش للسيارات البطيئة في المسار السريع (L)
+Flashed from behind	فلّش لك أحد من ورا
+Flight abandoned	تم ترك الطيران
+Floor it	دعس
+Fly #	طِر #
+Fly down to mark it	انزل بالطيران عشان تعلّمه
+Fly your falcon and knock # surveillance drones out of the sky	طيّر صقرك وأسقط # طائرات مراقبة
+Fly your falcon low over the desert to find # buried stashes	طيّر صقرك منخفض فوق الصحراء ولقِّ # مخابئ مدفونة
+Fog	ضباب
+Fog alert	تنبيه ضباب
+Fog rolling in	الضباب جاي
+Fold-out rooftop tent	خيمة سقف قابلة للطي
+Follow the blue route	اتبع المسار الأزرق
+Food	أكل
+Food delivered wherever you are	أكل يوصلك وين ما كنت
+Foot	مشي
+For sale	للبيع
+For the gym you still need	للنادي لسا تحتاج
+Formal occasions	المناسبات الرسمية
+Fort	قلعة
+Fragile delivery	توصيل قابل للكسر
+Free	مجاني
+Free mansion	قصر مجاني
+Fresh coals	فحم جديد
+Fresh drinking water	ماء شرب نظيف
+Fresh lemon-mint	ليمون ونعناع طازج
+Fresh mango juice	عصير مانجو طازج
+Fresh paint	صبغ جديد
+Friday	الجمعة
+Fringe forward	غرّة لقدام
+From the jerry can	من الجالون
+Front majlis table	طاولة المجلس الأمامية
+Front-mount intercooler	إنتركولر أمامي
+Fruit platter	صحن فواكه
+Fuel	الوقود
+Fuel delivered	تم توصيل الوقود
+Fuel delivery #	توصيل وقود #
+Fuel delivery booked	تم حجز توصيل الوقود
+Fuel delivery on the way…	توصيل الوقود في الطريق…
+Fuel delivery refund	استرجاع مبلغ توصيل الوقود
+Fuel station	محطة وقود
+Fuel tanker	صهريج وقود
+Fuel truck on the way	شاحنة الوقود في الطريق
+Fuel warning light	لمبة تحذير الوقود
+Full	ممتلئ
+Full #!	# كامل!
+Full Rahhal camping kit packed	عدة تخييم رحّال كاملة جاهزة
+Full health	صحة كاملة
+Full repair	إصلاح كامل
+Full steel front bumper with hoop, tow points and lights	صدام أمامي حديد كامل مع قوس ونقاط سحب وأنوار
+Full tank	خزان ممتلئ
+Full wardrobe	خزانة كاملة
+Full, neatly shaped and lined	كاملة ومرتبة ومحددة
+Full-size spare on a steel swing arm	إطار احتياطي كامل على ذراع حديد
+Fully kitted Bedu # beside you	بدو # مجهزة بالكامل بجانبك
+Fully rested	مرتاح تماماً
+GO!	انطلق!
+GPS	الملاحة
+GPS route	مسار الملاحة
+GULF HAWKS	صقور الخليج
+Gahwa with dates	قهوة مع تمر
+Gallop	اركض
+Game loaded	تم تحميل اللعبة
+Game saved	تم حفظ اللعبة
+Garage	الكراج
+Garage (G)	الكراج (G)
+Garrett twin-turbo kit	طقم تيربو مزدوج غاريت
+Gas stove & qidr pot	موقد غاز وقدر
+Gate	بوابة
+Gear rides on your roof rack or in a pickup bed	العدة تنحمل على رف السقف أو في صندوق البيك أب
+Get in	اركب
+Get in a car first	اركب سيارة أول
+Get it to a garage before it dies	وديها الكراج قبل لا تموت
+Get out	انزل
+Get out first	انزل أول
+Get out of the water	اطلع من الماي
+Get some health back first	استرجع شوية صحة أول
+Get treated	تعالج
+Get within # m	قرّب لمسافة # م
+Gift from a rich uncle	هدية من عم غني
+Gin & tonic	جن وتونيك
+Gin and tonic	جن وتونيك
+Go	انطلق
+Go back for it	ارجع له
+Go in	ادخل
+Gold	ذهبي
+Gold mirror	مرآة ذهبية
+Golden Hour in Muscat	الساعة الذهبية في مسقط
+Golden hour	الساعة الذهبية
+Good effort	مجهود حلو
+Good luck	بالتوفيق
+Good off-road	ممتازة على الطرق الوعرة
+Good stride	خطوة ممتازة
+Got it	تمام
+Grab karak, coffee or a shawarma	خذ كرك أو قهوة أو شاورما
+Grape & mint	عنب ونعناع
+Graphics	الرسوميات
+Great workout!	تمرين ممتاز!
+Green	أخضر
+Grey	رمادي
+Grey track pants	بنطلون رياضي رمادي
+Grill meat	شوي لحم
+Grill meat over firewood	شوي لحم على الحطب
+Grooming	العناية
+Gudaibiya	القضيبية
+Gulf	الخليج
+Gulf Hawks	صقور الخليج
+Gulf Hawks vs Desert Lions on the big screen	صقور الخليج ضد أسود الصحراء على الشاشة الكبيرة
+Gulf landmarks	معالم الخليج
+Gulf road mansion	قصر شارع الخليج
+Gum & mint	مستكة ونعناع
+Gum & mint (mastic)	مستكة ونعناع
+Gunmetal	رصاصي
+Gym	النادي
+HUD	الواجهة
+HUD size	حجم الواجهة
+Habibi, it is Umm Saad	حبيبي، أنا أم سعد
+Hair shows when you wear no headwear.	الشعر يبين إذا ما لبست شي على راسك.
+Haircuts	قصات الشعر
+Hajar Mountains	جبال الحجر
+Hamdaniya wrap	لفة حمدانية
+Hand-embroidered cap	طاقية مطرزة يدوياً
+Handling	التحكم
+Hard landing!	هبوط قوي!
+Hard-shell rooftop tent	خيمة سقف صلبة
+Hatta Dam	سد حتا
+Haul banked	تم إيداع الحصيلة
+Hawalli	حولي
+Hazy	مغبر
+Heading to	متجه إلى
+Headwear	غطاء الرأس
+Heal $	علاج $
+Health	الصحة
+Health #	الصحة #
+Health, hunger and car fully restored	الصحة والجوع والسيارة رجعت كاملة
+Heavy	ثقيل
+Heavy body	جسم ثقيل
+Heavy cargo	حمولة ثقيلة
+Heavy pursuit, they want you off the road	مطاردة شديدة، يبونك تطلع من الطريق
+Heavy-duty winch	ونش ثقيل
+Hegra Tombs	مقابر الحجر
+Heli	هليكوبتر
+Heliport	مهبط الهليكوبتر
+Hello	هلا
+Hemmah	همّة
+Hemmah sportswear	همّة للملابس الرياضية
+Hide	إخفاء
+Hide menu	إخفاء القائمة
+High	عالي
+High-beam flash	فلاش الضوء العالي
+High-beam flasher	فلاشر الضوء العالي
+Hit a	صدمت
+Hit a camel	صدمت جمل
+Hit a pedestrian	صدمت شخص
+Hold	اضغط مطولاً
+Hold N (or the Nitro button) for a burst of speed	اضغط N مطولاً (أو زر النيترو) لدفعة سرعة
+Hold N or tap Nitro	اضغط N مطولاً أو اضغط نيترو
+Home	البيت
+Home for sale	بيت للبيع
+Hood heat vent	فتحة حرارة الكبوت
+Hoora	الحورة
+Hospital	المستشفى
+Hospital bill	فاتورة المستشفى
+Hospital bill #	فاتورة المستشفى #
+Hospital treatment	علاج في المستشفى
+Hot karak and chapati for	كرك حار وجباتي لـ
+Hot towel and a straight razor	فوطة حارة وموس
+House red	أحمر البيت
+House red wine	نبيذ أحمر البيت
+Hummus & warm bread	حمص مع خبز حار
+Hummus and bread	حمص وخبز
+Hunger	الجوع
+Hungry	جوعان
+Hungry?	جوعان؟
+Hunt complete	اكتمل الصيد
+Hunt over	انتهى الصيد
+Hunt rival drones	اصطد طائرات المنافسين
+I gave it to someone else.	عطيتها أحد ثاني.
+I have cargo waiting.	عندي حمولة تنتظر.
+I need a driver.	أحتاج سايق.
+I need your help.	أحتاج مساعدتك.
+Idents	فواصل المحطة
+Idle	خامل
+Imported beer	بيرة مستوردة
+Imported bottled beer	بيرة مستوردة بالقنينة
+Imported racing ECU	كمبيوتر سباق مستورد
+Impound release	الإفراج من الحجز
+Impounded	محجوزة
+In the car	في السيارة
+In the dome tent	في الخيمة القبة
+In the izba tent	في خيمة العزبة
+In the locker room	في غرفة الملابس
+In the rooftop tent	في خيمة السقف
+Includes glove, hood and training	يشمل القفاز والبرقع والتدريب
+Industrial Area	المنطقة الصناعية
+Insurance cancelled	تم إلغاء التأمين
+Insure $	أمّن $
+Insured	مؤمّنة
+Insured ✓	مؤمّنة ✓
+Interceptors deployed	تم إطلاق دوريات الاعتراض
+Isha	العشاء
+It was not insured	ما كانت مؤمّنة
+Ithra	إثراء
+Izba & camp	عزبة ومخيم
+Izba tent (bait al-sha'ar)	خيمة عزبة (بيت الشعر)
+Jabal #x#	جبل #x#
+Jabal 4x4	جبل دفع رباعي
+Jabreen Castle	قلعة جبرين
+Jabriya	الجابرية
+Jebel Jais	جبل جيس
+Jebel Shams canyon	أخدود جبل شمس
+Jebel Shams paragliding	الطيران الشراعي في جبل شمس
+Jeddah	جدة
+Jeddah Corniche	كورنيش جدة
+Jeddah Flagpole	سارية علم جدة
+Jeddah Tower	برج جدة
+Jinni	جنّي
+Job	المهمة
+Job complete	اكتملت المهمة
+Job failed	فشلت المهمة
+Job route	مسار المهمة
+Job route stays on	مسار المهمة يبقى شغال
+Juffair	الجفير
+Jumeirah	جميرا
+Jump	اقفز
+Jump start!	انطلاقة مبكرة!
+Jumping a red light	قطع إشارة حمراء
+Just your hair	شعرك بس
+KABSA	كبسة
+KAFD	كافد
+KASHTA	كشتة
+KHALEEJ BANK	بنك الخليج
+Karak & tea kit	عدة الكرك والشاي
+Karak House	بيت الكرك
+Karak Talk	كرك توك
+Karak by the fire	كرك عند النار
+Karak chai	شاي كرك
+Karak legend!	أسطورة الكرك!
+Karak or coffee helps	الكرك أو القهوة تساعد
+Karak run	مشوار الكرك
+Karak tea	شاي كرك
+Karama	الكرامة
+Kashkha	كشخة
+Kashkha Barber	حلاق كشخة
+Katara Amphitheatre	مسرح كتارا المدرج
+Keep it covered	خلها مغطاة
+Keep the sports kit on	خلّ الملابس الرياضية عليك
+Keep your momentum	حافظ على اندفاعك
+Keep your phone close, people will message you on Mirsal when they need a driver.	خلّ تليفونك قريب، الناس بيراسلونك في مرسال إذا احتاجوا سايق.
+Keeps the darkness you chose	يحافظ على الدرجة اللي اخترتها
+Kettle, burner, tea and milk	غلاية وموقد وشاي وحليب
+Khaleej	الخليج
+Khaleej Bank	بنك الخليج
+Khaleej FM	خليج إف إم
+Khaleej Fit	خليج فِت
+Khaleej Fit Gym	نادي خليج فِت
+Khaleej Streets	شوارع الخليج
+Khaleeji beard	لحية خليجية
+Khaleeji hits	أغاني خليجية
+Khalid	خالد
+Khalifa City	مدينة خليفة
+Khareef	الخريف
+Khareef Shisha Garden	حديقة الخريف للشيشة
+Khareef drizzle	رذاذ الخريف
+Khareef garden villa	فيلا حديقة الخريف
+King Fahd Causeway	جسر الملك فهد
+King Fahd Fountain	نافورة الملك فهد
+Kingdom Centre	برج المملكة
+Knock down all # plates in # s	أسقط كل الـ # أطباق في # ث
+Kunafa	كنافة
+Kuwait	الكويت
+Kuwait City	مدينة الكويت
+Kuwait Towers	أبراج الكويت
+Kuwaiti dishdasha	دشداشة كويتية
+L at $	لتر بـ $
+L to flash	L للفلاش
+LED light bar	بار إضاءة LED
+LIVE OUD	عود مباشر
+LIVE SHOW	عرض مباشر
+LIVE SPORTS	رياضة مباشرة
+Lace-Up Confidence	ثقة بالأربطة
+Lamb kabsa for the whole camp	كبسة لحم للمخيم كله
+Lamb ouzi	قوزي لحم
+Lamb ouzi for the table	قوزي لحم للطاولة
+Land	هبوط
+Landed off target	هبطت بعيد عن الهدف
+Landmark	معلم
+Landmarks	المعالم
+Large	كبير
+Late shift	الشفت المتأخر
+Late-night karak run	مشوار كرك آخر الليل
+Latest checkpoint	آخر نقطة حفظ
+Layali Dubai	ليالي دبي
+Layla	ليلى
+Layout	التخطيط
+Leave	مغادرة
+Left	يسار
+Left the range	غادرت الميدان
+Left the strip	غادرت الحلبة
+Left thumb	الإبهام الأيسر
+Leg	المرحلة
+Lemon & mint	ليمون ونعناع
+Lemon-mint	ليمون ونعناع
+Lets engine heat out in the desert sun	يطلّع حرارة المحرك تحت شمس الصحراء
+Liberation Tower	برج التحرير
+Licence suspended	الرخصة موقوفة
+Licensed venue	مكان مرخّص
+Lift kit	طقم رفع
+Lift kits, AT tyres, snorkels and light bars are at Al-Khaleej Garage	أطقم الرفع والإطارات الوعرة والسنوركل وبارات الإضاءة في كراج الخليج
+Lift!	ارفع!
+Lifting gloves & belt	قفازات وحزام رفع أثقال
+Light #	خفيف #
+Light campfire	ولّع نار المخيم
+Light roof bars	قضبان سقف خفيفة
+Light session	جلسة خفيفة
+Light tent	خيمة خفيفة
+Lights	الأنوار
+Lime	ليموني
+Limo #	ليموزين #
+Live oud and qanun tonight	عود وقانون مباشر الليلة
+Load	تحميل
+Load a game	حمّل لعبة
+Load game	تحميل اللعبة
+Loaded	تم التحميل
+Locate	حدد الموقع
+Location pinned	تم تثبيت الموقع
+Lockable roof box on crossbars (or your rack)	صندوق سقف بقفل على العوارض (أو الرف)
+Look around	تلفّت
+Looking sharp	شكلك كشخة
+Looks like a family sedan	شكلها سيدان عائلية
+Lose the police first	ضيّع الشرطة أول
+Lose them first	ضيّعهم أول
+Lounge	اللاونج
+Lounge interior	داخل اللاونج
+Louvre Abu Dhabi	اللوفر أبوظبي
+Low	منخفض
+Low fuel	الوقود قليل
+Low tubular rack	رف أنابيب منخفض
+Low visibility on the roads	الرؤية ضعيفة على الطرق
+Low-profile LED bar on the roof	بار LED نحيف على السقف
+Lower!	نزّل!
+Lugma	لقمة
+Luqaimat with date syrup	لقيمات مع دبس
+Lusail Stadium	استاد لوسيل
+Lusail grand tourer	لوسيل جراند تورر
+Luxury saloon	صالون فاخر
+M or Tab	M أو Tab
+MATAR	مطر
+Mabrouk	مبروك
+Mabrouk on your new	مبروك على
+Madinat Sultan Qaboos	مدينة السلطان قابوس
+Maghrib	المغرب
+Majid	ماجد
+Majlis hall, grand staircase, and a private garage for	صالة مجلس ودرج كبير وكراج خاص يتسع لـ
+Make karak	سوِّ كرك
+Mall of Oman	مول عمان
+Mall of the Emirates	مول الإمارات
+Manama	المنامة
+Mangrove national park	حديقة القرم الوطنية
+Mansion for sale	قصر للبيع
+Map	الخريطة
+Maps	الخرائط
+Maraya	مرايا
+Marina roadster	مارينا رودستر
+Marked on the map	معلّم على الخريطة
+Maroon	عنابي
+Mashallah, amazing!	ما شاء الله، رهيب!
+Mashallah, fast as always	ما شاء الله، سريع مثل العادة
+Mashawi off the mangal	مشاوي من المنقل
+Masmak Fortress	قصر المصمك
+Matte olive	زيتوني مطفي
+Max tuning	أقصى تعديل
+Maybe next time.	يمكن المرة الجاية.
+Me	أنا
+Meat shawarma plate	صحن شاورما لحم
+Medium	متوسط
+Medium #	متوسط #
+Meet the tourists at the	قابل السياح عند
+Meet them at the GPS marker.	قابلهم عند علامة الملاحة.
+Meet them at the marker	قابلهم عند العلامة
+Menu	القائمة
+Merry	مبسوط
+Message	رسالة
+Message not delivered	الرسالة ما وصلت
+Mezze platter	صحن مقبلات
+Midnight	منتصف الليل
+Midnight black	أسود ليلي
+Minimap	الخريطة المصغرة
+Mint tea	شاي بالنعناع
+Mirage	سراب
+Mirqab	المرقاب
+Mirsal	مرسال
+Mirsal chats, calls, map, wallet	مرسال: محادثات، مكالمات، خريطة، محفظة
+Mirsal for jobs, Map for GPS	مرسال للشغل، الخريطة للملاحة
+Mirsal has jobs, M opens the map	مرسال فيه شغل، M يفتح الخريطة
+Miss	أخطأت
+Miss −#	أخطأت −#
+Missed	فائتة
+Missed call.	مكالمة فائتة.
+Missed the clay	طاف الطبق
+Misusing emergency numbers is an offence	إساءة استخدام أرقام الطوارئ مخالفة
+Mixed grill	مشاوي مشكلة
+Monday	الاثنين
+Money sent.	تم إرسال المبلغ.
+Monsoon mist and drizzle over Dhofar	ضباب ورذاذ الخريف فوق ظفار
+Moon	القمر
+Moon over Muttrah	قمر فوق مطرح
+More top speed and acceleration	سرعة قصوى وتسارع أكثر
+Morning Majlis	مجلس الصباح
+Moroccan mint tea	شاي مغربي بالنعناع
+Most wanted	الأكثر طلباً
+Mouse drag	سحب الماوس
+Move to the front majlis	انتقل للمجلس الأمامي
+Move to the majlis by the stage	انتقل للمجلس جنب المسرح
+Msheireb	مشيرب
+Murabba Palace	قصر المربع
+Musandam	مسندم
+Muscat	مسقط
+Muscat heliport	مهبط هليكوبتر مسقط
+Muscat → Burj Al Arab helipad	مسقط ← مهبط برج العرب
+Museum of Islamic Art	متحف الفن الإسلامي
+Museum of the Future	متحف المستقبل
+Mutrah Fort	قلعة مطرح
+Muttrah	مطرح
+Muttrah Moon Lounge	لاونج قمر مطرح
+My cars (	سياراتي (
+My coffee!	قهوتي!
+NASHAT	نشاط
+NCM Weather	طقس المركز الوطني للأرصاد
+NIGHT	الليل
+NO LICENCE	بدون رخصة
+NOON	الظهر
+NOW PLAYING	يُعرض الآن
+Nahla hatchback	نحلة هاتشباك
+Najd Majlis Lounge	لاونج مجلس نجد
+Najd plateau	هضبة نجد
+Najdi retro	نجدي كلاسيكي
+Najdi retro 4x4	نجدي كلاسيكي دفع رباعي
+Najm #	نجم #
+Najm Majlis 430	نجم مجلس 430
+Nap until sunset	نوم لين المغرب
+National Museum of Qatar	متحف قطر الوطني
+National Museum, Riyadh	المتحف الوطني، الرياض
+National weather centre	المركز الوطني للأرصاد
+Navigating to	الملاحة إلى
+Navigation ended	انتهت الملاحة
+Navy	كحلي
+Navy Fit Studio Pose	وضعية استوديو كحلية
+Navy bisht	بشت كحلي
+Navy track pants	بنطلون رياضي كحلي
+Nearest station	أقرب محطة
+Nearly there	قربنا نوصل
+Need #	تحتاج #
+Needs a roof rack	يحتاج رف سقف
+Needs an izba tent or a rooftop tent	يحتاج خيمة عزبة أو خيمة سقف
+Needs provisions and firewood	يحتاج مؤونة وحطب
+Neon underglow	نيون سفلي
+New Salalah	صلالة الجديدة
+New colour, new car	لون جديد، سيارة جديدة
+New game	لعبة جديدة
+New look	لوك جديد
+New message	رسالة جديدة
+New paint, new plates	صبغ جديد، لوحات جديدة
+New tyres	إطارات جديدة
+New tyres fitted	تم تركيب إطارات جديدة
+Next to	جنب
+Night	الليل
+Night Drive to Doha	مشوار ليلي للدوحة
+Night out at	سهرة في
+Nitro	نيترو
+Nitro boost	دفعة نيترو
+Nitro installed	تم تركيب النيترو
+Nizwa Fort	قلعة نزوى
+No active job	ما فيه مهمة
+No alcohol is served here	ما يقدمون كحول هنا
+No bisht	بدون بشت
+No camping	ممنوع التخييم
+No camping here	التخييم ممنوع هنا
+No camping inside cities, next to landmarks or in the red reserves on the map	ممنوع التخييم داخل المدن أو جنب المعالم أو في المحميات الحمراء على الخريطة
+No cap	بدون كاب
+No car nearby	ما فيه سيارة قريبة
+No cars stored yet	ما فيه سيارات مخزنة
+No chats yet	ما فيه محادثات
+No drivers available	ما فيه سواق متاحين
+No drone in range	ما فيه طائرة مسيّرة في المدى
+No headwear	بدون غطاء رأس
+No high-beam flasher	ما فيه فلاشر
+No mansion found	ما لقينا قصر
+No orders right now	ما فيه طلبات الحين
+No oyster within reach	ما فيه محار قريب
+No radio	ما فيه راديو
+No road goes there from here	ما فيه طريق يوصل هناك من هنا
+No road to the destination	ما فيه طريق للوجهة
+No saved game yet	ما فيه لعبة محفوظة
+No snorkel	بدون سنوركل
+No transactions yet	ما فيه عمليات
+No trucks or buses	بدون شاحنات أو باصات
+No visible hair (ghutra or cap)	الشعر ما يبين (غترة أو كاب)
+No work around here	ما فيه شغل هنا
+Nobody ahead	ما فيه أحد قدامك
+Nobody will pick you up while the police want you	محد بياخذك والشرطة تدورك
+Noon	الظهر
+Normal	عادي
+Not enough money	الفلوس ما تكفي
+Not enough money for that bet	الفلوس ما تكفي للرهان
+Not now	مو الحين
+Not while the police are after you	مو والشرطة وراك
+Not while the police want you	مو والشرطة تدورك
+Not with the police after you	مو والشرطة وراك
+Not with the police on your tail	مو والشرطة لاحقتك
+Notes rain over the stage	الفلوس تمطر على المسرح
+Nothing this time	ولا شي هالمرة
+Nothing to report here	ما فيه شي يتبلّغ عنه هنا
+Noura	نورة
+Nuqoot for the stage	نقوط للمسرح
+OK	تمام
+Oasis	واحة
+Obhur	أبحر
+Obhur seaside villa	فيلا أبحر البحرية
+Ocean blue	أزرق محيطي
+Off-road	وعر
+Offer expired	انتهى العرض
+Office tower	برج مكاتب
+Oil field · restricted area	حقل نفط · منطقة محظورة
+Olaya	العليا
+Old Airport	المطار القديم
+Old City Gate	بوابة المدينة القديمة
+Old Muscat	مسقط القديمة
+Old Souq Evening	مساء السوق القديم
+Old souq shop	دكان السوق القديم
+Olive	زيتوني
+Oman interior	داخلية عمان
+Omani dishdasha	دشداشة عمانية
+Omani kumma	كمة عمانية
+Omani massar	مصر عماني
+On the way	في الطريق
+One campfire or one grill session	نار مخيم وحدة أو جلسة شوي وحدة
+Open	مفتوح
+Opens out with a ladder and annex when you camp	تنفتح مع درج وملحق لما تخيّم
+Orange	برتقالي
+Orange cap	كاب برتقالي
+Orange trainers	حذاء رياضي برتقالي
+Order a shisha first	اطلب شيشة أول
+Order fresh coals (#)	اطلب فحم جديد (#)
+Order placed	تم الطلب
+Order to wherever you are — even the desert.	اطلب لمكانك وين ما كنت — حتى في الصحراء.
+Ouch!	آخ!
+Oud Classics	كلاسيكيات العود
+Oud and tarab	عود وطرب
+Out of fuel	خلص الوقود
+Out of time	خلص الوقت
+Out of your garage	طالعة من كراجك
+Overland	رحلات برية
+Overland #x# kit	طقم رحلات برية #x#
+Overland & camping	رحلات برية وتخييم
+Overland kits only fit #x#s	أطقم الرحلات البرية تركب على سيارات #x# بس
+Overwrite	استبدال
+Owned	ملكك
+PC	كمبيوتر
+Packed	مجهّز
+Palm Crescent villa	فيلا هلال النخلة
+Palm Jumeirah	نخلة جميرا
+Paraglide	طيران شراعي
+Paragliding shuttle & wing	نقل وجناح الطيران الشراعي
+Paramedic	مسعف
+Paramedics on scene	المسعفين في الموقع
+Park	اصطف
+Park and step out to order a ride.	اصطف وانزل عشان تطلب مشوار.
+Park and walk up to the bench	اصطف وامشِ للمقعد
+Park at home	اصطف في البيت
+Park off-road, step out and press F to camp	اصطف برا الطريق وانزل واضغط F عشان تخيّم
+Park the car, go in and rest	اصطف وادخل وارتاح
+Park this	اصطف بهذي
+Park this car, drive that one out	اصطف بهذي واطلع بذيك
+Park up and take the shuttle on foot	اصطف وروح للنقل مشي
+Park up and walk in	اصطف وادخل مشي
+Park up and walk onto the helipad	اصطف وامشِ للمهبط
+Park up and walk to the paddock	اصطف وامشِ للحظيرة
+Partly filled	ممتلئ جزئياً
+Parts	القطع
+Parts hunt	البحث عن القطع
+Passenger dropped off	تم إنزال الراكب
+Passenger mood	مزاج الراكب
+Passenger on board	الراكب معك
+Passenger ride	مشوار راكب
+Passengers boarding	الركاب يركبون
+Patrol bounty	مكافأة الدورية
+Patrols are looking for it.	الدوريات تدور عليها.
+Patrols no longer recognise this stolen car	الدوريات ما عادت تعرف السيارة المسروقة
+Patrols that see it will chase you	الدوريات اللي تشوفها بتلاحقك
+Pattern colour	لون النقشة
+Patterned wool turban	عمامة صوف منقوشة
+Pay up and leave	ادفع وامشِ
+Payment	الدفع
+Payment from	دفعة من
+Payment of	دفعة بقيمة
+Pearl Diver	غواص اللؤلؤ
+Pearl Lantern Lounge	لاونج فانوس اللؤلؤ
+Pearl marina mansion	قصر مارينا اللؤلؤة
+Pearl white	أبيض لؤلؤي
+Pearls from the deep!	لؤلؤ من الأعماق!
+Perfect launch!	انطلاقة مثالية!
+Perfect shift	تبديل مثالي
+Perfect stop at the door	وقفة مثالية عند الباب
+Performance	الأداء
+Phone	التليفون
+Phone (	التليفون (
+Photos taken	الصور الملتقطة
+Pick a ride home	اختر مشوار للبيت
+Pick up my friend at the	خذ صديقي من
+Pick up the VIP guest at the	خذ ضيف الشخصيات المهمة من
+Pickup	بيك أب
+Pickups	بيك أبات
+Pink	وردي
+Pink Halter Dress Portrait	صورة بفستان وردي
+Pink Stripe Bikini Stride	مشية بلباس سباحة مخطط وردي
+Pinned the nearest shore instead	ثبّتنا أقرب شاطئ بدالها
+Pitch the izba off-road, on sand	انصب العزبة برا الطريق، على الرمل
+Place Vendome	بلاس فاندوم
+Player	اللاعب
+Police	الشرطة
+Police are looking for you	الشرطة تدورك
+Police are pursuing you	الشرطة تلاحقك
+Police clear	الشرطة تركتك
+Police cruiser	دورية شرطة
+Police easing off	الشرطة تخفف المطاردة
+Police fine	مخالفة الشرطة
+Police ignore	الشرطة تتجاهل
+Police patrol	دورية الشرطة
+Police patrol on scene	دورية الشرطة في الموقع
+Police radio	لاسلكي الشرطة
+Police will ram your car	الشرطة بتصدم سيارتك
+Pomegranate cooler	مشروب رمان بارد
+Precision	الدقة
+Premium tailoring	تفصيل فاخر
+Preparing your order…	جاري تجهيز طلبك…
+Press E	اضغط E
+Press F for a roadside fuel delivery	اضغط F لتوصيل وقود على الطريق
+Press G	اضغط G
+Press P for your phone	اضغط P للتليفون
+Press Q for	اضغط Q لـ
+Press R to tune in	اضغط R للتشغيل
+Press V to switch	اضغط V للتبديل
+Preview	معاينة
+Previewing	جاري المعاينة
+Protects the tail on rocky trails	يحمي الخلفية في الطرق الصخرية
+Provisions	المؤونة
+Pry	اخلع
+Puff	اسحب نفس
+Pull over and rest, or grab a coffee	اصطف وارتاح، أو خذ قهوة
+Pull over!	اصطف!
+Pull stranded cars out	اسحب السيارات العالقة
+Pull!	اسحب!
+Pulled over	تم إيقافك
+Punch!	لكمة!
+Purple	بنفسجي
+Put away	أبعد
+Qahwa & Dates	قهوة وتمر
+Qasr Al Hosn	قصر الحصن
+Qasr Al Layl Lounge	لاونج قصر الليل
+Qasr Al Watan	قصر الوطن
+Qasr Ibrahim	قصر إبراهيم
+Qasr al-Farid	قصر الفريد
+Qatar	قطر
+Qatari thobe	ثوب قطري
+Qibla	القبلة
+Quarter	ربع
+Quit	خروج
+Qurum	القرم
+Qurum hillside villa	فيلا تلة القرم
+Race #	السباق #
+Race abandoned	تم ترك السباق
+Race won	فزت بالسباق
+Radar flash!	فلاش الرادار!
+Radio off	الراديو مطفي
+Rahhal	رحّال
+Rahhal camping gear	معدات تخييم رحّال
+Rahhal expedition	رحّال إكسبديشن
+Rahhal sells rooftop tents and camping gear	رحّال يبيع خيام السقف ومعدات التخييم
+Rain	مطر
+Rain expected	متوقع أمطار
+Raised suspension and bigger wheels	تعليق مرفوع وجنوط أكبر
+Ram the suspect car until it stops	اصدم سيارة المشتبه فيه لين توقف
+Ram their car until it stops	اصدم سيارتهم لين توقف
+Rammed a police car	صدمت سيارة شرطة
+Range	الميدان
+Range #	الميدان #
+Range session over	انتهت جلسة الرماية
+Raysut	ريسوت
+Re-hooking	إعادة التعليق
+Reaction	ردة الفعل
+Ready…	استعد…
+Rear roll cage	قفص حماية خلفي
+Rear spoiler	جناح خلفي
+Recent transactions	آخر العمليات
+Recovery boards	ألواح التخليص
+Red	أحمر
+Red & blue grille flashers	فلاشرات حمراء وزرقاء بالشبك
+Red Palace, Al Jahra	القصر الأحمر، الجهراء
+Red Sea Mall	رد سي مول
+Red light	إشارة حمراء
+Red light!	إشارة حمراء!
+Red shemagh	شماغ أحمر
+Reel in	لفّ الخيط
+Refuelling from the truck…	التعبئة من الشاحنة…
+Refuelling…	جاري التعبئة…
+Release	إفراج
+Release $	إفراج $
+Release costs $	الإفراج بـ $
+Release it in Sayyarati for $	أفرج عنها من سياراتي بـ $
+Remove the window film	شيل التظليل
+Repair	إصلاح
+Repair & paint	إصلاح وصبغ
+Reported to the police	تم الإبلاغ للشرطة
+Reputation +	السمعة +
+Request a drum solo	اطلب صولو طبل
+Request a tarab classic	اطلب أغنية طرب كلاسيكية
+Rescue kit	عدة الإنقاذ
+Reserve red	أحمر ريزيرف
+Reserve red wine	نبيذ أحمر ريزيرف
+Respray	إعادة صبغ
+Rest	ارتاح
+Rest anywhere you park	ارتاح وين ما وقفت
+Rest until morning	ارتاح لين الصبح
+Rest until morning in the desert	ارتاح لين الصبح في الصحراء
+Rest until sunset	ارتاح لين المغرب
+Restaurants near you	مطاعم قريبة منك
+Rested	مرتاح
+Resume	متابعة
+Rice, lamb, spices and dates for one meal	رز ولحم وبهارات وتمر لوجبة وحدة
+Rich uncle	العم الغني
+Ride	مشوار
+Ride cancelled	تم إلغاء المشوار
+Rider arrives in about	المندوب يوصل خلال تقريباً
+Rider on the way…	المندوب في الطريق…
+Rider picked up your order	المندوب استلم طلبك
+Rides anywhere in the Gulf	مشاوير لأي مكان في الخليج
+Riffa Fort	قلعة الرفاع
+Rifle, ammunition, ear and eye protection included	البندقية والذخيرة وحماية الأذن والعين مشمولة
+Right	يمين
+Right side	الجهة اليمنى
+Rijal Almaa village	قرية رجال ألمع
+Rimal utility	رمال يوتيليتي
+Rims	الجنوط
+Ring	حلقة
+Ring cleared!	عديت الحلقة!
+Riyadh	الرياض
+Riyadh Park	الرياض بارك
+Riyadh Water Tower	برج مياه الرياض
+Roads are slippery, avoid wadis and low-lying underpasses.	الطرق زلقة، ابتعد عن الأودية والأنفاق المنخفضة.
+Roadside fuel costs #	وقود الطريق بـ #
+Roadside fuel delivery	توصيل وقود على الطريق
+Roadside stop	وقفة على الطريق
+Roll bar & cargo basket	قوس حماية وسلة حمولة
+Rolled over!	انقلبت!
+Roof cargo box	صندوق سقف
+Roof crossbars	عوارض السقف
+Roof rack	رف السقف
+Round neck, short perfumed tassel	رقبة دائرية، كركوشة قصيرة معطرة
+Round of karak	جولة كرك
+Route set	تم تحديد المسار
+Route to the nearest fuel station	المسار لأقرب محطة وقود
+Rowing machine	جهاز التجديف
+Royal	ملكي
+Royal Opera House Muscat	دار الأوبرا السلطانية مسقط
+Royal black bisht	بشت أسود ملكي
+Royal blue	أزرق ملكي
+Royal fruit head	رأس فواكه ملكي
+Royal hunting grounds	أراضي الصيد الملكية
+Royal limo	ليموزين ملكي
+Royal nature reserve	محمية ملكية طبيعية
+Royal pineapple	أناناس ملكي
+Rubbish truck (rear loader)	شاحنة نفايات (تحميل خلفي)
+Rubbish truck (side loader)	شاحنة نفايات (تحميل جانبي)
+Ruby	ياقوتي
+Ruby red	أحمر ياقوتي
+Run	ركض
+Run over	تم دعسك
+Run!	اركض!
+Ruwi	روي
+SAHW	صحو
+SAQR	صقر
+SHAMAL	شمال
+SHISHA	شيشة
+SPORT	رياضي
+STALLED	المحرك طفى
+STRIKE	ضربة
+SUNSET	الغروب
+SUSPENDED	موقوفة
+Saadiyat palace villa	فيلا قصر السعديات
+Sadu rugs & majlis cushions	سجاد سدو ومساند مجلس
+Safar 05 van	فان سفر 05
+Safar van	فان سفر
+Safari #x#	سفاري #x#
+Saffron	زعفراني
+Saffron karak	كرك بالزعفران
+Sahara Beats	صحارى بيتس
+Sahel double cab	ساحل غمارتين
+Sahm Badia	سهم بادية
+Sahm Badia VTC	سهم بادية VTC
+Saker falcon	صقر حر
+Salalah	صلالة
+Salalah Gardens Mall	صلالة جاردنز مول
+Salalah Rain	مطر صلالة
+Salam	سلام
+Salam alaikum	السلام عليكم
+Salmaniya	السلمانية
+Salmiya	السالمية
+Samr firewood	حطب سمر
+Samr wood smells sweet	حطب السمر ريحته حلوة
+Sanabis	السنابس
+Sanayia chop-shop	تشليح الصناعية
+Sanayia sleeper sedan	سيدان الصناعية المعدّلة
+Sand ladders strapped to the side	ألواح رمل مربوطة على الجنب
+Sand shredder!	مقطّع الرمل!
+Sandboard hire	إيجار لوح التزلج على الرمل
+Sandboarding	التزلج على الرمل
+Sands	الرمال
+Sandstorm	عاصفة رملية
+Sandstorm Pulse	نبض العاصفة الرملية
+Saqr GT-R	صقر GT-R
+Saqr GT-R supercar	صقر GT-R الخارقة
+Sarab desert hypercar	سراب الصحراوية الخارقة
+Sarab hypercar	سراب الخارقة
+Saturday	السبت
+Saudi Arabia	السعودية
+Saudi thobe	ثوب سعودي
+Save checkpoint	حفظ نقطة التقدم
+Save game	حفظ اللعبة
+Save here	احفظ هنا
+Save your game	احفظ لعبتك
+Save your game here any time, and sleep to recover.	احفظ لعبتك هنا أي وقت، ونام عشان ترتاح.
+Save your progress	احفظ تقدمك
+Saved	تم الحفظ
+Saved to slot	تم الحفظ في الخانة
+Sayyarati	سياراتي
+Scientific Center	المركز العلمي
+Score	النتيجة
+Sea	البحر
+Seabed	قاع البحر
+Search	بحث
+Search over	انتهى البحث
+Search the desert for the glint of buried contraband	دوّر في الصحراء عن لمعة المهربات المدفونة
+Seats round the fire	مقاعد حول النار
+Sedan	سيدان
+See all	عرض الكل
+See it on your car	شوفها على سيارتك
+See the stats change above	شوف تغير الأرقام فوق
+Seef	السيف
+Sell $	بيع $
+Sent you the money.	أرسلت لك الفلوس.
+Sequential gearbox	قير متسلسل
+Seriously injured a pedestrian	أصبت شخص إصابة بليغة
+Set	ضبط
+Set up camp by your	خيّم جنب
+Shaker bottle	قنينة شيكر
+Sharp collar, hidden buttons	ياقة حادة، أزرار مخفية
+Sharq	شرق
+Shatti Al Qurum	شاطئ القرم
+Shawarma Corner	ركن الشاورما
+Sheikh Zayed Grand Mosque	جامع الشيخ زايد الكبير
+Shift	Shift
+Shirt collar and side pocket	ياقة قميص وجيب جانبي
+Shisha	شيشة
+Shoes	أحذية
+Shooting is done on foot	الرماية تكون مشي
+Shooting range session	جلسة في ميدان الرماية
+Shopping mall	مول تسوق
+Shops in	المحلات في
+Short and intense	قصير ومكثف
+Short sides, neat top	جوانب قصيرة، فوق مرتب
+Shorts & track pants	شورتات وبنطلونات رياضية
+Shovel & tyre deflator	مجرفة ومنفّس إطارات
+Show	عرض
+Show job	عرض المهمة
+Show recent	عرض الأخيرة
+Show them	ورّهم
+Shower the stage with notes (nuqoot)	رشّ المسرح بالفلوس (نقوط)
+Shukran	شكراً
+Shurta	الشرطة
+Shurta Interceptor	دورية اعتراض الشرطة
+Shurta supercars join the chase at #+ stars	سيارات الشرطة الخارقة تدخل المطاردة عند #+ نجوم
+Shuwaikh	الشويخ
+Side part taper	فرق جانبي مع تدريج
+Signature cocktail 'Desert Rose'	كوكتيل المحل 'وردة الصحراء'
+Silver	فضي
+Silver mirror	مرآة فضية
+Simple white cap	كاب أبيض بسيط
+Skeet	رماية الأطباق
+Skies cleared	السماء صفت
+Skip to destination	تخطى للوجهة
+Sky blue	أزرق سماوي
+Sleep until morning	نام لين الصبح
+Slick-back pompadour	بومبادور للخلف
+Slid back at	انزلقت لورا عند
+Slim A-pillar snorkel	سنوركل نحيف على العمود
+Slim roof light bar	بار إضاءة سقف نحيف
+Slippery roads	طرق زلقة
+Slot	الخانة
+Slow down, keep your distance and switch your lights on.	خفف السرعة، خل مسافة، وشغّل الأنوار.
+Slow start	بداية بطيئة
+Small	صغير
+Smaller winch for the steel bumper	ونش أصغر للصدام الحديد
+Smashed!	تكسّر!
+Smoke	دخان
+Smoking engine	المحرك يدخّن
+Smooth it out	هدّيها
+Smooth landing	هبوط ناعم
+Smugglers busted	تم القبض على المهربين
+Snorkel	سنوركل
+Sober	صاحي
+Sold	تم البيع
+Sold for	تم البيع بـ
+Someone called the police	أحد اتصل بالشرطة
+Someone reported your camp	أحد بلّغ عن مخيمك
+Song of the Dhow	أغنية السفينة
+Song request	طلب أغنية
+Songs	الأغاني
+Sorry, not now.	آسف، مو الحين.
+Souq Al-Mubarakiya	سوق المباركية
+Souq Waqif	سوق واقف
+Space	Space
+Special finish	تشطيب خاص
+Speed radar fine	مخالفة رادار السرعة
+Speed trap	مصيدة السرعة
+Speed trap challenge	تحدي مصيدة السرعة
+Speeding at	سرعة زائدة عند
+Speeding past a patrol	تجاوز السرعة جنب دورية
+Spent	المصروف
+Spilled!	انكبت!
+Spilling!	تنكب!
+Splashdown!	طحت في الماي!
+Sports clothes required	لازم ملابس رياضية
+Sports coupe	كوبيه رياضية
+Sports hour	الساعة الرياضية
+Sports kit	الطقم الرياضي
+Sportswear	ملابس رياضية
+Sportswear & equipment	ملابس ومعدات رياضية
+Sporty wing on the boot	جناح رياضي على الشنطة
+Stage	المسرح
+Stage #	المرحلة #
+Stage-side majlis	مجلس جنب المسرح
+Stand-up collar, gold cufflinks	ياقة واقفة، كبكات ذهبية
+Standard	عادي
+Starving	ميت جوع
+Status	الحالة
+Steady	ثابت
+Steady full-body cardio.	كارديو ثابت لكامل الجسم.
+Steel front bar	صدام أمامي حديد
+Steel plates	صفائح حديد
+Steel rear bumper	صدام خلفي حديد
+Steel sills	عتبات حديد
+Steer	وجّه
+Steer the ring onto a school of fish	وجّه الحلقة على سرب سمك
+Step out of the car	انزل من السيارة
+Step out of your car first	انزل من سيارتك أول
+Still missing	لسا ناقص
+Stole a police car	سرقت سيارة شرطة
+Stop	وقف
+Stop (Q)	وقف (Q)
+Stop here	وقف هنا
+Store it safely and step out	خزّنها بأمان وانزل
+Street race	سباق شوارع
+Strike	ضربة
+Strobe	فلاشر
+Strobe ON	الفلاشر شغال
+Strobe off	الفلاشر طافي
+Stumble!	تعثّرت!
+Style	الستايل
+Sultan Qaboos Grand Mosque	جامع السلطان قابوس الأكبر
+Sultan Qaboos Mosque, Salalah	جامع السلطان قابوس، صلالة
+Sun	الشمس
+Sunday	الأحد
+Sunglasses	نظارات شمسية
+Sunlit Confidence in a Tie-Front Crop	ثقة تحت الشمس
+Sunset	الغروب
+Sunset orange	برتقالي الغروب
+Supplies	المستلزمات
+Survey	استكشاف
+Suspect spotted	تم رصد المشتبه فيه
+Suspect stopped	تم إيقاف المشتبه فيه
+Swap	تبديل
+Swap for	بدّل بـ
+Swap this car for one inside.	بدّل هالسيارة بوحدة داخل.
+Sweet milky tea	شاي حليب حلو
+Swim	سباحة
+Swim up	اسبح لفوق
+Swing-out spare wheel carrier	حامل إطار احتياطي متأرجح
+THOBE	ثوب
+TUNING	تعديل
+Tablet	تابلت
+Tafheet	تفحيط
+Tafheet drift trial	تحدي التفحيط
+Tafheet king!	ملك التفحيط!
+Tafheet over	انتهى التفحيط
+Tafheet trial failed	فشل تحدي التفحيط
+Takaful	تكافل
+Takaful insurance	تأمين تكافل
+Take a photo of me!	صوّرني!
+Take off agal	شيل العقال
+Take them to the	وصّلهم إلى
+Takes less damage in crashes	تتضرر أقل في الحوادث
+Tal'ah	الطلعة
+Tal'ah conquered!	فتحت الطلعة!
+Tal'ah dune climb	تحدي صعود الطلعة
+Tal'ah needs a #x#	الطلعة تبي #x#
+Tal'ah over	انتهت الطلعة
+Talk and traffic	حوارات وحركة مرور
+Talk to the falconer again to start a hunt	كلّم الصقار مرة ثانية عشان تبدأ الصيد
+Tank	الخزان
+Tank filled to the brim	الخزان مليان على الآخر
+Tank full	الخزان مليان
+Tap	اضغط
+Tap Car	اضغط سيارة
+Tap Garage	اضغط الكراج
+Tap Phone	اضغط التليفون
+Tap View to switch	اضغط المنظر للتبديل
+Tap a style to try it in the mirror; you pay only for new cuts	اضغط على قصة عشان تجربها في المرآة؛ تدفع بس للقصات الجديدة
+Tap an item to preview it on your car before you buy.	اضغط على قطعة عشان تشوفها على سيارتك قبل الشراء.
+Tap as hard as you can.	اضغط بأقوى ما عندك.
+Tap fast to keep pace.	اضغط بسرعة عشان تلحق.
+Tap the button as fast as you can	اضغط الزر بأسرع ما تقدر
+Tap the button or press Space as fast as you can	اضغط الزر أو Space بأسرع ما تقدر
+Tap the map to set a GPS waypoint	اضغط على الخريطة عشان تحدد نقطة ملاحة
+Taqah Castle	قلعة طاقة
+Taqiyah cap	طاقية
+Taws'eel	توصيل
+Taws'eel (stopped early)	توصيل (وقف بدري)
+Taws'eel Go	توصيل جو
+Taws'eel cancellation	إلغاء توصيل
+Taws'eel no-show	عدم حضور لتوصيل
+Taws'eel ride	مشوار توصيل
+Taws'eel ride ended	انتهى مشوار توصيل
+Taws'eel to	توصيل إلى
+Taxi	تاكسي
+Taxi fare	أجرة التاكسي
+Taxi fares	أجرة التاكسي
+Teal	تركوازي
+Texted	تم الإرسال
+Textured crop	قصة قصيرة بملمس
+Thank God you picked up	الحمد لله رديت
+Thank you, good night	شكراً، تصبح على خير
+Thank you, payment is in your wallet.	شكراً، المبلغ في محفظتك.
+That spot is in the sea	هالمكان في البحر
+That's not the Burj	هذا مو البرج
+The Avenues	الأفنيوز
+The Dubai Mall	دبي مول
+The Pearl	اللؤلؤة
+The VIP is not impressed	الضيف المهم مو مبسوط
+The alarm is going off	الإنذار يصفّر
+The band strikes up a maqsum	الفرقة بدأت إيقاع المقسوم
+The bartender cuts you off	الساقي وقّف عنك الشرب
+The bartender has cut you off	الساقي وقّف عنك الشرب
+The belly-dance show starts at #:#	عرض الرقص الشرقي يبدأ الساعة #:#
+The boat crew fishes you out of the sea	طاقم القارب طلّعك من البحر
+The cable snapped!	الحبل انقطع!
+The café erupts	المقهى انفجر حماس
+The car pulls to one side	السيارة تسحب على جنب
+The car was wrecked	السيارة تحطمت
+The cargo is in the other car	الحمولة في السيارة الثانية
+The client's car was destroyed	سيارة العميل تدمرت
+The coals are dead	الفحم طفى
+The coastguard picks you up	خفر السواحل أخذوك
+The doorman won't let you in	البواب ما خلاك تدخل
+The driver does not want trouble with the police	السائق ما يبي مشاكل مع الشرطة
+The driver refuses	السائق رافض
+The engine stalled!	المحرك طفى!
+The event is in chaos.	المناسبة صارت فوضى.
+The falcon came back empty-taloned	الصقر رجع بدون صيد
+The falcon clipped the ground	الصقر لمس الأرض
+The falcon is released from your glove	انطلق الصقر من قفازك
+The fire crackles	النار تطقطق
+The fire is already burning	النار والعة أصلاً
+The flood swept the car downstream	السيل جرف السيارة
+The fuel truck is here	شاحنة الوقود وصلت
+The gym changes you automatically once your kit is complete.	النادي يبدّل لك ملابسك تلقائياً لما يكمل طقمك.
+The gym will change you into it automatically.	النادي بيلبّسك إياه تلقائياً.
+The jamar boy swaps your coals	ولد الجمر بدّل فحمك
+The karak is all over the seats	الكرك انكب على المقاعد
+The karak went cold	الكرك برد
+The keys are yours	المفاتيح لك
+The keys to	مفاتيح
+The lights come up	الأنوار تشتغل
+The lights dim for the show	الأنوار تخفت للعرض
+The number you have dialled is not in service	الرقم المطلوب غير موجود في الخدمة
+The oud player raises his hand to his heart	عازف العود يحط يده على قلبه
+The paramedic waves you on	المسعف يأشر لك تمشي
+The patrol saw you weaving	الدورية شافتك تتمايل
+The police are back on duty	الشرطة رجعت للدوام
+The police are watching	الشرطة تراقب
+The police lost track of you	الشرطة ضيعتك
+The police saw you drive in	الشرطة شافتك داخل بالسيارة
+The police will ignore you (text again to turn off)	الشرطة بتتجاهلك (أرسل مرة ثانية للإيقاف)
+The police woke you up	الشرطة صحّتك
+The range officer turns you away	مسؤول الميدان رفض دخولك
+The rider left	المندوب مشى
+The show is on	العرض بدأ
+The show is over	انتهى العرض
+The show starts at #:#	العرض يبدأ الساعة #:#
+The singer takes the request	المطرب قبل الطلب
+The sky clears	السماء تصفى
+The sleeper is a Sanayia legend	السيارة المعدّلة أسطورة الصناعية
+The sleeper is built!	السيارة المعدّلة جاهزة!
+The smugglers moved the rest	المهربين نقلوا الباقي
+The suspect got away	المشتبه فيه هرب
+The tabla player takes over	عازف الطبلة استلم
+The table cheers	الطاولة تهلل
+The tank is full	الخزان مليان
+The tourists are safe	السياح بأمان
+The tourists are screaming	السياح يصرخون
+The watchman saw you!	الحارس شافك!
+Then order a ride	بعدين اطلب مشوار
+Thermal	تيار حراري
+Third-person view	منظر من الخلف
+This car is reported stolen	هالسيارة مبلّغ عن سرقتها
+This ride costs $	هالمشوار بـ $
+This vehicle has no radio	هالمركبة ما فيها راديو
+This will not fit	هذا ما يركب
+Thobe	ثوب
+Thobe on	لابس ثوب
+Thobe only	ثوب بس
+Three tourists in the back	ثلاث سياح ورا
+Thrill	الحماس
+Thunder V8 muscle	ثندر V8 مسل
+Thursday	الخميس
+Ticket	مخالفة
+Ticket written	تم تحرير مخالفة
+Time	الوقت
+Time passes	الوقت يمر
+Time set to	تم ضبط الوقت على
+Tip for the band	بقشيش للفرقة
+Tip for the dancer	بقشيش للراقصة
+Tip for the oud player	بقشيش لعازف العود
+Tip for the qanun player	بقشيش لعازف القانون
+Tip the band	عطِ الفرقة بقشيش
+Tip the dancer	عطِ الراقصة بقشيش
+Tip the oud player	عطِ عازف العود بقشيش
+Tip the qanun player	عطِ عازف القانون بقشيش
+Tipsy	مسطول شوي
+Tired	تعبان
+To	إلى
+To pin	إلى الدبوس
+Tonight	الليلة
+Too far to deliver here	بعيد عشان نوصل هنا
+Too fast to carjack	سريعة مرة عشان تسرقها
+Too late	متأخر
+Too long to wait	انتظار طويل
+Too low!	منخفض مرة!
+Too much gas	بنزين زيادة
+Too much kabsa…	كبسة زيادة…
+Too much to drink	شربت زيادة
+Too slow, habibi	بطيء يا حبيبي
+Too slow, the client gave up	بطيء، العميل استسلم
+Too slow, you lost the race	بطيء، خسرت السباق
+Too weak to train	ضعيف مرة عشان تتمرن
+Top speed	السرعة القصوى
+Total $	المجموع $
+Tour abandoned	تم ترك الجولة
+Tour complete!	اكتملت الجولة!
+Tourism bonus	مكافأة السياحة
+Tourists stranded in the wadi	سياح عالقين في الوادي
+Track contraband stashes	تتبع مخابئ المهربات
+Traffic	المرور
+Traffic ahead makes way	السيارات قدامك تفسح الطريق
+Traffic fine	مخالفة مرورية
+Traffic police	شرطة المرور
+Traffic record	السجل المروري
+Traffic stop	إيقاف مروري
+Traffic watch	مراقبة المرور
+Trail rock sliders	حماية صخور للطرق الوعرة
+Trail roof rack	رف سقف للرحلات
+Trail snorkel	سنوركل للرحلات
+Trail steel bumper	صدام حديد للرحلات
+Trainers	أحذية رياضية
+Training tops	تيشيرتات تمرين
+Transfer cancelled	تم إلغاء التحويل
+Transferred.	تم التحويل.
+Transparent	شفاف
+Trap	فخ
+Treadmill burns # more weight	جهاز المشي يحرق # وزن أكثر
+Treadmill run	جري على جهاز المشي
+Treated and discharged	تم العلاج والخروج
+Treated by paramedics	تعالجت عند المسعفين
+Treatment costs $	العلاج بـ $
+Tree of Life	شجرة الحياة
+Try again later	حاول لاحقاً
+Try again.	حاول مرة ثانية.
+Try another area	جرّب منطقة ثانية
+Try another destination.	جرّب وجهة ثانية.
+Tuesday	الثلاثاء
+Turn	انعطف
+Turn down the slope!	انعطف نازل المنحدر!
+Turns night into day off-road	يقلب الليل نهار في البر
+Turtle nesting beach	شاطئ تعشيش السلاحف
+Turtle reserve	محمية السلاحف
+Tyre burst!	انفجر الإطار!
+Tyres	الإطارات
+Ultra	فائق
+Umm	أم
+Umm Ali	أم علي
+Umm Saad	أم سعد
+Umm Saad Sweets	حلويات أم سعد
+Umm Suqeim	أم سقيم
+Unpaid $	غير مدفوع $
+Up	فوق
+Up next	التالي
+Use it for the heavy cargo	استخدمها للحمولة الثقيلة
+Uses # firewood	يستهلك # حطب
+Uses # provisions	يستهلك # مؤونة
+Uses # provisions + # firewood	يستهلك # مؤونة + # حطب
+Using a phone while driving	استخدام التليفون وقت السواقة
+VIP	شخصية مهمة
+VIP delivered in	تم توصيل الشخصية المهمة خلال
+VIP flight	رحلة شخصيات مهمة
+VIP pickup	استقبال شخصية مهمة
+Valet parking isn't included tonight	صف السيارات مو مشمول الليلة
+Valid	سارية
+Very drunk	سكران مرة
+Very heavy	ثقيل مرة
+View	المنظر
+View $	المنظر $
+View (V)	المنظر (V)
+Village	قرية
+Villaggio Mall	فيلاجيو مول
+Virgin mojito	موهيتو بدون كحول
+Visibility is dropping	الرؤية تقل
+Volume on top	كثافة فوق
+Wa alaikum assalam	وعليكم السلام
+Wadi	الوادي
+Wadi Darbat Waterfall	شلال وادي دربات
+Wadi rescue	إنقاذ الوادي
+Wadi rescue needs a #x#	إنقاذ الوادي يبي #x#
+Wadi rescue!	إنقاذ الوادي!
+Wadi soft-top	وادي سوفت توب
+Wahiba Sands	رمال وهيبة
+Wait a moment	لحظة
+Wait for GO	انتظر انطلق
+Wait for it from the Show menu	انتظره من قائمة العرض
+Wait for the car to stop	انتظر السيارة توقف
+Wait for the show	انتظر العرض
+Wait until it stops	انتظر لين توقف
+Walk	امشِ
+Walk down the jetty to the dhow	امشِ على الرصيف للسفينة
+Walk to the car and	امشِ للسيارة و
+Walk up to the top of the dune	اطلع مشي لقمة الكثيب
+Walk up to them for free treatment	روح لهم مشي لعلاج مجاني
+Wallah, careful!	والله انتبه!
+Wallet	المحفظة
+Warehouse	مستودع
+Warm light around your camp at night	ضوء دافي حول مخيمك بالليل
+Wasel delivery scooter	سكوتر توصيل واصل
+Wasta VIP strobe	فلاشر الواسطة
+Wasta strobe ON	فلاشر الواسطة شغال
+Wasted	سكران طينة
+Water and coffee	ماء وقهوة
+Water and coffee, wait it out	ماء وقهوة، واصبر لين يروح
+Water deliveries	توصيل ماء
+Water delivery	توصيل ماء
+Water drop	نقطة تسليم الماء
+Water filling station	محطة تعبئة ماء
+Water in the intake!	ماء دخل في السحب!
+Water jerry cans	جوالين ماء
+Water tanker	تانكر ماء
+Wear agal	البس العقال
+Wearing	لابس
+Wednesday	الأربعاء
+Weekly bills	الفواتير الأسبوعية
+Weekly bills paid	تم دفع الفواتير الأسبوعية
+Weight	الوزن
+Weight training	تمارين الأثقال
+Weight training builds # more fitness	الأثقال تبني # لياقة أكثر
+Welcome back	هلا بعودتك
+Welcome home	هلا بك في البيت
+Welcome to Dubai	هلا بك في دبي
+Welcome to the Gulf	هلا بك في الخليج
+West Bay	الخليج الغربي
+What do you need?	وش تحتاج؟
+When you leave	لما تطلع
+Where are you	وينك
+Where to	وين رايح
+White	أبيض
+White Knit Confidence	ثقة بالتريكو الأبيض
+White cap	كاب أبيض
+White ghutra	غترة بيضاء
+White trainers	حذاء رياضي أبيض
+Wide awake	صاحي تماماً
+Winch, snorkel and bull bar fitted	تم تركيب الونش والسنوركل وصدام الحماية
+Window smashed	انكسر الشباك
+Window tint	تظليل
+Winning bet	رهان رابح
+Wipeout!	طحت!
+With a snorkel and a winch from Al-Khaleej Garage	مع سنوركل وونش من كراج الخليج
+With black agal	مع عقال أسود
+Work	شغل
+Workouts make you # less hungry	التمارين تخليك أقل جوع بـ #
+Wow, beautiful!	واو، حلو!
+Ya akhi, Khalid from the garage	يا أخوي، أنا خالد من الكراج
+Ya akhi, slow down!	يا أخوي، شوي شوي!
+Yalla, deal	يلا، اتفقنا
+Yalla, on my way.	يلا، في الطريق.
+You are already on a job!	أنت في مهمة أصلاً!
+You are exhausted	أنت مرهق
+You are fine	أنت بخير
+You are getting hungry	بدأت تجوع
+You are getting tired	بدأت تتعب
+You are in good health	صحتك زينة
+You are starving!	أنت ميت جوع!
+You are too hungry to train hard	جوعان مرة عشان تتمرن بقوة
+You ate more than you needed	أكلت أكثر من حاجتك
+You blacked out	أغمي عليك
+You cannot rest while wanted	ما تقدر ترتاح وأنت مطلوب
+You cannot sell the car you are driving	ما تقدر تبيع السيارة اللي تسوقها
+You cannot sleep while wanted	ما تقدر تنام وأنت مطلوب
+You changed into your gym kit	لبست طقم النادي
+You collapsed from exhaustion	طحت من التعب
+You collapsed from hunger	طحت من الجوع
+You crashed into	صدمت في
+You did not show up	ما حضرت
+You do not own a car yet	ما عندك سيارة للحين
+You feel light and strong	تحس إنك خفيف وقوي
+You fell asleep at the wheel	نمت وأنت تسوق
+You free?	فاضي؟
+You got out	نزلت
+You have arrived	وصلت
+You have the car	السيارة معك
+You hit a	صدمت
+You hit a camel!	صدمت جمل!
+You jumped the start	انطلقت قبل الإشارة
+You left the car	تركت السيارة
+You left your car	تركت سيارتك
+You lost the police	ضيعت الشرطة
+You may nod off at the wheel	ممكن تغفى وأنت تسوق
+You nap until sunset	تنام لين المغرب
+You need	تحتاج
+You need a car for karak runs	تحتاج سيارة لمشاوير الكرك
+You need a winch	تحتاج ونش
+You need sports clothes	تحتاج ملابس رياضية
+You need the sleeper	تحتاج السيارة المعدّلة
+You nodded off!	غفيت!
+You own	تملك
+You passed out	أغمي عليك
+You reached the flag	وصلت للعلم
+You rest until sunset	ترتاح لين المغرب
+You stopped working	وقفت عن الشغل
+You wake at sunrise	تصحى مع الشروق
+You wake up at sunrise	تصحى مع الشروق
+You were late, the customer left	تأخرت، الزبون مشى
+You were not hungry	ما كنت جوعان
+You were not that hungry	ما كنت جوعان لهالدرجة
+You're by the stage	أنت جنب المسرح
+You're in the front majlis	أنت في المجلس الأمامي
+You've been drinking	أنت شارب
+Your	حقك
+Your $	لك $
+Your Diwan limousine has arrived	ليموزين ديوان وصلت
+Your Lugma rider is here	مندوب لقمة وصل
+Your Takaful claim for the	مطالبتك في تكافل عن
+Your bank	بنكك
+Your bet on	رهانك على
+Your bet wins	رهانك فاز
+Your contacts will message you with work.	جهات اتصالك بيراسلونك بشغل.
+Your cousin	ولد عمك
+Your driver is here	سائقك وصل
+Your driver is on the way	سائقك في الطريق
+Your driver left	سائقك مشى
+Your driving licence is suspended for # days (# black points)	رخصة قيادتك موقوفة # أيام (# نقاط سوداء)
+Your driving licence is valid again	رخصة قيادتك سارية مرة ثانية
+Your garage	كراجك
+Your garage is full	كراجك مليان
+Your gear	عدتك
+Your gym kit is complete	طقم النادي كامل
+Your home	بيتك
+Your map pin	دبوسك على الخريطة
+Your new	الجديد حقك
+Your order was not collected	طلبك ما انستلم
+Your record and licence are clean	سجلك ورخصتك نظيفة
+Your rider is here	المندوب وصل
+Zahi	زاهي
+a VIP guest	ضيف مهم
+a box of luqaimat	علبة لقيمات
+a crate of Ajwa dates	صندوق تمر عجوة
+a crate of generator parts	صندوق قطع مولد
+a customer	زبون
+a family shisha garden	حديقة شيشة عائلية
+a fire engine is on its way.	سيارة إطفاء في الطريق.
+a hooded falcon (very calm)	صقر ملبّس البرقع (هادي جداً)
+a majlis in the old town	مجلس في البلدة القديمة
+a new bisht for the groom	بشت جديد للمعرس
+a new look can lose the police	لوك جديد ممكن يضيّع الشرطة
+a night shift at the hospital	شفت ليلي في المستشفى
+a pallet of cement bags	طبلية أكياس أسمنت
+a passenger	راكب
+a patrol is on its way to you.	دورية في الطريق لك.
+a respray at the garage helps	إعادة الصبغ في الكراج تساعد
+a respray can lose the police	إعادة الصبغ ممكن تضيّع الشرطة
+a suspect	مشتبه فيه
+a thermos of karak tea	ترمس شاي كرك
+a three-tier wedding cake	كيكة عرس ثلاث طوابق
+a training top	تيشيرت تمرين
+a tray of kunafa	صينية كنافة
+a villa party	حفلة في فيلا
+a week	بالأسبوع
+about # seconds	حوالي # ثانية
+added to your record.	انضافت لسجلك.
+an ATM	صراف آلي
+an office tower	برج مكاتب
+and full overland kit	وطقم رحلات برية كامل
+at Umm Saad Sweets	في حلويات أم سعد
+at the	عند
+at the range	في الميدان
+autorotate down!	انزل بالدوران الذاتي!
+avoid patrols or get a respray	تجنب الدوريات أو اصبغ السيارة
+back in a few minutes	راجع بعد دقايق
+behind, driver seat, bird's-eye	خلف، مقعد السائق، منظر علوي
+belly-dance show with a live band	عرض رقص شرقي مع فرقة مباشرة
+beside you	بجانبك
+bet #-#	رهان #-#
+big meal	وجبة كبيرة
+black points (	نقاط سوداء (
+bonus)	مكافأة)
+boxes of saffron	علب زعفران
+braking takes longer	الفرامل تاخذ وقت أطول
+break in	اقتحام
+burn weight, build fitness	احرق وزن، ابنِ لياقة
+burst tyre	إطار منفجر
+buy a saker falcon (#)	اشترِ صقر حر (#)
+buy or cancel	اشترِ أو ألغِ
+calling…	جاري الاتصال…
+camels on the road are a real Gulf danger	الجمال على الطريق خطر خليجي حقيقي
+camping allowed	التخييم مسموح
+carries a cargo box or rooftop tent	يحمل صندوق حمولة أو خيمة سقف
+carry # more provisions	احمل # مؤونة زيادة
+carry a cargo box or rooftop tent	احمل صندوق حمولة أو خيمة سقف
+cars & licence	السيارات والرخصة
+cast nets for fish	ارمِ الشباك للسمك
+casts left	رميات متبقية
+catch the drifting car and winch it out without snapping the cable (#x# winch, snorkel)	الحق السيارة المنجرفة واسحبها بالونش بدون ما ينقطع الحبل (ونش #x#، سنوركل)
+catching your breath…	تاخذ نفسك…
+change your outfit	غيّر لبسك
+checkpoint saved	تم حفظ نقطة التقدم
+circle in it	لف داخله
+circle in thermals (birds) to climb	لف في التيارات الحرارية (الطيور) عشان ترتفع
+city limits	حدود المدينة
+clean shave	حلاقة على الصفر
+close for prayer	يسكرون للصلاة
+come back	ارجع
+come back when it is quiet	ارجع لما يهدى الوضع
+come back with the money	ارجع ومعك الفلوس
+come down slower and level	انزل أبطأ وبشكل مستوي
+costs $	بـ $
+court fine # a night in the cells and your licence is suspended for # days.	غرامة محكمة # وليلة في التوقيف ورخصتك موقوفة # أيام.
+dive for pearls on one breath	غص على اللؤلؤ بنفس واحد
+don't drive	لا تسوق
+don't drive tonight	لا تسوق الليلة
+don't hit the cones	لا تصدم الأقماع
+don't keep it in the red	لا تخليه في الأحمر
+don't lift now	لا ترفع رجلك الحين
+don't overdo it	لا تزودها
+don't roll it	لا تقلبها
+don't touch the gas yet	لا تدعس للحين
+drift through # rings, mind the cones	فحّط خلال # حلقات، وانتبه للأقماع
+drink driving	القيادة تحت تأثير الكحول
+drink driving means a # fine, a night in the cells and no licence for a week	القيادة تحت تأثير الكحول تعني مخالفة # وليلة في التوقيف وبدون رخصة لأسبوع
+drive along slopes, not across them	سُق مع المنحدرات، مو بالعرض
+drive safely	قُد بأمان
+drive through the gates	سُق خلال البوابات
+drones down	طائرات مسيّرة سقطت
+each miss costs # points	كل خطأ يكلّف # نقاط
+extra room	مساحة إضافية
+false emergency call	بلاغ طوارئ كاذب
+faster and grippier on sand	أسرع وتماسك أكثر على الرمل
+feather the gas if the wheels dig in	خفف الدعسة إذا غرزت الكفرات
+find a station soon	لقِّ محطة قريب
+fish ($	سمك ($
+fish!	سمك!
+fly a VIP from Oman to the helipad on the Burj Al Arab	طيّر شخصية مهمة من عمان لمهبط برج العرب
+fly and turn	طِر وانعطف
+fly low over it to mark it	طِر منخفض فوقه عشان تعلّمه
+follow the blue line	اتبع الخط الأزرق
+follow the blue route	اتبع المسار الأزرق
+follow your falcon (	اتبع صقرك (
+football on the big screen	كورة على الشاشة الكبيرة
+for sale	للبيع
+frankincense from Dhofar	لبان من ظفار
+free first aid on the spot	إسعافات أولية مجانية في المكان
+fresh khubz for a majlis	خبز طازج لمجلس
+fuel pump	مضخة وقود
+fuel station pillar	عمود محطة وقود
+full bed cage with LED bar, protects in a rollover	قفص صندوق كامل مع بار LED، يحمي عند الانقلاب
+full health	صحة كاملة
+full treatment $	علاج كامل $
+garage for	كراج لـ
+gates, thrills and tips	بوابات وحماس وبقشيش
+get close and winch them out before the water rises	قرّب واسحبهم بالونش قبل لا يرتفع الماء
+get in	اركب
+get out to open the crate	انزل عشان تفتح الصندوق
+gold zari trim	تطريز زري ذهبي
+green hills, wet roads	تلال خضراء، طرق مبللة
+haircuts and beard trims	قصات شعر وتحديد لحية
+handing over…	جاري التسليم…
+haul lost	الحصيلة ضاعت
+hospital bill #	فاتورة المستشفى #
+is $	بـ $
+is a write-off	خسارة كلية
+is on	شغّال
+is ruined	تخرّب
+it is saved with your game	تنحفظ مع لعبتك
+it's illegal in	ممنوع في
+izba tents, dallah, cooking gear, firewood	خيام عزبة، دلال، أدوات طبخ، حطب
+job failed	فشلت المهمة
+keep right unless overtaking	خلك يمين إلا إذا تجاوزت
+keep the cup from sloshing, stop right at the door	لا تخلي الكوب ينكب، ووقف عند الباب بالضبط
+km away	كم بعيد
+km by road	كم بالطريق
+km to	كم إلى
+km to go	كم متبقي
+land on the target	اهبط على الهدف
+land slow and level	اهبط ببطء وبشكل مستوي
+landmarks marked as discovered	معالم تم تعليمها كمكتشفة
+last one	الأخيرة
+launch on green, shift in the green band	انطلق على الأخضر، وبدّل في المنطقة الخضراء
+lead the target	صوّب قدام الهدف
+leave the car parked	خلّ السيارة واقفة
+licence suspended # days	الرخصة موقوفة # أيام
+licensed bar	بار مرخّص
+lift off and feed it back in	ارفع رجلك ورجّع الدعسة بالتدريج
+look around	تلفّت
+lose the police (if they did not see you)	ضيّع الشرطة (إذا ما شافوك)
+lounge menu	قائمة اللاونج
+m away	م بعيد
+m from the target	م من الهدف
+m straight line	م خط مستقيم
+meal # health	وجبة # صحة
+moving over	تفسح الطريق
+nearest station	أقرب محطة
+needed for Wadi Rescue	مطلوب لإنقاذ الوادي
+needs pickup, #x# or truck	يبي بيك أب أو #x# أو شاحنة
+next order coming	الطلب التالي جاي
+next to the	جنب
+no alcohol served	ما يقدمون كحول
+no charge	مجاناً
+no destination	بدون وجهة
+not safe to drive	مو آمن تسوق
+not your car	مو سيارتك
+nothing right now	ولا شي الحين
+on Fridays	أيام الجمعة
+on call	تحت الطلب
+on green	على الأخضر
+on the beat	على الإيقاع
+open the phone to skip	افتح التليفون عشان تتخطى
+open till #:#	مفتوح لين #:#
+opens at	يفتح الساعة
+opens at #:#	يفتح الساعة #:#
+order a shisha first	اطلب شيشة أول
+order and eat here	اطلب وكُل هنا
+oud perfume for the guests	دهن عود للضيوف
+pad height	ارتفاع المهبط
+paid in.	انودع.
+paid with your weekly bills	يندفع مع فواتيرك الأسبوعية
+palm tree	نخلة
+paramedics are on their way, stay where you are.	المسعفين في الطريق، خلك مكانك.
+park or swap cars	اصطف أو بدّل السيارات
+pays #×	يدفع #×
+phone $	التليفون $
+phone number	رقم التليفون
+police are on their way	الشرطة في الطريق
+precision, steel plates and skeet	دقة وصفائح حديد وأطباق
+press E	اضغط E
+press F	اضغط F
+press P to skip, E to stop here	اضغط P للتخطي، E للوقوف هنا
+pulled over by a patrol	دورية أوقفتك
+quarter mile against a rival	ربع ميل ضد منافس
+rain is coming	المطر جاي
+re-hooking…	إعادة التعليق…
+reach the flag at the top	وصل للعلم فوق
+red and gold bedlah	بدلة حمراء وذهبية
+reloading…	إعادة التعبئة…
+repair at Al-Khaleej Garage	صلّحها في كراج الخليج
+repair it at Al-Khaleej Garage	صلّحها في كراج الخليج
+repair, respray, tuning	إصلاح، صبغ، تعديل
+reported stolen	مبلّغ عن سرقتها
+rest off-road, pitches in a minute	ارتاح في البر، تنصب في دقيقة
+ride down the big dune, jump and spin	انزل الكثيب الكبير، نط ولف
+rigged (	مجهّز (
+roadside delivery brings # litres for #	التوصيل على الطريق يجيب # لتر بـ #
+rolled Persian carpets	سجاد فارسي ملفوف
+route set	تم تحديد المسار
+s in the air	ث في الجو
+s to spare	ث زيادة
+sand everywhere	رمل في كل مكان
+save, sleep, garage	حفظ، نوم، كراج
+security guards at the mall	حراس أمن في المول
+served in a pineapple	يُقدّم في أناناس
+shisha,	شيشة،
+shops and food	محلات وأكل
+shops, food and activities	محلات وأكل وأنشطة
+shorts or track pants	شورت أو بنطلون رياضي
+shuttle to the ridge, ride thermals through # rings, land on the Muscat beach target	النقل للقمة، اركب التيارات الحرارية خلال # حلقات، واهبط على هدف شاطئ مسقط
+sleep at home or at a camp	نام في البيت أو في مخيم
+slide over rocks without denting the doors	انزلق فوق الصخور بدون ما تنبعج الأبواب
+soft touchdown	هبوط ناعم
+spaces used	أماكن مستخدمة
+spare AC parts	قطع غيار مكيفات
+spin in the air, land straight	لف في الجو، واهبط مستقيم
+sports bar with LED pods and an empty basket	بار رياضي بأضواء LED وسلة فاضية
+sportswear and gym equipment	ملابس رياضية ومعدات نادي
+stage spot	مكان المسرح
+start a hunt	ابدأ الصيد
+stashes marked	مخابئ تم تعليمها
+stay out of his torch	ابعد عن كشافه
+steel pipes for a site	أنابيب حديد لموقع
+steer between lanes	وجّه بين المسارات
+stop in the ring	وقف داخل الحلقة
+stop inside the ring	وقف داخل الحلقة
+stop within # m of the car to winch	وقف على بعد # م من السيارة عشان تسحب بالونش
+street light	عمود إنارة
+strictly no driving after	ممنوع منعاً باتاً السواقة بعد
+surface before your breath runs out	اطلع قبل لا يخلص نفسك
+suspect damage	ضرر المشتبه فيه
+switch view	بدّل المنظر
+take a Taws'eel instead	خذ توصيل بدالها
+take a car	خذ سيارة
+take a longer run-up	خذ مسافة أطول
+take off again (Up)	أقلع مرة ثانية (فوق)
+take tourists over the dunes in a #x#	ودّ السياح فوق الكثبان بسيارة #x#
+talk to me again for the speed trap	كلمني مرة ثانية عشان مصيدة السرعة
+tap Act	اضغط تفاعل
+tap Car	اضغط سيارة
+tap a pin or anywhere to set GPS	اضغط على دبوس أو أي مكان لتحديد الملاحة
+tap for the big map	اضغط للخريطة الكبيرة
+tap on the stride beat	اضغط مع إيقاع الخطوة
+tap the phone to ask for work	اضغط التليفون عشان تطلب شغل
+tap to drive it out	اضغط عشان تطلع فيها
+tap to preview	اضغط للمعاينة
+tarab night with oud and qanun	ليلة طرب بالعود والقانون
+target #	الهدف #
+the #x# pickup, Bedu # classic and Emir luxury SUV.	البيك أب #x# وبدو # الكلاسيكية وأمير SUV الفاخرة.
+the bride's bouquet	بوكيه العروس
+the car pulls to one side	السيارة تسحب على جنب
+the classic	الكلاسيكية
+the client's car	سيارة العميل
+the crew hauled you up	الطاقم سحبوك لفوق
+the crowd goes wild	الجمهور انجن
+the falcon returns to your glove	الصقر رجع لقفازك
+the marshal restarts the count	الحكم يعيد العد
+the news is calling you a hero	الأخبار تسميك بطل
+the police thank you	الشرطة تشكرك
+the police will come.	الشرطة بتجي.
+the room cheers	القاعة تهلل
+the room sings along	القاعة تغني مع
+the start line	خط البداية
+the suspect	المشتبه فيه
+the taxi stand	موقف التاكسي
+the tourists tip $	السياح عطوا بقشيش $
+thick fog on coastal roads until mid-morning	ضباب كثيف على الطرق الساحلية لين الضحى
+this dive $	هالغوصة $
+thrills earn tips	الحماس يجيب بقشيش
+time your launch, don't dig in	ضبط انطلاقتك، لا تغرّز
+tip the dancer from the Show menu	عطِ الراقصة بقشيش من قائمة العرض
+to #	إلى #
+to Sayyarati approved	لسياراتي تمت الموافقة عليها
+to boost	للتعزيز
+to draw on it	عشان تسحب نفس
+to draw, release to exhale	للسحب، واترك عشان تنفخ
+to get in	عشان تركب
+to get in.	عشان تركب.
+to hold your breath	عشان تحبس نفسك
+to open an oyster	عشان تفتح محارة
+to pry it open	عشان تفتحها
+to reel in	عشان تلف الخيط
+to release the falcon	عشان تطلق الصقر
+to rise	عشان ترتفع
+to roll into the beams	عشان تدخل تحت الأضواء
+to score next	يسجل التالي
+to shoot	للرماية
+to start work	عشان تبدأ الشغل
+to throw the net	عشان ترمي الشبكة
+traffic light	إشارة مرور
+traffic makes way (K)	السيارات تفسح الطريق (K)
+traffic slows down	السيارات تبطّئ
+try the speed trap	جرّب مصيدة السرعة
+tune your #x# for more power and grip	عدّل سيارتك #x# لقوة وتماسك أكثر
+turn back to the camp	ارجع للمخيم
+two points come off each clean day	نقطتين تنشال كل يوم نظيف
+until day	لين اليوم
+up on the stick	فوق على العصا
+up to #	لين #
+utility pole	عمود كهرباء
+visibility under # m	الرؤية أقل من # م
+walk, drive	مشي، سواقة
+walk, steer and drive	امشِ، وجّه، وسُق
+warm night	ليلة دافية
+was approved	تمت الموافقة
+was impounded	انحجزت
+watch the cup slosh	انتبه للكوب لا ينكب
+watch the lights…	راقب الأنوار…
+watchman nearby	الحارس قريب
+water and coffee only	ماء وقهوة بس
+water got into the engine	الماء دخل المحرك
+water rising	الماء يرتفع
+weekend crowd ×#	زحمة الويكند ×#
+weight up	الوزن زاد
+when ready	لما تكون جاهز
+white sedan bonus	مكافأة السيدان البيضاء
+windscreen stays clear	الزجاج الأمامي يبقى واضح
+wish again.	تمنَّ مرة ثانية.
+works for Wadi Rescue	ينفع لإنقاذ الوادي
+you feel hungrier	تحس بجوع أكثر
+you need a snorkel	تحتاج سنوركل
+your job	مهمتك
+zone (	المنطقة (
+×# RING	×# حلقة
+شبيك لبيك… I do not know that wish	شبيك لبيك… ما أعرف هالأمنية
+‹ Destinations	‹ الوجهات
+‹ Restaurants	‹ المطاعم
+↗ Outgoing	↗ صادرة
+↙ Incoming	↙ واردة
+☕ Karak all round	☕ كرك للجميع
+☕ Karak run	☕ مشوار الكرك
+⚠ No camping	⚠ ممنوع التخييم
+⚠ leaning	⚠ مايلة
+⚠️ Flash flood!	⚠️ سيل جارف!
+⚽ GOAAAL	⚽ قووووول
+⚽ GOAL	⚽ قول
+⛵ Dhow trip	⛵ رحلة سفينة
+⛵ Net fishing	⛵ صيد بالشبك
+✓ Accepted	✓ مقبول
+✓ Open desert	✓ صحراء مفتوحة
+🎯 Bullseye landing!	🎯 هبوط في الصميم!
+🎶 Tarab	🎶 طرب
+🎶 The band nods thanks	🎶 الفرقة تشكرك
+🏁 Drag race	🏁 سباق تسارع
+🏁 Drag strip	🏁 حلبة التسارع
+🏁 Gear	🏁 القير
+🏁 Staged	🏁 جاهز
+🏁 You win the drag race!	🏁 فزت بسباق التسارع!
+🏂 Drop in!	🏂 انزل!
+🏆 You won the camel race!	🏆 فزت بسباق الهجن!
+🏜️ Weekend Tal'ah gathering!	🏜️ تجمع الطلعة في الويكند!
+🐪 Camel race	🐪 سباق الهجن
+💃 A new dancer takes the stage	💃 راقصة جديدة على المسرح
+💃 She smiles and bows	💃 تبتسم وتنحني
+💃 The show begins	💃 بدأ العرض
+💸 Nuqoot!	💸 نقوط!
+📦 Stash found!	📦 لقيت المخبأ!
+📦 Stash marked!	📦 تم تعليم المخبأ!
+🔥 HOT	🔥 حار
+🚁 Landed on the Burj Al Arab!	🚁 هبطت على برج العرب!
+🚁 VIP transfer	🚁 نقل شخصية مهمة
+🚩 Flag	🚩 العلم
+🥁 Drum solo!	🥁 صولو طبل!
+🥇 Gold	🥇 ذهبية
+🥈 Silver	🥈 فضية
+🥉 Bronze	🥉 برونزية
+🦅 Contraband search	🦅 البحث عن المهربات
+🦅 Drone down!	🦅 سقطت الطائرة!
+🦅 Drone hunt	🦅 صيد الطائرات المسيّرة
+🦅 Release!	🦅 أطلق!
+🦅 Strike!	🦅 انقضاض!
+🦅 Your falcon is ready	🦅 صقرك جاهز
+🦪 Dive!	🦪 غص!
+🦪 Pearl dive	🦪 غوص اللؤلؤ
+🪂 Jebel Shams launch	🪂 الإقلاع من جبل شمس
+🪂 Paragliding	🪂 الطيران الشراعي
+# on {} to score next	# على {} ليسجلوا التالي
+# on # to score next	# على # ليسجلوا التالي
+${} a week	${} بالأسبوع
+# a week	# بالأسبوع
+${} tip	${} بقشيش
+# tip	# بقشيش
+(incl. ${} bonus)	(يشمل ${} مكافأة)
+(incl. # bonus)	(يشمل # مكافأة)
+(short by ${}	(ينقصك ${}
+(short by #	(ينقصك #
++{} fish!	+{} سمك!
+# fish!	# سمك!
++{} health	+{} صحة
+, Takaful ${}	، تكافل ${}
+, Takaful #	، تكافل #
+A customer is waving at the {}	زبون يلوّح عند {}
+A customer is waving at the #	زبون يلوّح عند #
+A full tank costs ${}	تعبئة الخزان كاملاً بـ ${}
+A full tank costs #	تعبئة الخزان كاملاً بـ #
+A tow truck dropped your {} beside you	شاحنة السحب نزّلت {} حقك جنبك
+A tow truck dropped your # beside you	شاحنة السحب نزّلت # حقك جنبك
+AIR {}°	الهواء {}°
+AIR #°	الهواء #°
+All transactions ({})	كل العمليات ({})
+All transactions (#)	كل العمليات (#)
+All {} drones down	تم إسقاط كل الطائرات المسيّرة ({})
+All {} landmarks marked as discovered	تم تعليم كل المعالم ({}) كمكتشفة
+All # landmarks marked as discovered	تم تعليم كل المعالم (#) كمكتشفة
+All {} stashes marked	تم تعليم كل المخابئ ({})
+All # stashes marked	تم تعليم كل المخابئ (#)
+Auto ({})	تلقائي ({})
+Auto (#)	تلقائي (#)
+Best run {}%	أفضل جولة {}%
+Best run #	أفضل جولة #
+Bet on {}	راهن على {}
+Bet on #	راهن على #
+Blocks {}	بلوكات {}
+Blocks #	بلوكات #
+Bought {}	تم شراء {}
+Bought #	تم شراء #
+Bring them back to the {}	رجّعهم إلى {}
+Bring them back to the #	رجّعهم إلى #
+Burj pad {}	مهبط البرج {}
+Burj pad #	مهبط البرج #
+Bus stop {}	موقف الباص {}
+Bus stop #	موقف الباص #
+Bus stop {} of {}	موقف الباص {} من {}
+Bus stop # of #	موقف الباص # من #
+Buy level {}	اشترِ المستوى {}
+Buy level #	اشترِ المستوى #
+Buy {}	اشترِ {}
+Buy #	اشترِ #
+Cargo condition {}	حالة الحمولة {}
+Cargo condition #	حالة الحمولة #
+Caught at {}	انمسكت عند {}
+Caught at #	انمسكت عند #
+Checkpoint {}	نقطة التفتيش {}
+Checkpoint #	نقطة التفتيش #
+Checkpoint {} of {}	نقطة التفتيش {} من {}
+Checkpoint # of #	نقطة التفتيش # من #
+Collect {} at Umm Saad Sweets	استلم {} من حلويات أم سعد
+Collect # at Umm Saad Sweets	استلم # من حلويات أم سعد
+Continue for {}	استمر لمسافة {}
+Continue for #	استمر لمسافة #
+Day {}	اليوم {}
+Day #	اليوم #
+Deliver to the {}	وصّل إلى {}
+Deliver to the #	وصّل إلى #
+Deliver to {}	وصّل إلى {}
+Deliver to #	وصّل إلى #
+Desert near {}	صحراء قرب {}
+Desert near #	صحراء قرب #
+Dialled {}	اتصلت بـ {}
+Dialled #	اتصلت بـ #
+Drift chain ×{}	سلسلة تفحيط ×{}
+Drift chain ×#	سلسلة تفحيط ×#
+Driver on the way in a {}	السائق في الطريق بسيارة {}
+Driver on the way in a #	السائق في الطريق بسيارة #
+Drop him at {}	نزّله عند {}
+Drop him at #	نزّله عند #
+Drop the guest at {}	نزّل الضيف عند {}
+Drop the guest at #	نزّل الضيف عند #
+Energy {}%	الطاقة {}%
+Enter {}	ادخل {}
+Enter #	ادخل #
+FM {}	إف إم {}
+FM #	إف إم #
+Fare ${}	الأجرة ${}
+Fare #	الأجرة #
+Fill the tank at the {}	عبّي الخزان في {}
+Fill the tank at the #	عبّي الخزان في #
+Fill up ${}	عبّي ${}
+Fill up #	عبّي #
+Find the client's {} at the {}	دوّر {} حق العميل عند {}
+Find the client's # at the #	دوّر # حق العميل عند #
+Firewood {}	حطب {}
+Firewood #	حطب #
+First week costs ${}	الأسبوع الأول بـ ${}
+First week costs #	الأسبوع الأول بـ #
+GULF HAWKS  {} – {}  DESERT LIONS   {}	صقور الخليج  {} – {}  أسود الصحراء   {}
+GULF HAWKS  # – #  DESERT LIONS   #	صقور الخليج  # – #  أسود الصحراء   #
+Heading to {}	متجه إلى {}
+Heading to #	متجه إلى #
+Heal ${}	علاج ${}
+Heal #	علاج #
+Health {}%	الصحة {}%
+Hit a {}	صدمت {}
+Hit a #	صدمت #
+Hold {}	اضغط مطولاً {}
+Hold #	اضغط مطولاً #
+Hot karak and chapati for {}	كرك حار وجباتي لـ {}
+Hot karak and chapati for #	كرك حار وجباتي لـ #
+Hunger {}%	الجوع {}%
+Hunger #	الجوع #
+Load {} at the {}	حمّل {} من {}
+Load # at the #	حمّل # من #
+Lounge {}	اللاونج {}
+Lounge #	اللاونج #
+Mabrouk on your new {}!	مبروك على {} الجديدة!
+Mabrouk on your new #!	مبروك على # الجديدة!
+Majlis hall, grand staircase, and a private garage for {} cars	صالة مجلس ودرج كبير وكراج خاص يتسع لـ {} سيارات
+Majlis hall, grand staircase, and a private garage for # cars	صالة مجلس ودرج كبير وكراج خاص يتسع لـ # سيارات
+Meet the tourists at the {}	قابل السياح عند {}
+Meet the tourists at the #	قابل السياح عند #
+Missed call. {}	مكالمة فائتة. {}
+Missed call. #	مكالمة فائتة. #
+My cars ({})	سياراتي ({})
+My cars (#)	سياراتي (#)
+Navigating to {}	الملاحة إلى {}
+Navigating to #	الملاحة إلى #
+Next to {}	جنب {}
+Next to #	جنب #
+Night out at {}	سهرة في {}
+Night out at #	سهرة في #
+Park this {}	اصطف بـ {}
+Park this #	اصطف بـ #
+Passenger mood {}	مزاج الراكب {}
+Passenger mood #	مزاج الراكب #
+Payment from {}	دفعة من {}
+Payment from #	دفعة من #
+Payment of {} to Sayyarati approved	تمت الموافقة على دفع {} لسياراتي
+Payment of # to Sayyarati approved	تمت الموافقة على دفع # لسياراتي
+Phone ({})	التليفون ({})
+Phone (#)	التليفون (#)
+Pick up my friend at the {}	خذ صديقي من {}
+Pick up my friend at the #	خذ صديقي من #
+Pick up the VIP guest at the {}	خذ الضيف المهم من {}
+Pick up the VIP guest at the #	خذ الضيف المهم من #
+Precision {}	الدقة {}
+Precision #	الدقة #
+Preparing your order… {}	جاري تجهيز طلبك… {}
+Preparing your order… #	جاري تجهيز طلبك… #
+Provisions {}	المؤونة {}
+Provisions #	المؤونة #
+Reaction {}	ردة الفعل {}
+Reaction #	ردة الفعل #
+Ready… {}	استعد… {}
+Ready… #	استعد… #
+Release ${}	إفراج ${}
+Release #	إفراج #
+Release costs ${}	الإفراج بـ ${}
+Release costs #	الإفراج بـ #
+Release it in Sayyarati for ${}.	أفرج عنها من سياراتي بـ ${}.
+Release it in Sayyarati for #.	أفرج عنها من سياراتي بـ #.
+Reputation +{}	السمعة +{}
+Reputation #	السمعة #
+Rider arrives in about {} s	المندوب يوصل خلال {} ث تقريباً
+Rider arrives in about # s	المندوب يوصل خلال # ث تقريباً
+Rider on the way… {}	المندوب في الطريق… {}
+Rider on the way… #	المندوب في الطريق… #
+Run {}	الجولة {}
+Run #	الجولة #
+Saved to slot {}	تم الحفظ في الخانة {}
+Saved to slot #	تم الحفظ في الخانة #
+Score {}	النتيجة {}
+Score #	النتيجة #
+Sell ${}	بيع ${}
+Sell #	بيع #
+Set up camp by your {}	خيّم جنب {} حقك
+Set up camp by your #	خيّم جنب # حقك
+Set {}	الجولة {}
+Set #	الجولة #
+Shops in {} close for prayer	المحلات في {} تسكر للصلاة
+Shops in # close for prayer	المحلات في # تسكر للصلاة
+Show them {}	ورّهم {}
+Show them #	ورّهم #
+Slid back at {}%	انزلقت لورا عند {}%
+Slid back at #	انزلقت لورا عند #
+Slot {}	الخانة {}
+Slot #	الخانة #
+Sold for {}	تم البيع بـ {}
+Sold for #	تم البيع بـ #
+Sold {}	تم بيع {}
+Sold #	تم بيع #
+Spent {}	المصروف {}
+Spent #	المصروف #
+Swap for {}	بدّل بـ {}
+Swap for #	بدّل بـ #
+Take them to the {}	وصّلهم إلى {}
+Take them to the #	وصّلهم إلى #
+Tank {}	الخزان {}
+Tank #	الخزان #
+Tap {}	اضغط {}
+Tap #	اضغط #
+Taws'eel to {}	توصيل إلى {}
+Taws'eel to #	توصيل إلى #
+Texted {} to #	أرسلت {} إلى #
+Texted # to #	أرسلت # إلى #
+The keys to {} ({}) are yours	مفاتيح {} ({}) صارت لك
+The keys to # (#) are yours	مفاتيح # (#) صارت لك
+The {} is ruined	{} تخرّبت
+The # is ruined	# تخرّبت
+This ride costs ${}	هالمشوار بـ ${}
+This ride costs #	هالمشوار بـ #
+Thrill {}	الحماس {}
+Thrill #	الحماس #
+Time set to {}	تم ضبط الوقت على {}
+Time set to #	تم ضبط الوقت على #
+Time {}	الوقت {}
+Time #	الوقت #
+Treatment costs ${}	العلاج بـ ${}
+Treatment costs #	العلاج بـ #
+Turn {}	انعطف {}
+Turn #	انعطف #
+Unpaid ${}	غير مدفوع ${}
+Unpaid #	غير مدفوع #
+VIP delivered in {} s	تم توصيل الشخصية المهمة خلال {} ث
+VIP delivered in # s	تم توصيل الشخصية المهمة خلال # ث
+View ${}	إطلالة ${}
+View #	إطلالة #
+Walk to the car and {}	امشِ للسيارة و{}
+Walk to the car and #	امشِ للسيارة و#
+Water drop {} of {}	تسليم الماء {} من {}
+Water drop # of #	تسليم الماء # من #
+You crashed into {}	صدمت في {}
+You crashed into #	صدمت في #
+You hit a {}!	صدمت {}!
+You hit a #!	صدمت #!
+You need {}	تحتاج {}
+You need #	تحتاج #
+Your ${} is on {} to score next	${} حقك على {} ليسجل التالي
+Your # is on # to score next	# حقك على # ليسجل التالي
+Your Takaful claim for the {} was approved	تمت الموافقة على مطالبة تكافل عن {}
+Your Takaful claim for the # was approved	تمت الموافقة على مطالبة تكافل عن #
+Your bet on {} loses	رهانك على {} خسر
+Your bet on # loses	رهانك على # خسر
+Your bet wins {}	رهانك فاز بـ {}
+Your bet wins #	رهانك فاز بـ #
+Your new {}	{} الجديدة حقك
+Your new #	# الجديدة حقك
+Your {}	{} حقك
+Your #	# حقك
+Your {} is a write-off	{} حقك خسارة كلية
+Your # is a write-off	# حقك خسارة كلية
+Your {} was impounded	{} حقك انحجزت
+Your # was impounded	# حقك انحجزت
+about {} s	حوالي {} ث
+about # s	حوالي # ث
+alt {} m	الارتفاع {} م
+alt # m	الارتفاع # م
+body {}%	الهيكل {}%
+body #	الهيكل #
+breath {}	النفس {}
+breath #	النفس #
+cargo {}	الحمولة {}
+cargo #	الحمولة #
+cargo {}%	الحمولة {}%
+casts left {}	رميات متبقية {}
+casts left #	رميات متبقية #
+clay {}	طبق {}
+clay #	طبق #
+cup {}	الكوب {}
+cup #	الكوب #
+drifting {}	تفحيط {}
+drifting #	تفحيط #
+fills {}%	يشبّع {}%
+fills #	يشبّع #
+fills {}%)	يشبّع {}%)
+fills #)	يشبّع #)
+fitness {}	اللياقة {}
+fitness #	اللياقة #
+follow your falcon ({}	اتبع صقرك ({}
+follow your falcon (#	اتبع صقرك (#
+fuel {}	الوقود {}
+fuel #	الوقود #
+full treatment ${}	علاج كامل ${}
+full treatment #	علاج كامل #
+garage for {} cars	كراج لـ {} سيارات
+garage for # cars	كراج لـ # سيارات
+gate {}	بوابة {}
+gate #	بوابة #
+health {}	الصحة {}
+health #	الصحة #
+hold {}	اضغط مطولاً {}
+hold #	اضغط مطولاً #
+hunger {}%	الجوع {}%
+hunger #	الجوع #
+it's illegal in {}	ممنوع في {}
+it's illegal in #	ممنوع في #
+last one {}	الأخيرة {}
+last one #	الأخيرة #
+mood {}	المزاج {}
+mood #	المزاج #
+nearest station {}	أقرب محطة {}
+nearest station #	أقرب محطة #
+now {}	الحين {}
+now #	الحين #
+opens at {}	يفتح الساعة {}
+opens at #	يفتح الساعة #
+pad height {}	ارتفاع المهبط {}
+pad height #	ارتفاع المهبط #
+phone ${}	التليفون ${}
+phone #	التليفون #
+plates {}	أطباق {}
+plates #	أطباق #
+pulled {}	سحبت {}
+pulled #	سحبت #
+reputation {}	السمعة {}
+reputation #	السمعة #
+rigged ({}	مجهّز ({}
+rigged (#	مجهّز (#
+skeet {}	أطباق {}
+skeet #	أطباق #
+spent {}	المصروف {}
+spent #	المصروف #
+suspect damage {}	ضرر المشتبه فيه {}
+suspect damage #	ضرر المشتبه فيه #
+tab {}	الحساب {}
+tab #	الحساب #
+tea {}%	الشاي {}%
+tea #	الشاي #
+tension {}	الشد {}
+tension #	الشد #
+the tourists tip ${}	السياح عطوا بقشيش ${}
+the tourists tip #	السياح عطوا بقشيش #
+thrill {}	الحماس {}
+thrill #	الحماس #
+to {}	إلى {}
+total {}	المجموع {}
+total #	المجموع #
+until day {}	لين اليوم {}
+until day #	لين اليوم #
+vario {}	مقياس الصعود {}
+vario #	مقياس الصعود #
+wallet {}	المحفظة {}
+wallet #	المحفظة #
+weight {}	الوزن {}
+weight #	الوزن #
+wheelspin {}	دوران العجلات {}
+wheelspin #	دوران العجلات #
+{} +{} health	{} +{} صحة
+# # health	# # صحة
+{} at the range	{} في الميدان
+# at the range	# في الميدان
+{} at {}	{} عند {}
+# at #	# عند #
+{} boutique	بوتيك {}
+# boutique	بوتيك #
+{} burst tyre	{} إطار منفجر
+# burst tyre	# إطار منفجر
+{} car	{} سيارة
+# car	# سيارة
+{} city limits	حدود مدينة {}
+# city limits	حدود مدينة #
+{} costs {}	{} بـ {}
+# costs #	# بـ #
+{} dazzled	{} انبهر
+# dazzled	# انبهر
+{} drones down	{} طائرات مسيّرة سقطت
+# drones down	# طائرات مسيّرة سقطت
+{} drone	{} طائرة مسيّرة
+# drone	# طائرة مسيّرة
+{} fish (${})	{} سمك (${})
+# fish (#)	# سمك (#)
+{} for sale	{} للبيع
+# for sale	# للبيع
+{} is ${}	{} بـ ${}
+# is #	# بـ #
+{} m from the target	{} م من الهدف
+# m from the target	# م من الهدف
+{} min	{} دقيقة
+# min	# دقيقة
+{} of {} discovered	{} من {} مكتشفة
+# of # discovered	# من # مكتشفة
+{} passengers	{} ركاب
+# passengers	# ركاب
+{} pearl	{} لؤلؤة
+# pearl	# لؤلؤة
+{} place	المركز {}
+# place	المركز #
+{} pts	{} نقطة
+# pts	# نقطة
+{} reported stolen	{} مبلّغ عن سرقتها
+# reported stolen	# مبلّغ عن سرقتها
+{} rings	{} حلقات
+# rings	# حلقات
+{} s in the air	{} ث في الجو
+# s in the air	# ث في الجو
+{} s to spare	{} ث زيادة
+# s to spare	# ث زيادة
+{} shisha	شيشة {}
+# shisha	شيشة #
+{} shorts	شورت {}
+# shorts	شورت #
+{} tee	تيشيرت {}
+# tee	تيشيرت #
+{} write-off	{} خسارة كلية
+# write-off	# خسارة كلية
+{}, day {}	{}، اليوم {}
+#, day #	#، اليوم #
+→ {} checkpoints	→ {} نقاط تفتيش
+→ # checkpoints	→ # نقاط تفتيش
+⚠ leaning {}	⚠ مايلة {}
+⚠ leaning #	⚠ مايلة #
+🎯 {} done	🎯 {} تم
+🎯 # done	🎯 # تم
+🏁 Gear {}	🏁 القير {}
+🏁 Gear #	🏁 القير #
+💨 {} shisha	💨 شيشة {}
+💨 # shisha	💨 شيشة #
+# fuel left	# وقود متبقٍ
+# in the tank	# في الخزان
+# of the light	# من الضوء
+(incl. #	(يشمل #
+Fine #	مخالفة #
+Insure #	أمّن #
+L at #	لتر بـ #
+Release it in Sayyarati for #	أفرج عنها من سياراتي بـ #
+Total #	المجموع #
+costs #	بـ #
+fish (#	سمك (#
+is #	بـ #
+this dive #	هالغوصة #
+; units
+# km	# كم
+# km/h	# كم/س
+# km away	# كم بعيد
+# km by road	# كم بالطريق
+# km to go	# كم متبقي
+# m	# م
+# m away	# م بعيد
+# s	# ث
+# L	# لتر
+# L at #	# لتر بـ #
+# min	# دقيقة
+# mins	# دقيقة
+Speeding at # km/h	سرعة زائدة # كم/س
+Speeding at	سرعة زائدة
+km/h	كم/س
+km	كم
+; Gulf life, holidays, currencies, sound
+Gulf life	حياة الخليج
+Today	اليوم
+Businesses	الأعمال
+VIP number plates	اللوحات المميزة
+Collections	المجموعات
+Friends	الأصدقاء
+Money	الفلوس
+Show prices in	اعرض الأسعار بـ
+US dollars everywhere	الدولار في كل مكان
+The local currency of the country you are in	العملة المحلية للدولة اللي أنت فيها
+US dollars	دولار
+Local	محلية
+Car meet	تجمع السيارات
+Car meet winner	بطل تجمع السيارات
+Car meet winner · {}	بطل تجمع السيارات · {}
+On now at the Al-Khaleej Garage car park. Park up to be judged.	شغّال الحين في مواقف كراج الخليج. اصطف عشان يقيّمون سيارتك.
+Thursday and Friday nights, 21:00 to 02:00, at the Al-Khaleej Garage car park	ليالي الخميس والجمعة، من 21:00 إلى 02:00، في مواقف كراج الخليج
+Park up and step out to show your car	اصطف وانزل عشان تعرض سيارتك
+1st place	المركز الأول
+2nd place	المركز الثاني
+3rd place	المركز الثالث
+The crowd liked it	الجمهور عجبته
+Car meet · {} (score #)	تجمع السيارات · {} (النتيجة #)
+Route	المسار
+{} is waiting	{} ينتظرك
+Kashta in the desert	كشتة في البر
+Karak at the café in {}	كرك في المقهى في {}
+Karak at the café in {}? I am there for the next two hours. Tap for the location.	كرك في المقهى في {}؟ أنا هناك الساعتين الجاية. اضغط للموقع.
+Cousin! Kashta tonight in the desert, the fire is going. Bring a 4x4! Tap for the location.	ولد العم! كشتة الليلة في البر، والنار والعة. جيب دفع رباعي! اضغط للموقع.
+A night round the fire with {}: kabsa, karak and stories	ليلة حول النار مع {}: كبسة وكرك وسوالف
+Karak and chatter with {}	كرك وسوالف مع {}
+Friendship #	الصداقة #
+energy +#	الطاقة +#
+{} insisted on paying you back for the fuel	{} أصرّ يرجع لك فلوس البنزين
+accept an invitation to get to know them	اقبل دعوة عشان تتعرف عليهم
+met # time	التقيتوا مرة
+met # times	التقيتوا # مرات
+Karak stand	كشك كرك
+A roadside karak and chapati stand	كشك كرك وجباتي على الطريق
+Car rental office	مكتب تأجير سيارات
+Daily rentals for tourists and visitors	تأجير يومي للسياح والزوار
+Shisha café	مقهى شيشة
+Busy every night, busiest in Ramadan	زحمة كل ليلة، وأزحم في رمضان
+Tyre and oil shop	محل إطارات وزيوت
+Quick service for the whole city	خدمة سريعة للمدينة كلها
+Desert safari company	شركة رحلات سفاري
+Dune tours, camel rides and camp dinners	جولات الكثبان وركوب الجمال وعشاء المخيم
+level #	المستوى #
+# a day	# باليوم
+earns # a day	تكسب # باليوم
+Max	الحد الأقصى
+Buy #	اشترِ #
+Upgrade #	طوّر #
+Mabrouk! {} is yours	مبروك! {} صار لك
+{} upgraded	تم تطوير {}
+Income every morning	دخل كل صباح
+Business income	دخل الأعمال
+Your businesses earned # yesterday.	أعمالك كسبت # أمس.
+Your businesses earned # over # days.	أعمالك كسبت # خلال # أيام.
+Bought {}	تم شراء {}
+Upgraded {}	تم تطوير {}
+Plate #	اللوحة #
+VIP plate #	لوحة مميزة #
+Your plate #	لوحتك #
+A single digit: the rarest plate in the Gulf	رقم واحد: أندر لوحة في الخليج
+Two digits: serious status	رقمين: مكانة عالية
+Three digits	ثلاث أرقام
+A clean number	رقم مميز
+Fit it to one of your cars below	ركّبها على وحدة من سياراتك تحت
+Fit to this car	ركّبها على هالسيارة
+Not fitted	غير مركّبة
+On your {}	على {} حقك
+Get in one of your own cars first	اركب وحدة من سياراتك أول
+Plate # fitted	تم تركيب اللوحة #
+Passport stamps #/#	أختام الجواز #/#
+Landmarks #/#	المعالم #/#
+Visit them all for the tourism bonuses	زرها كلها عشان مكافآت السياحة
+Trophies #	الكؤوس #
+Win races, the Tafheet trial, the camel race, car meets…	افز بالسباقات وتحدي التفحيط وسباق الهجن وتجمعات السيارات…
+Cabinet full	الخزانة مليانة
+Complete	مكتمل
+Cars owned #	السيارات المملوكة #
+Buy more in the Sayyarati phone app	اشترِ أكثر من تطبيق سياراتي
+VIP plates #	اللوحات المميزة #
+Buy them above	اشترها فوق
+🏆 New trophy	🏆 كأس جديد
+Trophy cabinet · 10 trophies	خزانة الكؤوس · 10 كؤوس
+Gulf traveller · every passport stamp	رحّال الخليج · كل أختام الجواز
+Welcome to {}	هلا بك في {}
+Passport stamped	تم ختم الجواز
+Prices in {}	الأسعار بـ {}
+prices in {}	الأسعار بـ {}
+United Arab Emirates	الإمارات العربية المتحدة
+Saudi Arabia	المملكة العربية السعودية
+Bahrain	البحرين
+Oman	عُمان
+UAE dirhams	الدرهم الإماراتي
+Saudi riyals	الريال السعودي
+Qatari riyals	الريال القطري
+Bahraini dinars	الدينار البحريني
+Kuwaiti dinars	الدينار الكويتي
+Omani rials	الريال العماني
+Eid Mubarak!	عيد مبارك!
+Eid al-Fitr	عيد الفطر
+Eid al-Adha	عيد الأضحى
+Eid al-Fitr Mubarak: fireworks over the cities tonight	عيد فطر مبارك: ألعاب نارية فوق المدن الليلة
+Eid al-Adha Mubarak: fireworks over the cities tonight	عيد أضحى مبارك: ألعاب نارية فوق المدن الليلة
+Eid Mubarak! Here is your Eidiya: #	عيد مبارك! هذي عيديتك: #
+Eidiya from {}	عيدية من {}
+Happy National Day!	اليوم الوطني سعيد!
+fireworks tonight, and the car meet pays double	ألعاب نارية الليلة، وجوائز تجمع السيارات مضاعفة
+{} National Day: fireworks, and the car meet pays double	اليوم الوطني لـ {}: ألعاب نارية، وجوائز تجمع السيارات مضاعفة
+Ramadan Kareem: cafés open from iftar until 03:00, the cannon fires at Maghrib	رمضان كريم: المقاهي تفتح من الإفطار لين 03:00، والمدفع يطلق عند المغرب
+Closed for Ramadan	مغلق في رمضان
+opens at iftar	يفتح عند الإفطار
+Ramadan hours	مواعيد رمضان
+10:00 to 16:00 and 20:00 to 02:00	من 10:00 إلى 16:00 ومن 20:00 إلى 02:00
+Iftar cannon	مدفع الإفطار
+Ramadan Kareem	رمضان كريم
+Cafés open now until 03:00	المقاهي مفتوحة الحين لين 03:00
+#st place (score #)	المركز #1 (النتيجة #2)
+#nd place (score #)	المركز #1 (النتيجة #2)
+#rd place (score #)	المركز #1 (النتيجة #2)
+The crowd liked it (score #)	الجمهور عجبته (النتيجة #)

@@ -35,7 +35,7 @@ namespace Khaleej
             if (hd) HdTick(c, kmh, gear);
             spdNeedle.localRotation = Quaternion.Euler(0, 0, 135 - Mathf.Min(kmh, 240) / 240 * 270);
             rpmNeedle.localRotation = Quaternion.Euler(0, 0, 135 - rpm / 8 * 270);
-            spdT.text = Mathf.RoundToInt(kmh) + "\n<size=14>km/h</size>";
+            spdT.text = Mathf.RoundToInt(kmh) + "\n<size=14>km/h</size>\n<size=10>" + Fuel.Odo(c) + "</size>";
             sw += (c.steerV * 2.2f * Mathf.Rad2Deg * 3 - sw) * Mathf.Min(1, Time.deltaTime * 10);
             if (wheelSpin) wheelSpin.localRotation = Quaternion.Euler(0, 0, sw * Coords.SteerSign);
             if (steerN) steerN.localRotation = Quaternion.AngleAxis(-sw * Coords.SteerSign, steerAxisP) * steer0;
@@ -220,7 +220,7 @@ namespace Khaleej
                         if (hit) r.sharedMaterials = ms;
                     }
                 }
-            if (stereoT == null) { var hidden = new GameObject("st", typeof(RectTransform)); hidden.transform.SetParent(g, false); stereoT = hidden.AddComponent<Text>(); }
+            if (stereoT == null) { var hidden = new GameObject("st", typeof(RectTransform)); hidden.transform.SetParent(g, false); stereoT = hidden.AddComponent<LocText>(); }
             StereoHd();
         }
 
@@ -305,9 +305,11 @@ namespace Khaleej
         static StationData[] St => ActsFile.Load().stations ?? new[] { new StationData { n = "Radio off" } };
         public static bool On => idx != 0 && St.Length > 1;
         public static StationData Station => St[Mathf.Clamp(idx, 0, St.Length - 1)];
-        public static string Track { get { var t = Station.t; if (t == null || t.Length == 0) return ""; return t[Mathf.FloorToInt((GameManager.I.tSec - since) / 40) % t.Length]; } }
+        public static string Track { get { if (RadioPlayer.I != null) return RadioPlayer.I.Title(idx); var t = Station.t; if (t == null || t.Length == 0) return ""; return t[Mathf.FloorToInt((GameManager.I.tSec - since) / 40) % t.Length]; } }
         public static void Cycle()
         {
+            var pc = GameManager.I.playerCar;
+            if (pc != null && RadioPlayer.NoRadio(pc)) { GameManager.I.Toast("No radio", "This vehicle has no radio"); return; }
             idx = (idx + 1) % St.Length; since = GameManager.I.tSec; var s = Station;
             GameManager.I.Toast(s.n + (string.IsNullOrEmpty(s.f) ? "" : " " + s.f), s.g ?? "");
         }

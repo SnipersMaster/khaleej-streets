@@ -31,9 +31,9 @@ namespace Khaleej.EditorTools
             "Peds/ped_camel_0", "Peds/ped_camel_1",
             "Peds/ped_thobe_0", "Peds/ped_thobe_1", "Peds/ped_thobe_2", "Peds/ped_thobe_3", "Peds/ped_thobe_4",
             "Peds/ped_abaya_0", "Peds/ped_abaya_1", "Peds/ped_worker_0", "Peds/ped_worker_1", "Peds/ped_tourist_0", "Peds/ped_tourist_1", "Peds/ped_tourist_2", "Peds/ped_tourist_3", "Peds/ped_tourist_4", "Peds/ped_worker_2", "Peds/ped_officer_0", "Peds/ped_officer_1",
-            "Peds/driver_thobe_0", "Peds/driver_officer_0", "Peds/driver_abaya_0",
+            "Peds/driver_thobe_0", "Peds/driver_officer_0", "Peds/driver_abaya_0", "Peds/driver_rider_0",
             "Military/mil_humvee", "Military/mil_truck", "Military/mil_mbt", "Military/mil_apc", "Military/mil_checkpoint", "Military/mil_sandbags", "Military/w_vss",
-            "SF/sf_lamp", "SF/sf_palm", "SF/sf_palm_fan", "SF/sf_tree", "Props/p_lantern",
+            "SF/sf_lamp", "SF/sf_palm", "SF/sf_palm_c", "SF/sf_palm_fan", "SF/sf_tree", "Props/p_lantern",
         };
 
         [MenuItem("Khaleej/Dev/Render realism preview")]

@@ -16,7 +16,7 @@ namespace Khaleej
         public string when, city;
         public float rep; public bool falcon; public int chopStage; public int[] chopGot; public int radio = 1;
         // realism
-        public OwnedCar[] owned; public int drivingId; public float carFuel, energy; public int carFlat, billDay, lawPts, lawSusp, lawClean; public string[] lawRec;
+        public string gulf; public OwnedCar[] owned; public int drivingId; public float carFuel, energy; public int carFlat, billDay, lawPts, lawSusp, lawClean; public string[] lawRec;
     }
 
     [DefaultExecutionOrder(-50)]
@@ -38,6 +38,7 @@ namespace Khaleej
         public Activities activities;
         public Camp camp;
         public Ambient ambient;
+        public GulfLife gulf = new GulfLife();   // holidays, car meets, plates, businesses, collections, currencies, friends
         public TrafficSignals signals;
         public TrafficLaw law; public Fuel fuel; public Ownership owner; public Emergency emergency; public DailyLife daily;
         public Interior interior;
@@ -120,6 +121,7 @@ namespace Khaleej
                 if (GameInput.Down(Btn.Phone) && !hud.MapOpen) phone.Toggle();
                 if (GameInput.Down(Btn.Mirsal) && !hud.MapOpen) phone.Open("mirsal", null);
                 if (GameInput.KeyDown(KeyCode.Backspace) && phone.open && !GameInput.Typing) phone.Close();
+                if (GameInput.KeyDown(KeyCode.H) && !phone.open && !GameInput.Typing && !hud.MenuOpen) gulf.Toggle();
             }
             bool frozen = paused || hud.MenuOpen || hud.MapOpen || hud.CafeOpen;
 
@@ -207,6 +209,9 @@ namespace Khaleej
             interior.Tick();
             skyWater.Tick(frozen ? 0 : dt, day);
             AudioFx.Tick(this, frozen || phone.open || shops.open != null || garage.open);
+            RadioPlayer.Tick(this, frozen);
+            if (!frozen) gulf.Tick(dt);
+            CitySound.Tick(this, frozen || shops.open != null || garage.open || activities.TakesOver);
             hud.Tick(dt, this);
             GameInput.EndFrame();
         }
@@ -366,7 +371,7 @@ namespace Khaleej
             var c = playerCar; float sp = c.Speed, fx = Mathf.Cos(c.a), fz = Mathf.Sin(c.a), rx = -fz, rz = fx;
             if (sp > 7)
             {
-                playerCar = null; c.drv = Driver.None; c.coast = true;
+                playerCar = null; lastCar = c; c.drv = Driver.None; c.coast = true;
                 player.x = c.x - rx * (c.s.W / 2 + .9f); player.z = c.z - rz * (c.s.W / 2 + .9f); player.a = c.a;
                 rig.camYaw = c.a; Toast("Bailed out!", null);
                 life.Hurt(Mathf.Min(40, sp * .8f), "accident");
@@ -499,21 +504,24 @@ namespace Khaleej
         // ---------------- menu, messages ----------------
         public void OpenMenu() { hud.ShowMenu(true); paused = true; Save(false); }
         public void CloseMenu() { hud.ShowMenu(false); paused = false; }
-        public void Toast(string t, string s) { if (hud != null) hud.Toast(t, s); }
+        public void Toast(string t, string s) { if (hud != null) hud.Toast(t, s); gulf?.OnToast(t); }
         public void BigMsg(string t, string s, float secs) { hud.Big(t, s); lockT = secs; }
         public void Shake(float s) { rig.Shake(s); }
         public void Later(float secs, Action a) { later.Add((tSec + secs, a)); }
+        /// Drop timed callbacks from the game being left (a pending hospital trip or police report must not hit the loaded game).
+        void ClearPending() { later.Clear(); hud.Fade(0); }
 
         public void NewGame()
         {
             PlayerPrefs.DeleteKey(SaveKey);
-            activities.Fail("", ""); hud.HideBig(); lockT = 0;
+            activities.Fail("", ""); hud.HideBig(); lockT = 0; knockT = 0;
+            ClearPending(); fuel.Clear();
             tawseel.Clear(); owner.Clear(); emergency.Clear(); law.Clear(); nightlife.Clear(); daily.energy = 100; daily.billDay = 1; Weather.Reset();
             phone.dayN = 1; phone.txns.Clear(); life.fit = 0;
             if (jobs.mission != null) jobs.FinishJob(false, "");
             foreach (var c in new List<Car>(traffic.cars)) traffic.Remove(c);
             shops.Close(); camp.Close(); activities.rep = 0; activities.falcon = false; activities.chopStage = 0; activities.chopGot.Clear();
-            playerCar = lastCar = null; found.Clear(); waypoint = null; police.wanted = 0; outfit = new Outfit(); homes.Clear();
+            playerCar = lastCar = null; found.Clear(); waypoint = null; police.Clear(this); Radio.idx = 1; gulf.Reset(); outfit = new Outfit(); homes.Clear();
             wardrobe.Clear(); wardrobe.Add("cut:saudi"); wardrobe.Add("col:f7f6f1"); wardrobe.Add("head:shemagh");
             life.hp = 100; life.hunger = 80; life.weight = 0;
             var st = GameData.W.start; player.x = st.x; player.z = st.z; player.a = st.a; money = 500; day.tod = .62f; phone.SyncClock();
@@ -532,6 +540,7 @@ namespace Khaleej
             s.energy = daily.energy; s.billDay = daily.billDay; s.lawPts = law.points; s.lawSusp = law.suspendTo; s.lawClean = law.cleanDay; s.lawRec = law.record.ToArray();
             if (waypoint.HasValue) { s.hasWp = true; s.wpx = waypoint.Value.x; s.wpz = waypoint.Value.y; }
             s.when = DateTime.Now.ToString("o"); s.city = World.NearestCity(s.x, s.z);
+            s.gulf = gulf.Save();
             PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(s)); PlayerPrefs.Save();
             if (announce) Toast("Game saved", null);
         }
@@ -562,17 +571,21 @@ namespace Khaleej
             var js = PlayerPrefs.GetString(SaveKey, "");
             if (string.IsNullOrEmpty(js)) { if (announce) Toast("No saved game yet", null); return false; }
             var s = JsonUtility.FromJson<SaveData>(js);
-            activities.Fail("", ""); hud.HideBig(); lockT = 0;
+            activities.Fail("", ""); hud.HideBig(); lockT = 0; knockT = 0;
+            ClearPending();
             tawseel.Clear();
             if (jobs.mission != null) jobs.FinishJob(false, "");
             if (playerCar != null) { var old = playerCar; playerCar = null; traffic.Remove(old); }
+            lastCar = null;
+            police.Clear(this); nightlife.Clear(); fuel.Clear();   // a loaded game starts with no wanted level and sober, like the save
             player.x = s.x; player.z = s.z; player.a = s.a; money = s.money; day.tod = s.tod;
             life.hunger = s.hunger > 0 ? s.hunger : 80; life.hp = s.hp > 0 ? s.hp : 100; life.weight = s.weight; life.fit = s.fit;
             phone.dayN = Mathf.Max(1, s.dayN); phone.SyncClock(); phone.txns.Clear(); if (s.txns != null) phone.txns.AddRange(s.txns);
             found.Clear(); if (s.found != null) foreach (var n in s.found) found.Add(n);
-            if (s.outfit != null) outfit = s.outfit; if (s.wardrobe != null) foreach (var w in s.wardrobe) wardrobe.Add(w);
+            if (s.outfit != null) outfit = s.outfit;
+            if (s.wardrobe != null && s.wardrobe.Length > 0) { wardrobe.Clear(); foreach (var w in s.wardrobe) wardrobe.Add(w); }   // the save's wardrobe, not this session's plus the save's
             homes.Clear(); if (s.homes != null) homes.AddRange(s.homes);
-            activities.rep = s.rep; activities.falcon = s.falcon; activities.chopStage = s.chopStage == 2 ? 2 : s.chopStage; activities.chopGot.Clear(); if (s.chopGot != null) activities.chopGot.AddRange(s.chopGot); Radio.idx = s.radio;
+            activities.rep = s.rep; activities.falcon = s.falcon; activities.chopStage = s.chopStage == 2 ? 2 : s.chopStage; activities.chopGot.Clear(); if (s.chopGot != null) activities.chopGot.AddRange(s.chopGot); Radio.idx = s.radio; RadioPlayer.KeepNextCar(); gulf.Load(s.gulf);
             waypoint = s.hasWp ? new Vector2(s.wpx, s.wpz) : (Vector2?)null;
             emergency.Clear();
             daily.energy = s.energy > 0 ? s.energy : 100; daily.billDay = s.billDay > 0 ? s.billDay : phone.dayN;

@@ -25,10 +25,13 @@ namespace Khaleej
                 default: return 60;
             }
         }
-        /// Metres a full tank lasts at a steady cruise (the map is small, so ranges are short).
+        /// Metres a full tank lasts at a steady cruise (about 15 km for a car: short, because the map is small).
+        /// The odometer as shown on the dashboard and in Sayyarati.
+        public static string Odo(Car c) => Km(c.odo);
+        public static string Km(float metres) => Mathf.FloorToInt(metres / 1000f).ToString("N0") + " km";
         public static float Range(Car c)
         {
-            float r = 5200; if (c.type == "scooter") r = 3800; else if (c.s.heavy == 1 || c.type.StartsWith("truck") || c.type == "bus") r = 6500;
+            float r = 15600; if (c.type == "scooter") r = 11400; else if (c.s.heavy == 1 || c.type.StartsWith("truck") || c.type == "bus") r = 19500;
             if (c.s.max > 47) r *= .7f; else if (c.s.lux == 1) r *= .9f;
             return r;
         }
@@ -45,8 +48,11 @@ namespace Khaleej
             Delivery(dt);
             var c = G.playerCar; nearStation = null;
             if (c == null || c.dead) return;
-            float burn = c.Speed * dt / Range(c) * (1 + Mathf.Max(0, c.thrIn) * .5f + (World.Offroad(c.x, c.z) ? .4f : 0) + (c.boost ? 1.5f : 0)) + dt / 3600f;
+            float burn = c.Speed * dt / Range(c) * (1 + Mathf.Max(0, c.thrIn) * .5f + (World.Offroad(c.x, c.z) ? .4f : 0) + (c.boost ? 1.5f : 0)) + dt / 36000f;   // idling barely uses fuel (a full tank idles for 10 hours)
             if (c.responder) burn = 0;
+            // odometer, and the slow wear of driving: about 1% of the car's condition every 10 km (mileage alone never takes it below 30%)
+            float dist = c.Speed * dt; c.odo += dist;
+            if (c.hp > 30) c.hp = Mathf.Max(30, c.hp - dist / 10000f);
             c.fuel = Mathf.Max(0, c.fuel - burn);
             if (c.fuel > .2f) warned = 0;
             if (c.fuel < .15f && warned < 1) { warned = 1; Warn(c, "Low fuel", "15% left"); }
@@ -127,6 +133,9 @@ namespace Khaleej
                 }
             }
         }
+
+        /// New game / loaded game: forget a delivery booked in the old one (it used to refund $60 into the loaded save).
+        public void Clear() { deliveryComing = false; warned = 0; Release(); }
 
         void Release()
         {

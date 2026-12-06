@@ -1,18 +1,19 @@
-// A 30-minute day: sun, sky light, fog and night lighting.
+// A 48-minute day (like GTA): sun, sky light, fog and night lighting.
 using UnityEngine;
 
 namespace Khaleej
 {
     public class DayNight
     {
-        public const float DayLength = 1800f;
+        public const float DayLength = 2880f;
         public float tod = .62f;               // 0..1, 0.25 = 06:00, 0.5 = noon
         public Light sun;
         readonly Light moon;
 
         public DayNight()
         {
-            sun = Object.FindFirstObjectByType<Light>();
+            // pick the scene's directional light (any other light found first, e.g. a lamp, used to leave the old sun on as a second sun)
+            sun = null; foreach (var l in Object.FindObjectsByType<Light>()) if (l.type == LightType.Directional) { sun = l; break; }
             if (sun == null || sun.type != LightType.Directional) { sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; }
             sun.shadows = LightShadows.Soft; sun.shadowStrength = .8f;
             RenderSettings.sun = sun;

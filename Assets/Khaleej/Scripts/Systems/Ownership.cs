@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Khaleej
 {
-    [Serializable] public class OwnedCar { public int id; public string type; public int col; public Mods mods; public float hp = 100, fuel = 1, x, z, a; public int flat; public bool impound, insured; }
+    [Serializable] public class OwnedCar { public int id; public string type; public int col; public Mods mods; public float hp = 100, fuel = 1, x, z, a, odo, odoBuy; public int flat; public bool impound, insured; }
 
     public class Ownership
     {
@@ -27,7 +27,10 @@ namespace Khaleej
         };
         public static int Price(string type) { foreach (var d in Dealer) if (d.type == type) return d.price; return 25000; }
         public static int Premium(OwnedCar r) => Mathf.RoundToInt(Price(r.type) * .006f / 5f) * 5 + 20;   // a week of Takaful cover
-        public int SellPrice(OwnedCar r) => Mathf.RoundToInt(Price(r.type) * .55f * Mathf.Lerp(.5f, 1, r.hp / 100f) / 50f) * 50;
+        /// km you have put on the car since it became yours
+        public static float Driven(OwnedCar r) => Mathf.Max(0, r.odo - r.odoBuy) / 1000f;
+        /// resale: worse condition and more km driven both lower the price (40% off after 2,000 km)
+        public int SellPrice(OwnedCar r) => Mathf.RoundToInt(Price(r.type) * .55f * Mathf.Lerp(.5f, 1, r.hp / 100f) * Mathf.Lerp(1f, .6f, Mathf.Clamp01(Driven(r) / 2000f)) / 50f) * 50;
         static int Col(Color c) => (Mathf.RoundToInt(c.r * 255) << 16) | (Mathf.RoundToInt(c.g * 255) << 8) | Mathf.RoundToInt(c.b * 255);
 
         public OwnedCar RecOf(Car c) { foreach (var kv in live) if (kv.Value == c) return kv.Key; return null; }
@@ -38,9 +41,9 @@ namespace Khaleej
         {
             var r = RecOf(c); if (r != null) return r;
             c.owned = true; c.stolen = false; c.reportAt = -1; c.keep = true;
-            r = new OwnedCar { id = nextId++, type = c.type }; Sync(r, c); cars.Add(r); live[r] = c; return r;
+            r = new OwnedCar { id = nextId++, type = c.type }; Sync(r, c); r.odoBuy = c.odo; cars.Add(r); live[r] = c; return r;
         }
-        static void Sync(OwnedCar r, Car c) { r.col = Col(c.col); r.mods = c.mods; r.hp = c.hp; r.fuel = c.fuel; r.x = c.x; r.z = c.z; r.a = c.a; r.flat = c.flat; }
+        static void Sync(OwnedCar r, Car c) { r.col = Col(c.col); r.mods = c.mods; r.hp = c.hp; r.fuel = c.fuel; r.x = c.x; r.z = c.z; r.a = c.a; r.flat = c.flat; r.odo = c.odo; }
 
         /// Getting into a car that is not yours.
         public void OnEnter(Car c, bool jacked, bool brokeIn)
@@ -96,7 +99,7 @@ namespace Khaleej
             if (G.playerCar == null && G.knockT > 0) return;
             G.money -= price; G.phone.AddTxn(-price, "Sayyarati · " + GameData.Specs[type].name);
             var s = GameData.Specs[type]; Color col = s.pal != null && s.pal.Length > 0 ? GameData.Hex(s.pal[UnityEngine.Random.Range(0, s.pal.Length)]) : Color.white;
-            var c = SpawnBeside(type, col, null); c.fuel = 1; Adopt(c);
+            var c = SpawnBeside(type, col, null); c.fuel = 1; c.odo = UnityEngine.Random.Range(5f, 25f) * 1000f; Adopt(c);   // a new car: only the delivery km on the clock
             G.hud.Notify(Bank, "Payment of " + Rng.Money(price) + " to Sayyarati approved. Mabrouk on your new " + s.name + "!", null);
             G.Toast("Mabrouk! Your new " + s.name, "Delivered beside you · it is saved with your game");
             G.Save(false);
@@ -154,7 +157,7 @@ namespace Khaleej
             G.Toast("Car released", "A tow truck dropped your " + c.s.name + " beside you");
         }
 
-        static void Apply(OwnedCar r, Car c) { c.hp = r.hp; c.fuel = r.fuel; c.flat = r.flat; c.owned = true; c.insured = r.insured; c.keep = true; }
+        static void Apply(OwnedCar r, Car c) { c.odo = r.odo; c.hp = r.hp; c.fuel = r.fuel; c.flat = r.flat; c.owned = true; c.insured = r.insured; c.keep = true; }
 
         // ---------------- save / load ----------------
         public OwnedCar[] SaveList() { Prune(); return cars.ToArray(); }

@@ -148,7 +148,7 @@ namespace Khaleej
         public void Tick(float dt)
         {
             if (car == null) return; t += dt; var c = car;
-            if (!G.traffic.cars.Contains(c) || c.dead) { G.Toast("Taws'eel ride ended", c.dead ? "The car was wrecked" : ""); car = null; Riding = false; stage = null; return; }
+            if (!G.traffic.cars.Contains(c) || c.dead) { G.Toast("Taws'eel ride ended", c.dead ? "The car was wrecked" : ""); if (!Riding) G.waypoint = prevWp; car = null; Riding = false; stage = null; sel = null; return; }
             if (Riding)
             {
                 G.player.x = c.x; G.player.z = c.z; G.player.a = c.a; G.player.ey = c.ey;

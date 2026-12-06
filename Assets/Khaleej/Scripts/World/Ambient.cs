@@ -192,7 +192,7 @@ namespace Khaleej
             float k = 0;
             foreach (var s in spots) for (int i = 0; i < 3; i++)
                 {
-                    var g = Object.Instantiate(pf, root, false); NoShadowColliders(g); if (k == 0) k = .55f / Height(g); g.transform.localScale = Vector3.one * k;
+                    var g = Object.Instantiate(pf, root, false); NoShadowColliders(g); if (k == 0) k = 1;    // the realistic fox is exported at real size (skinned bounds would over-estimate it) g.transform.localScale = Vector3.one * k;
                     var f = new Fox { m = g.transform, an = g.GetComponentInChildren<Animation>(), cx = s.x, cz = s.y, x = s.x + (Random.value - .5f) * 30, z = s.y + (Random.value - .5f) * 30, t = Random.value * 4 };
                     if (f.an) foreach (AnimationState st in f.an) st.wrapMode = WrapMode.Loop;
                     foxes.Add(f); FoxAct(f, "Survey");
@@ -225,7 +225,7 @@ namespace Khaleej
                 if (f.st == "survey") FoxAct(f, "Survey");
                 else
                 {
-                    float sp = f.st == "flee" ? 7.5f : 1.3f, dx = f.tx - f.x, dz = f.tz - f.z, d = Mathf.Sqrt(dx * dx + dz * dz);
+                    float sp = f.st == "flee" ? 3.7f : .8f, dx = f.tx - f.x, dz = f.tz - f.z, d = Mathf.Sqrt(dx * dx + dz * dz);
                     if (d < .5f) f.t = 0;
                     else
                     {
@@ -234,6 +234,7 @@ namespace Khaleej
                         f.m.rotation = Quaternion.Slerp(f.m.rotation, Quaternion.LookRotation(Fwd(dx, dz)), Mathf.Min(1, dt * 6));
                     }
                     FoxAct(f, f.st == "flee" ? "Run" : "Walk");
+                    if (f.an && f.cur != null) foreach (AnimationState st in f.an) if (st.name.EndsWith(f.cur)) st.speed = Mathf.Min(3, sp / (f.st == "flee" ? 1.24f : .26f));   // ground speed of the baked cycles
                 }
                 f.m.position = Coords.U(f.x, World.WalkY(f.x, f.z), f.z);
             }
@@ -247,7 +248,7 @@ namespace Khaleej
         {
             // natW / natR: ground speed (m/s) of each baked Walk / Run cycle at playback speed 1, so the feet do not slide
             var kinds = new (string path, float r, float walk, float run, bool big, float natW, float natR)[] {
-                ("Animals/sheep", .45f, .8f, 4.5f, false, .6f, 3f), ("Animals/cow", 1f, .9f, 4f, true, .75f, 3.5f), ("Animals/donkey", .8f, 1f, 5f, true, .75f, 4f), ("Animals/camel", 1.1f, 1.3f, 6f, true, .95f, 5f) };
+                ("Animals/sheep", .45f, .7f, 3.5f, false, .32f, 1.47f), ("Animals/cow", 1f, .9f, 4f, true, .5f, 2.32f), ("Animals/donkey", .8f, .9f, 4f, true, .34f, 1.57f), ("Animals/camel", 1.1f, 1.2f, 6f, true, .95f, 4.2f) };
             var pf = new GameObject[kinds.Length]; for (int i = 0; i < kinds.Length; i++) pf[i] = Resources.Load<GameObject>(kinds[i].path);
             foreach (var l in GameData.W.landmarks)
             {
@@ -257,13 +258,19 @@ namespace Khaleej
                 else if (n.Contains("Fort") || n.Contains("Village") || n.Contains("Wadi") || n.Contains("Castle")) mix = new[] { 0, 0, 0, 0, 2 };
                 else continue;
                 float a0 = Random.value * 6.28f, rr = (l.r > 0 ? l.r : 12) + 30, cx = l.x + Mathf.Cos(a0) * rr, cz = l.z + Mathf.Sin(a0) * rr;
-                if (World.TAt(cx, cz) == World.SEA || World.TAt(cx, cz) == World.ROAD) continue;
+                if (World.TAt(cx, cz) == World.SEA || World.TAt(cx, cz) == World.ROAD || World.PointBlocked(cx, cz, 2)) continue;
+                // keep livestock out of town: skip spots with roads all around (city forts like Al Fahidi or Masmak)
+                int roads = 0; for (int s = 0; s < 12; s++) { float sa = s * Mathf.PI / 6; if (World.TAt(cx + Mathf.Cos(sa) * 25, cz + Mathf.Sin(sa) * 25) == World.ROAD) roads++; }
+                if (roads >= 3) continue;
                 foreach (int k in mix)
                 {
                     if (pf[k] == null) continue; var K = kinds[k];
                     var g = Object.Instantiate(pf[k], root, false); NoShadowColliders(g);
                     var q = new Grazer { m = g.transform, an = AnimalAnim.Setup(g.transform), cx = cx, cz = cz, r = K.r, walk = K.walk, run = K.run, big = K.big, natW = K.natW, natR = K.natR, t = Random.value * 6, name = K.path.Substring(K.path.LastIndexOf('/') + 1) };
-                    q.x = cx + (Random.value - .5f) * 16; q.z = cz + (Random.value - .5f) * 16; q.m.rotation = Quaternion.Euler(0, Random.value * 360, 0);
+                    q.x = cx + (Random.value - .5f) * 16; q.z = cz + (Random.value - .5f) * 16;
+                    if (World.TAt(q.x, q.z) == World.SEA || World.PointBlocked(q.x, q.z, q.r)) { q.x = cx; q.z = cz; }
+                    q.st = "graze"; q.tx = q.x; q.tz = q.z;   // start grazing in place (an empty state used to walk them toward the world origin)
+                    q.m.position = Coords.U(q.x, World.WalkY(q.x, q.z), q.z); q.m.rotation = Quaternion.Euler(0, Random.value * 360, 0);
                     if (q.an) foreach (AnimationState st in q.an) st.normalizedTime = Random.value;
                     grazers.Add(q);
                 }
@@ -301,7 +308,7 @@ namespace Khaleej
                         if (World.TAt(nx, nz) == World.SEA || World.PointBlocked(nx, nz, q.r * .5f)) q.t = 0; else { q.x = nx; q.z = nz; }
                         q.m.rotation = Quaternion.Slerp(q.m.rotation, Quaternion.LookRotation(Fwd(dx, dz)), Mathf.Min(1, dt * 4));
                     }
-                    if (q.st == "flee") AnimalAnim.Play(q.an, "Run", sp / q.natR); else AnimalAnim.Play(q.an, "Walk", sp / q.natW);
+                    if (q.st == "flee") AnimalAnim.Play(q.an, "Run", Mathf.Min(3, sp / q.natR)); else AnimalAnim.Play(q.an, "Walk", Mathf.Min(3, sp / q.natW));
                 }
                 q.m.position = Coords.U(q.x, World.WalkY(q.x, q.z), q.z);
             }
@@ -320,7 +327,7 @@ namespace Khaleej
                 var H = new Herd { cx = l.x + 40, cz = l.z + 30, r = 26 + Random.value * 12, u = Random.value * 6.28f, spd = .13f + Random.value * .05f };
                 for (int i = 0; i < 4; i++)
                 {
-                    var g = Object.Instantiate(pf, root, false); NoShadowColliders(g); if (k == 0) k = 1.6f / Height(g); g.transform.localScale = Vector3.one * k;
+                    var g = Object.Instantiate(pf, root, false); NoShadowColliders(g); if (k == 0) k = 1;    // the realistic horse is exported at real size (1.65 m) g.transform.localScale = Vector3.one * k;
                     H.list.Add(new Horse { m = g.transform, an = PlayFirst(g, 1, true), off = i * .22f, lane = (i % 2 == 1 ? 1 : -1) * (2 + i) });
                 }
                 herds.Add(H);
@@ -343,7 +350,7 @@ namespace Khaleej
                         SetSpeed(h.an, 0); if (h.down <= 0) h.rec = 2; continue;
                     }
                     if (h.rec > 0) { h.rec -= dt; float kk = Mathf.Max(0, h.rec / 2); x += (h.kx - x) * kk; z += (h.kz - z) * kk; }
-                    h.m.position = Coords.U(x, World.WalkY(x, z), z); h.m.rotation = Quaternion.LookRotation(Fwd(tx, tz)); if (AnimalAnim.Has(h.an, "Gallop")) AnimalAnim.Play(h.an, gallop ? "Gallop" : "Walk", gallop ? 1.1f : 1f, .5f); else SetSpeed(h.an, gallop ? 1 : .35f);
+                    h.m.position = Coords.U(x, World.WalkY(x, z), z); h.m.rotation = Quaternion.LookRotation(Fwd(tx, tz)); if (AnimalAnim.Has(h.an, "Gallop")) AnimalAnim.Play(h.an, gallop ? "Gallop" : "Walk", Mathf.Min(3, (gallop ? H.spd : H.spd * .25f) * r / (gallop ? 3.1f : .56f)), .5f); else SetSpeed(h.an, gallop ? 1 : .35f);
                 }
             }
         }

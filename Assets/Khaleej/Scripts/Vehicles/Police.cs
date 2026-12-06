@@ -159,7 +159,7 @@ namespace Khaleej
             g.nightlife.Arrested();
         }
 
-        public void Clear(GameManager g) { wanted = 0; bustT = 0; foreach (var c in g.traffic.cars) if (c.chase) EndChase(c); }
+        public void Clear(GameManager g) { wanted = 0; bustT = 0; calm = 0; seen = false; pendingT = -1; pendingWhy = null; crimeCD.Clear(); foreach (var c in g.traffic.cars) if (c.chase) EndChase(c); }
         /// Back to normal patrol: the chase boost to top speed and acceleration is removed again.
         static void EndChase(Car c) { c.chase = false; c.hasAi = false; if (c.sBase != null) { c.s = c.sBase; c.sBase = null; } }
 

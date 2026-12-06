@@ -137,6 +137,49 @@ If something went wrong during the first import, use the **Khaleej** menu in the
 - **Weather:** clear, haze, sandstorms (more often in the desert), coastal morning fog, winter rain (November to March) and the khareef mist around Salalah (June to September, using the real calendar). Weather changes the fog, light and sky, draws rain and blowing dust, cuts grip in the wet, slows traffic, and NCM sends warnings.
 - **Fixed:** sleeping at home or at a camp counted the day twice.
 
+**Car radio (GTA-style)**
+- The radio now plays sound. Each station keeps playing in the background on its own clock, so when you tune in you join a song part-way through. The stereo screen shows the track you're hearing.
+- Each car remembers its station. A car you get into for the first time comes tuned to a station that suits it: Karak Talk in taxis, buses, trucks and police cars, Sahara Beats in sports cars, Khaleej FM in 4x4s and Oud Classics in classics. Scooters have no radio.
+- R changes station, with a short burst of tuning static. Between songs the station plays its jingle.
+- Get out and the car's radio keeps playing, muffled and quieter, until you walk away. In a Taws'eel ride you hear the driver's station. The radio goes quiet in shops and is turned down in the garage and while you use the phone.
+- The music is synthesised like the rest of the game's sound: Khaleeji percussion with qanun-like plucks, desert electronic, oud with riq, and two talk-show hosts. Each track name in `acts.json` gets its own generated piece.
+- **Real recordings:** put audio files in `Resources/Radio/<station name>/Songs` (for example `Resources/Radio/Khaleej FM/Songs/01 Night Drive to Doha.mp3`). That station then plays them instead of the synthesised music, using the file names as titles. The optional `DJ` folder holds voice lines played over the start of a song, `Idents` holds station jingles and `Ads` holds adverts.
+- Code: `Scripts/Systems/RadioPlayer.cs` and `RadioVoiceBus.cs`. WebGL can't run Unity's audio filters, so in a WebGL build only real recordings play and there's no muffling outside the car.
+
+**Language: English or Arabic**
+- The first time the game starts, it asks which language you want. You can change it later under Language in the menu.
+- In Arabic, all the game's text is translated, and the letters are joined and laid out right to left. Numbers and English names keep their own order.
+- The translations are in `Resources/Lang/ar.txt`, one `English<TAB>Arabic` pair per line. `#` stands for a number and `{}` for a name, so you can fix or add lines yourself. Anything without a line stays in English. Some long sentences built from several pieces are only partly translated.
+- Code: `Scripts/Core/Loc.cs` and `Scripts/UI/LocText.cs`. LocText is now the text component behind every label, so new UI is translated automatically.
+
+**Minimap, time, fuel and mileage**
+- The minimap turns with you, so the road ahead is always at the top. An N on the rim shows north. The big map stays north-up.
+- A game day now lasts 48 real minutes, like GTA (it was 30).
+- A full tank lasts about three times longer: around 15 km for a car, and a bit less on sand or with nitro. A car left idling barely uses fuel.
+- Every car has an odometer. It shows next to the speed, on the dashboard of the detailed cars and in Sayyarati. Cars on the road are second-hand, with 4,000 to 160,000 km on the clock. A new car from Sayyarati comes with only its delivery km. Driving wears a car slowly, about 1% of its condition every 10 km, but mileage alone never takes it below 30%. Every km you put on a car you own lowers its resale price, down to 40% off after 2,000 km.
+
+**Sound of the Gulf**
+- Every car you drive now has an engine sound. Before, only the loud 4x4s and V8s did. Trucks and buses rumble, scooters buzz and everyday cars hum.
+- Cities have their own sound: traffic, horns down the street and people on the pavements, all quieter at night. The desert has wind, the coast has waves, and rain and sandstorms can be heard.
+- At each prayer time, the adhan is heard across the city with an echo, and the car radio turns down while it plays. It is synthesised. To use a real recording instead, put it at `Resources/Sound/adhan` (and `Resources/Sound/adhan_fajr` for the dawn call if you like).
+- Code: `Scripts/Systems/CitySound.cs`.
+
+**Gulf life (H, or Gulf life in the menu)**
+- **Holidays from the real calendar:**
+  - Ramadan: cafés open from iftar until 03:00, shops open 10:00 to 16:00 and 20:00 to 02:00, and the iftar cannon fires at Maghrib.
+  - Eid al-Fitr and Eid al-Adha: every contact sends you Eidiya, and there are fireworks over the cities at night.
+  - Each country's National Day: fireworks, and car meet prizes are doubled. The dates are UAE 2 December, Saudi Arabia 23 September, Qatar 18 December, Bahrain 16 December, Kuwait 25 and 26 February, and Oman 20 November.
+  - The Islamic dates are estimates and can be a day off.
+- **Car meets:** Thursday and Friday nights, 21:00 to 02:00, at each city's Al-Khaleej Garage car park. Park up and your car is judged on its mods, speed, condition and plate. Prizes go up to $5,000, plus a trophy for first place.
+- **VIP number plates:** new plates are offered every game week, from five digits ($800) up to a single digit ($250,000). Fit one to a car you own and it scores at car meets.
+- **Trophies:** winning a drag race, street race, the camel race, the Tafheet trial, the Tal'ah dune climb, a paragliding bullseye, the Burj Al Arab helipad landing and other challenges adds a trophy. Ten trophies earn a $10,000 bonus.
+- **Businesses:** a karak stand, a car rental office, a shisha café, a tyre and oil shop and a desert safari company. Each pays every morning and can be upgraded twice. Shisha and karak earn more in Ramadan, and rentals and safaris earn more at Eid.
+- **Collections:** passport stamps (all six countries earn $5,000), landmarks, trophies, cars and plates.
+- **Local currency:** prices show in the money of the country you're in (dirham, riyal, dinar, Omani rial), using real exchange rates. You can switch to dollars in the panel. The game still keeps your money in dollars.
+- **Borders:** crossing into another country stamps your passport and switches the currency.
+- **Friends:** each evening one of your contacts may invite you for karak at a café in your city. On Fridays, Majid invites you to a kashta in the desert. Going earns energy, food, reputation and friendship, and every third visit they pay you back for the fuel.
+- Code: `Scripts/Systems/GulfLife.cs`. Its progress is saved with your game.
+
 ## Building
 
 - **Windows / Mac:** File > Build Profiles > Windows or macOS > Build.

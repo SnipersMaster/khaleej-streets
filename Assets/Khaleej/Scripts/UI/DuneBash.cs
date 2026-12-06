@@ -98,7 +98,7 @@ namespace Khaleej
     {
         public override bool OwnCamera => true; public override bool HidePlayer => true;
         public override string ActLabel => air ? null : "Jump"; public override string LeaveLabel => "Stop";
-        float x, z, y, vx, vz, vy, heading, spin, airT, t, score, slowT; bool air, wiped;
+        float x, z, y, vx, vz, vy, heading, spin, airT, t, score, slowT; bool air;
         Transform rider, board; string msg; float msgT;
         public override string Hud => "<b>Sandboarding</b> · " + Mathf.RoundToInt(score) + " pts · " + Mathf.RoundToInt(Mathf.Sqrt(vx * vx + vz * vz) * 3.6f) + " km/h" + (air ? " · AIR " + Mathf.RoundToInt(Mathf.Abs(spin)) + "°" : "") + (msgT > 0 ? " · " + msg : "");
 
@@ -152,7 +152,8 @@ namespace Khaleej
                     if (off > 40 && off < 140)
                     {
                         // sideways landing: tumble
-                        wiped = true; vx *= .2f; vz *= .2f; G.Shake(.8f); score *= .7f; Msg("<color=#ff5a3c>Wipeout!</color>");
+                        G.player.x = x; G.player.z = z; vx *= .2f; vz *= .2f;   // leave the player where they fell, like a normal run end
+                        G.Shake(.8f); score *= .7f; Msg("<color=#ff5a3c>Wipeout!</color>");
                         Finish(true, "Wipeout!", Mathf.RoundToInt(score) + " pts · sand everywhere", Mathf.RoundToInt(score * .4f), 0); return;
                     }
                     if (off >= 140) { heading += Mathf.PI; }                       // landed backwards (fakie)

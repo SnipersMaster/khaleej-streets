@@ -1,5 +1,6 @@
 // Procedural sound (the web build makes all of its sound with WebAudio oscillators, so this does the same):
-// the growl of loud 4x4s and V8s (engineSound), the Sheilat-style percussion loop at the Tal'ah dune (musicTick)
+// the engine of whatever car you drive (a growl for the loud 4x4s and V8s, a diesel rumble for trucks and buses,
+// a buzz for scooters and a softer hum for everyday cars), the Sheilat-style percussion loop at the Tal'ah dune (musicTick)
 // and the three-note chime when a cheat is activated (cheatNotify).
 using UnityEngine;
 
@@ -59,11 +60,16 @@ namespace Khaleej
         public static void Tick(GameManager g, bool muted)
         {
             Ensure(); var c = g.playerCar;
-            if (c == null || c.s.loud != 1 || muted) I.engGain = 0;
+            if (c == null || muted || c.dead || c.stallT > 0 || c.fuel <= 0) I.engGain = 0;
             else
             {
                 float sp = c.Speed, thr = GameInput.Move.y > .3f || GameInput.Joystick.y > .3f || GameInput.Held(Btn.Gas) ? 1 : 0;
-                I.engF = 34 + (sp % 14) * 3.2f + sp * .9f + thr * 18; I.engCut = 380 + thr * 500 + sp * 6; I.engGain = .035f + thr * .07f;
+                string ty = c.type ?? "";
+                bool heavy = c.s.heavy == 1 || ty.StartsWith("truck") || ty == "bus", scoot = ty == "scooter";
+                if (c.s.loud == 1) { I.engF = 34 + (sp % 14) * 3.2f + sp * .9f + thr * 18; I.engCut = 380 + thr * 500 + sp * 6; I.engGain = .035f + thr * .07f; }
+                else if (heavy) { I.engF = 22 + (sp % 10) * 1.4f + sp * .35f + thr * 8; I.engCut = 260 + thr * 300 + sp * 3; I.engGain = .03f + thr * .045f; }
+                else if (scoot) { I.engF = 70 + (sp % 8) * 7f + sp * 2f + thr * 30; I.engCut = 900 + thr * 900; I.engGain = .015f + thr * .03f; }
+                else { I.engF = 40 + (sp % 14) * 2.1f + sp * .6f + thr * 14; I.engCut = 320 + thr * 380 + sp * 4; I.engGain = .012f + thr * .03f; }
             }
             var D = Activities.DUNE;
             if (D == null || muted) I.musGain = 0;

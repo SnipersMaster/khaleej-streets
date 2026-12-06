@@ -12,8 +12,8 @@ namespace Khaleej
         public static Text T(Transform parent, string s, int size, Color col, FontStyle st = FontStyle.Normal, TextAnchor a = TextAnchor.UpperLeft)
         {
             var rt = UIKit.R(parent, "t", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
-            var t = rt.gameObject.AddComponent<Text>(); t.font = UIKit.Font; t.text = s; t.fontSize = size; t.color = col; t.fontStyle = st; t.alignment = a; t.raycastTarget = false;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.supportRichText = true;
+            var t = rt.gameObject.AddComponent<LocText>(); t.font = UIKit.Font; t.fontSize = size; t.color = col; t.fontStyle = st; t.alignment = a; t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.supportRichText = true; t.text = s;
             return t;
         }
 

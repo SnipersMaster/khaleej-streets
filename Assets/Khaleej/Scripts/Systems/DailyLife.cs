@@ -37,6 +37,17 @@ namespace Khaleej
         {
             if (kind == "home" || kind == "hospital") return null;
             float h = G.day.tod * 24; float open, close;
+            if (GulfLife.Ramadan)
+            {
+                // Ramadan: cafés open from iftar until the early hours, shops in the morning and late at night
+                if (kind == "cafe") { if (h >= 3 && h < 18.17f) return "Closed for Ramadan · opens at iftar"; return null; }
+                if (kind == "btq" || kind == "him" || kind == "ksh" || kind == "rah")
+                {
+                    bool ok = (h >= 10 && h < 16) || h >= 20 || h < 2;
+                    if (!ok) return "Ramadan hours · 10:00 to 16:00 and 20:00 to 02:00";
+                    return PrayerClosed(city) ? "Closed for prayer · back in a few minutes" : null;
+                }
+            }
             switch (kind)
             {
                 case "gym": open = 5; close = 24; break;
@@ -77,6 +88,9 @@ namespace Khaleej
                     {
                         string city = World.NearestCity(G.Focus.x, G.Focus.y);
                         G.Toast("Adhan · " + p.n + " " + Hhmm(p.tod), Saudi(city) ? "Shops in " + city + " close for prayer" : (p.n == "Maghrib" ? "Sunset" : p.n == "Fajr" ? "Dawn" : null));
+                        CitySound.CallAdhan(p.n);
+                        if (p.n == "Maghrib" && GulfLife.Ramadan)
+                            G.Later(3f, () => { AudioFx.Note(0, 55, 28, 1.4f, 1f); AudioFx.Note(4, 0, 0, .6f, .35f); G.Shake(.2f); G.Toast("Iftar cannon · Ramadan Kareem", "Cafés open now until 03:00"); });
                     }
             prevTod = t;
 

@@ -145,6 +145,8 @@ namespace Khaleej
             c.responder = false; c.keep = false; c.hasAi = false;            // a patrol that joined a chase keeps chasing
             if (c.drv == Driver.Player) return;
             c.strobeOn = false;
+            // switch the light bar off (it used to freeze on whichever lamp was lit when the call ended)
+            if (c.strobeM != null && c.strobeM.Length >= 2) { VehicleFactory.SetColour(c.strobeM[0], new Color(.13f, 0, 0)); VehicleFactory.SetColour(c.strobeM[1], k.kind == "police" ? new Color(0, 0, .13f) : new Color(.13f, 0, 0)); }
         }
 
         /// A paramedic standing next to you.
