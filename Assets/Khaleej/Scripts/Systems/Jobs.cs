@@ -226,6 +226,16 @@ namespace Khaleej
                 var m = Mw("fare", new List<Stage> { new Stage("pax", A, "A customer is waving at the " + A.n), new Stage("paxDrop", B, "Take them to the " + B.n) }, 70 + d * .7f, d / 11 + 60);
                 m.cargo = "a customer"; m.paxKind = Rng.Pick(new[] { "thobe", "abaya", "tourist", "worker" }); m.payLabel = "Taxi fare"; return m;
             }
+            if (type == "taxivan")
+            {
+                // families and tour groups with luggage: malls and hotels to landmarks, or a landmark to home; longer rides, bigger fares
+                var A = PlaceOf(new[] { "mall", "tower", "villa" }, min: 40, max: 500) ?? LmPlace(null, 0, 700, true);
+                var B = A == null ? null : (Random.value < .6f ? LmPlace(A.P, 400) : PlaceOf(new[] { "villa", "mall", "mid" }, A.P, 400, 2600));
+                if (A == null || B == null) return null; float d = D(A, B);
+                bool tour = Random.value < .5f;
+                var m = Mw("fare", new List<Stage> { new Stage("pax", A, (tour ? "A tour group is waiting at the " : "A family with luggage is waiting at the ") + A.n), new Stage("paxDrop", B, "Take them to " + B.n) }, 110 + d * .95f, d / 10 + 70);
+                m.cargo = tour ? "a tour group" : "a family"; m.paxKind = tour ? "tourist" : Rng.Pick(new[] { "thobe", "abaya" }); m.payLabel = "Family taxi fare"; return m;
+            }
             if (type == "truck")
             {
                 var S = PlaceOf(new[] { "ind" }, max: 3500, name: "Water filling station") ?? PlaceOf(new[] { "ind" }, name: "Water filling station"); if (S == null) return null;

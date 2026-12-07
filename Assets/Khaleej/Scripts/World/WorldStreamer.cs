@@ -14,8 +14,9 @@ namespace Khaleej
         // textures freed) once you are LoadNear + LoadSlack away. Loading all 131 at the start needed 26 GB.
         class Lm { public LandmarkData l; public GameObject go; public ResourceRequest req; public bool none; }
         readonly List<Lm> landmarks = new List<Lm>();
-        static float LoadNear => DeviceProfile.Touch ? 700f : 1000f;
-        const float LoadSlack = 400f;
+        // The map is only 3.6 x 2.1 km and the landmarks are dense: at 1000 m up to 94 were loaded at once, at 450 m at most ~40.
+        static float LoadNear => DeviceProfile.Touch ? 350f : 450f;
+        const float LoadSlack = 150f;
         bool unloadPending; float nextUnload;
         /// The placed model of a landmark (loaded now if it isn't yet; null when it has none).
         public GameObject LandmarkObject(string name)
@@ -27,7 +28,20 @@ namespace Khaleej
         GameObject Spawn(Lm e, GameObject pf)
         {
             if (pf == null) { e.none = true; return null; }
-            return e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf);
+            var go = e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf);
+            if (go != null) FreeMeshCopies(go);
+            return go;
+        }
+
+        /// Landmark meshes are only drawn, never read by the game: once they are on the GPU, drop the CPU copy the
+        /// importer keeps (it doubled their memory). They come back fresh from the asset the next time the landmark loads.
+        static void FreeMeshCopies(GameObject go)
+        {
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var m = mf.sharedMesh;
+                if (m != null && m.isReadable) m.UploadMeshData(true);
+            }
         }
         void LoadNow(Lm e)
         {

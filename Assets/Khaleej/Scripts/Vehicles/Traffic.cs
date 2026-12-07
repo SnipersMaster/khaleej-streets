@@ -26,11 +26,30 @@ namespace Khaleej
             return r < .5f ? "cruiser70" : Rng.Pick(NewCars);
         }
 
+        public static bool IsTaxi(string type) => type == "taxi" || type == "taxivan";
+
+        /// The city whose taxi livery a taxi here wears: the one it is in, or the nearest on the open road.
+        static int TaxiCity(float x, float z)
+        {
+            int ci = World.CityAt(x, z); if (ci >= 0) return ci;
+            var n = World.NearestCity(x, z); var cs = GameData.W.cities;
+            for (int i = 0; i < cs.Length; i++) if (cs[i].n == n) return i;
+            return -1;
+        }
+
+        /// Roof and stripe colour of a taxi licensed at (x, z): red roof in Dubai, gold in Abu Dhabi, green in Saudi ...
+        public static Color? TaxiRoof(string type, float x, float z)
+        {
+            if (!IsTaxi(type) || GameData.W == null) return null;
+            int ci = TaxiCity(x, z); if (ci < 0) return null;
+            var c = GameData.W.cities[ci]; return GameData.Hex(c.taxi2 >= 0 ? c.taxi2 : c.taxi);
+        }
+
         public static Color PickColour(VehicleSpec s, string type, float x, float z)
         {
             var w = GameData.W;
             if (type == "police" || type == "interceptor") return new Color(.95f, .96f, .965f);
-            if (type == "taxi") { int ci = World.CityAt(x, z); return GameData.Hex(ci >= 0 ? w.cities[ci].taxi : 0xf1f1ec); }
+            if (IsTaxi(type)) { int ci = TaxiCity(x, z); return GameData.Hex(ci >= 0 ? w.cities[ci].taxi : 0xf1f1ec); }
             if (type.StartsWith("truck_")) return GameData.Hex(0xf2f2ee);
             if (s.pal != null && s.pal.Length > 0) return GameData.Hex(s.pal[Random.Range(0, s.pal.Length)]);
             return GameData.Hex(w.cols[Random.Range(0, w.cols.Length)]);
@@ -85,7 +104,8 @@ namespace Khaleej
             {
                 float r = Random.value;
                 string type = !inC && r < .22f ? "truck" : r < .07f ? "police" : r < .2f ? "taxi" : r < .4f ? "suv" : r < .48f ? "pickup" : r < .55f ? "sports" : r < .66f ? "lux" : r < .71f ? "bus" : r < .76f ? "truck" : r < .84f ? "van" : r < .9f ? "hatch" : r < .93f ? Rng.Pick(new[] { "utility", "dcab", "softtop", "retro" }) : "sedan";
-                bool special = type == "police" || type == "taxi" || type == "bus" || type == "truck";
+                if (type == "taxi" && Random.value < .25f) type = "taxivan";        // family / airport taxis
+                bool special = type == "police" || IsTaxi(type) || type == "bus" || type == "truck";
                 string type2 = Random.value < (inC ? .24f : .15f) && !special ? PickNewCar(px, pz) : type;
                 if (inC && type2 == type && !special && Random.value < .14f) type2 = "scooter";
                 if (!inC && Random.value < .18f && type != "police" && type != "bus" && type != "truck") type2 = Rng.Pick(new[] { "shas", "shas", "patriot", "jabal", "utility", "retro", "dcab", "expedition", "softtop", "cruiser70" });

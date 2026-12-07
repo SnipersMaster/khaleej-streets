@@ -231,7 +231,7 @@ namespace Khaleej
             car = c; var s = c.s; var S = CarFit.ShapeOf(c.type, c.mods != null && c.mods.lift);
             float L = s.L, W = s.W, ex = s.eyeX > -900 ? s.eyeX : -.06f * L, bl = S != null ? S.belt : s.eye - .35f, fx = S != null && S.hoodX != 0 ? S.hoodX : ex + .95f;
             float rf = S != null ? S.roofY : s.H - .08f, zd = -W * .22f; fx = Mathf.Clamp(fx, ex + .7f, ex + 1.6f);
-            bool lux = s.lux == 1; int trim = lux ? 0x3a2a22 : 0x232428, seat = lux ? 0x8a5a3a : c.type == "taxi" || c.type == "bus" ? 0x3a4048 : 0x2b2420;
+            bool lux = s.lux == 1; int trim = lux ? 0x3a2a22 : 0x232428, seat = lux ? 0x8a5a3a : Traffic.IsTaxi(c.type) || c.type == "bus" ? 0x3a4048 : 0x2b2420;
             g = new GameObject("interior").transform; g.SetParent(c.view.root, false);
             float dashX = fx - .42f;
             B(W * .9f, .3f, .62f, 0, bl - .12f, dashX, trim); B(W * .88f, .04f, .5f, 0, bl + .04f, dashX - .02f, Shade(trim, 1.3f));

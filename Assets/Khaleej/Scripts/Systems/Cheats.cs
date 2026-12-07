@@ -17,7 +17,8 @@ namespace Khaleej
             var c0 = G.playerCar; float px = c0 != null ? c0.x : G.player.x, pz = c0 != null ? c0.z : G.player.z, a = c0 != null ? c0.a : G.player.a;
             float x = px + Mathf.Cos(a + 1.57f) * 5, z = pz + Mathf.Sin(a + 1.57f) * 5; var rp = G.jobs.ReachPt(new Place(x, z, "", ""));
             Mods m = null; if (mods != null) { m = new Mods(); mods(m); }
-            var c = G.traffic.Spawn(type, rp.x, rp.z, a, Driver.None, GameData.Hex(col), m); c.keep = true; c.parked = true; c.fuel = 1; if (m != null) c.nos = 1;
+            var c = G.traffic.Spawn(type, rp.x, rp.z, a, Driver.None, col >= 0 ? GameData.Hex(col) : (Color?)null, m);   // col -1: the local livery
+            c.keep = true; c.parked = true; c.fuel = 1; if (m != null) c.nos = 1;
             G.owner.Adopt(c);
             return c;
         }
@@ -56,6 +57,8 @@ namespace Khaleej
             { "8006245", ("Nahla hatchback", () => { SpawnForPlayer("hatch", 0xc0392b); return "A Nahla hatchback is beside you"; }) },
             { "8004977", ("Sarab hypercar", () => { SpawnForPlayer("hyper", 0xb3121c); return "A Sarab desert hypercar is beside you"; }) },
             { "8008262", ("Safar van", () => { SpawnForPlayer("van", 0xf4f4f2); return "A Safar 05 van is beside you"; }) },
+            { "8008294", ("City taxi", () => { SpawnForPlayer("taxi", -1); return "A city taxi in the local livery is beside you · Q for fares"; }) },
+            { "80082948", ("Family taxi van", () => { SpawnForPlayer("taxivan", -1); return "A family taxi van is beside you · Q for fares"; }) },
             { "8007467", ("Shurta Interceptor", () => { SpawnForPlayer("interceptor", 0xf4f4f2); return "A Shurta Interceptor is beside you"; }) },
             { "8006256", ("Najm 430", () => { SpawnForPlayer("ls430", 0xc9ccd0); return "A Najm Majlis 430 is beside you · L to flash"; }) },
             { "8007427", ("Dar Shas", () => { SpawnForPlayer("shas", 0xd8ccb0); return "A Dar Shas 70 pickup is beside you"; }) },

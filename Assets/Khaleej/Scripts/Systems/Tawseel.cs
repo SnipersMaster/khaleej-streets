@@ -12,6 +12,7 @@ namespace Khaleej
         public static readonly Tier[] Tiers =
         {
             new Tier { k = "go", n = "Taws'eel Go", d = "City taxi · up to 4", type = "taxi", col = -1, bas = 4, km = 1.5f, cruise = 14 },
+            new Tier { k = "xl", n = "Taws'eel XL", d = "Family taxi van · up to 7", type = "taxivan", col = -1, bas = 6, km = 2.0f, cruise = 13 },
             new Tier { k = "comfort", n = "Comfort", d = "Emir luxury SUV · extra room", type = "luxsuv", col = 0xf6f5f0, bas = 8, km = 2.6f, cruise = 15 },
             new Tier { k = "vip", n = "VIP", d = "Diwan limousine with chauffeur", type = "limo", col = 0x0b0b0d, bas = 25, km = 5, cruise = 15 },
         };

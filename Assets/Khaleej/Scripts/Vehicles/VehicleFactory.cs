@@ -31,7 +31,7 @@ namespace Khaleej
             return p;
         }
 
-        public static CarView Build(VehicleSpec s, Color col)
+        public static CarView Build(VehicleSpec s, Color col, Color? col2Over = null)
         {
             var v = new CarView();
             var root = new GameObject("Car_" + s.type).transform;
@@ -87,7 +87,7 @@ namespace Khaleej
             // 4) paint
             Regex pm = string.IsNullOrEmpty(s.paintMat) ? null : new Regex(s.paintMat);
             Regex pm2 = string.IsNullOrEmpty(s.paint2Mat) ? null : new Regex(s.paint2Mat);
-            Color col2 = s.paint2Col >= 0 ? GameData.Hex(s.paint2Col) : new Color(.11f, .12f, .14f);
+            Color col2 = col2Over ?? (s.paint2Col >= 0 ? GameData.Hex(s.paint2Col) : new Color(.11f, .12f, .14f));
             bool procedural = s.model.StartsWith("pc_");
             foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
             {

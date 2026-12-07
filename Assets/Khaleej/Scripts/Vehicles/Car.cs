@@ -28,9 +28,12 @@ namespace Khaleej
         // AI
         public bool hasAi; public int aiTx, aiTy, aiDir; public float aiCruise = 11;
 
+        public Color? col2;     // second paint (taxi roof and stripe); null = the spec's own
+
         public Car(string type, float x, float z, float a, Color col, Driver drv, Mods mods = null)
         {
             this.type = type; s = GameData.Specs[type]; this.x = x; this.z = z; this.a = a; this.col = col; this.drv = drv; this.mods = mods;
+            col2 = Traffic.TaxiRoof(type, x, z);         // a taxi keeps the livery of the city it was licensed in
             if (mods != null) ModData.Apply(this);
             BuildView();
             ey = World.ElevAt(x, z);
@@ -39,7 +42,7 @@ namespace Khaleej
 
         void BuildView()
         {
-            view = VehicleFactory.Build(s, col);
+            view = VehicleFactory.Build(s, col, col2);
             if (mods != null && (mods.AnyVisual)) CarFit.Apply(this); else strobeM = null;
         }
 

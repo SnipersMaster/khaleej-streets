@@ -55,7 +55,7 @@ namespace Khaleej
         { { "ind", "Warehouse" }, { "mall", "Shopping mall" }, { "villa", "Family villa" }, { "mid", "Apartment block" }, { "old", "Old souq shop" }, { "tower", "Office tower" }, { "garage", "Al-Khaleej Garage" } };
 
         public static readonly Dictionary<string, string> Work = new Dictionary<string, string>
-        { { "taxi", "Taxi fares" }, { "truck", "Water deliveries" }, { "bus", "Bus route" }, { "police", "Police patrol" } };
+        { { "taxi", "Taxi fares" }, { "taxivan", "Taxi fares" }, { "truck", "Water deliveries" }, { "bus", "Bus route" }, { "police", "Police patrol" } };
 
         public static readonly Dictionary<string, FoodKind> Food = new Dictionary<string, FoodKind>
         {

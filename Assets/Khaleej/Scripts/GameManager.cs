@@ -92,7 +92,7 @@ namespace Khaleej
             money = st.money > 0 ? st.money : 500;
             rig.camYaw = st.a;
             hud = new HUD(); hud.Build(this);
-            if (!Load(false)) Toast("Welcome to Dubai", DeviceProfile.Touch ? "Tap Phone Â· Mirsal for jobs, Map for GPS" : "Press P for your phone Â· Mirsal has jobs, M opens the map");
+            if (!Load(false)) Toast("Welcome to Dubai", DeviceProfile.Touch ? "Tap Phone · Mirsal for jobs, Map for GPS" : "Press P for your phone · Mirsal has jobs, M opens the map");
             camp.SpawnConvoys();
             var f = Focus; world.Stream(f.x, f.y, true);
         }
@@ -291,7 +291,7 @@ namespace Khaleej
                 float h = Mathf.Cos(o.a) * fx + Mathf.Sin(o.a) * fz;
                 if (h > .6f) { o.yieldT = 4.5f; moved++; } else if (h < -.6f && f < 70) { o.blindT = 1.6f; blind++; }
             }
-            Toast("High-beam flash", moved > 0 || blind > 0 ? (moved > 0 ? moved + " car" + (moved > 1 ? "s" : "") + " moving over" : "") + (moved > 0 && blind > 0 ? " Â· " : "") + (blind > 0 ? blind + " dazzled" : "") : "Nobody ahead");
+            Toast("High-beam flash", moved > 0 || blind > 0 ? (moved > 0 ? moved + " car" + (moved > 1 ? "s" : "") + " moving over" : "") + (moved > 0 && blind > 0 ? " · " : "") + (blind > 0 ? blind + " dazzled" : "") : "Nobody ahead");
         }
         void Strobe()
         {
@@ -363,7 +363,7 @@ namespace Khaleej
             best.drv = Driver.Player; best.parked = false; best.hasAi = false; best.chase = false; best.coast = false;
             rig.camYaw = best.a; rig.lookOff = 0;
             var s = best.s;
-            Toast(s.name, (string.IsNullOrEmpty(s.cls) ? "" : s.cls + " Â· ") + (s.off >= .8f ? "Good off-road" : s.off < .45f ? "Fast on asphalt, poor in sand" : "") + " Â· fuel " + Mathf.RoundToInt(best.fuel * 100) + "%" + (best.owned ? "" : " Â· not your car"));
+            Toast(s.name, (string.IsNullOrEmpty(s.cls) ? "" : s.cls + " · ") + (s.off >= .8f ? "Good off-road" : s.off < .45f ? "Fast on asphalt, poor in sand" : "") + " · fuel " + Mathf.RoundToInt(best.fuel * 100) + "%" + (best.owned ? "" : " · not your car"));
         }
 
         void BeginExit()
@@ -438,14 +438,14 @@ namespace Khaleej
             if (activities.TakesOver) return null;
             if (c == null && knockT <= 0) { var nb = NearestCar(6); if (nb != null && !touch) hint = "Press E: " + (nb.drv == Driver.Npc || nb.drv == Driver.Cop ? "carjack" : nb.locked ? "break in" : "get in"); }
             var sh = shops.Hint() ?? camp.Hint() ?? activities.Hint(this); if (sh != null) hint = sh;
-            if (garage.near != null) hint = (touch ? "Tap Garage" : "Press G") + " Â· repair, respray, tuning" + (police.wanted > 0 ? " Â· a respray can lose the police" : "");
-            if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; hint = F.n + " Â· " + F.item + " +" + F.hp + " health" + (touch ? "" : " Â· press F"); }
-            if (life.nearHosp != null) hint = "Hospital Â· full treatment $" + life.HealCost + (touch ? "" : " Â· press F");
+            if (garage.near != null) hint = (touch ? "Tap Garage" : "Press G") + " · repair, respray, tuning" + (police.wanted > 0 ? " · a respray can lose the police" : "");
+            if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; hint = F.n + " · " + F.item + " +" + F.hp + " health" + (touch ? "" : " · press F"); }
+            if (life.nearHosp != null) hint = "Hospital · full treatment $" + life.HealCost + (touch ? "" : " · press F");
             if (shops.near != null) { var why = daily.Closed(shops.nearKind, shops.near.city); if (why != null) hint = why; }
             var rh = fuel.Hint() ?? emergency.Hint(); if (rh != null) hint = rh;
-            if (c != null && hint == null && c.stolen && c.reported && !c.resprayed) hint = "This car is reported stolen Â· avoid patrols or get a respray";
+            if (c != null && hint == null && c.stolen && c.reported && !c.resprayed) hint = "This car is reported stolen · avoid patrols or get a respray";
             if (c != null && Jobs.IsWork(c.type) && jobs.mission == null && hint == null) hint = (touch ? "Tap " : "Press Q for ") + Content.Work[c.type] + (touch ? " to start work" : "");
-            else if (jobs.mission == null && tSec < 60 && hint == null) hint = touch ? "Tap Phone Â· Mirsal for jobs, Map for GPS" : "Press P for your phone Â· Mirsal has jobs, M opens the map";
+            else if (jobs.mission == null && tSec < 60 && hint == null) hint = touch ? "Tap Phone · Mirsal for jobs, Map for GPS" : "Press P for your phone · Mirsal has jobs, M opens the map";
             return hint;
         }
 
@@ -476,7 +476,7 @@ namespace Khaleej
                 if (Rng.Dist(l.x, l.z, f.x, f.y) > r) continue;
                 found.Add(l.n); money += 150; phone.AddTxn(150, "Tourism bonus: " + l.n);
                 int ci = World.CityAt(l.x, l.z); string city = ci >= 0 ? GameData.W.cities[ci].n : World.NearestCity(l.x, l.z);
-                Toast("Discovered: " + l.n, city + " Â· +$150 Â· " + found.Count + "/" + GameData.W.landmarks.Length);
+                Toast("Discovered: " + l.n, city + " · +$150 · " + found.Count + "/" + GameData.W.landmarks.Length);
                 Save(false);
             }
         }
@@ -491,7 +491,7 @@ namespace Khaleej
             waypoint = w; nav.Update(this, true, 0);
             if (jobs.mission == null && !sea)
             {
-                if (nav.Instruction(this, out var n)) Toast("Location pinned", (n.total / 1000f).ToString("0.0") + " km Â· about " + Mathf.Max(1, Mathf.RoundToInt(n.eta / 60)) + " min Â· follow the blue route");
+                if (nav.Instruction(this, out var n)) Toast("Location pinned", (n.total / 1000f).ToString("0.0") + " km · about " + Mathf.Max(1, Mathf.RoundToInt(n.eta / 60)) + " min · follow the blue route");
                 else Toast("Location pinned", "Follow the blue route");
             }
         }
@@ -556,8 +556,8 @@ namespace Khaleej
         {
             var js = PlayerPrefs.GetString(SlotKey(n), ""); if (string.IsNullOrEmpty(js)) return "Empty";
             var s = JsonUtility.FromJson<SaveData>(js); string w = "";
-            if (DateTime.TryParse(s.when, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d)) w = " Â· " + d.ToString("d MMM HH:mm");
-            return (string.IsNullOrEmpty(s.city) ? "Gulf" : s.city) + " Â· Day " + Mathf.Max(1, s.dayN) + " Â· " + Rng.Money(s.money) + " Â· " + (s.found != null ? s.found.Length : 0) + " sights" + w;
+            if (DateTime.TryParse(s.when, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d)) w = " · " + d.ToString("d MMM HH:mm");
+            return (string.IsNullOrEmpty(s.city) ? "Gulf" : s.city) + " · Day " + Mathf.Max(1, s.dayN) + " · " + Rng.Money(s.money) + " · " + (s.found != null ? s.found.Length : 0) + " sights" + w;
         }
         public void LoadSlot(int n)
         {

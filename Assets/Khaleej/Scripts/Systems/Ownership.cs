@@ -21,7 +21,7 @@ namespace Khaleej
 
         public static readonly (string type, int price)[] Dealer =
         {
-            ("scooter", 3000), ("hatch", 14000), ("sedan", 18000), ("van", 20000), ("taxi", 16000), ("pickup", 22000), ("ls430", 30000), ("utility", 24000), ("dcab", 26000), ("oldsaloon", 26000),
+            ("scooter", 3000), ("hatch", 14000), ("sedan", 18000), ("van", 20000), ("taxi", 16000), ("taxivan", 21000), ("pickup", 22000), ("ls430", 30000), ("utility", 24000), ("dcab", 26000), ("oldsaloon", 26000),
             ("shas", 28000), ("softtop", 30000), ("suv", 32000), ("retro", 34000), ("cruiser70", 38000), ("sleeper", 40000), ("jabal", 42000), ("muscle", 45000), ("sports", 48000),
             ("expedition", 52000), ("lux", 60000), ("patriot", 65000), ("roadster", 70000), ("monarch", 95000), ("luxsuv", 110000), ("gt", 120000), ("limo", 150000), ("super", 180000), ("hyper", 300000),
         };
