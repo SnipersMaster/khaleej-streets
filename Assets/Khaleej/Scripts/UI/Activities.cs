@@ -1,4 +1,4 @@
-// Side missions & open-world activities (port of the web build's ACTS: Tal'ah dune climb, Tafheet drift trial,
+﻿// Side missions & open-world activities (port of the web build's ACTS: Tal'ah dune climb, Tafheet drift trial,
 // late-night karak runs, the Sanayia chop-shop + 350 km/h speed trap, Wadi rescue and the falconry camp).
 using System;
 using System.Collections.Generic;
@@ -72,7 +72,7 @@ namespace Khaleej
             var rp = acts.Find(q => q.k == "range"); ShootingRange.Scenery(rp.x, rp.z);
             // camel track east of Abu Dhabi, dhow jetty on the Doha corniche, the Liwa-style dune field, the drag strip
             CamelRace.Scenery(2960, 1280); DhowPearl.Scenery(2125, 790); DuneField.Build(2450, 1475); DragRace.Scenery(2050, 1300);
-            HeliFlight.Scenery(); Lounges.Scenery();
+            HeliFlight.Scenery(); Lounges.Scenery(); SandDrags.Scenery();
             var top = DuneField.Top(out _);
             acts.Add(new ActPoint { k = "camel", x = 2960, z = 1256, n = "Camel race track", ar = "سباق الهجن", col = 0xc8913a });
             acts.Add(new ActPoint { k = "dhow", x = 2125, z = 790, n = "Dhow fishing & pearl diving", ar = "الغوص على اللؤلؤ", col = 0x2a7ab8 });
@@ -82,8 +82,12 @@ namespace Khaleej
             // Oman: paragliding off the Jebel Shams ridge, and the VIP helicopter transfer from Muscat to the Burj Al Arab
             acts.Add(new ActPoint { k = "paraglide", x = Paraglide.Base.x, z = Paraglide.Base.y, n = "Jebel Shams paragliding", ar = "الطيران الشراعي", col = 0x3fa7d6 });
             acts.Add(new ActPoint { k = "heli", x = HeliFlight.Pad0.x - 12, z = HeliFlight.Pad0.y, n = "Muscat heliport", ar = "مهبط المروحيات", col = 0x34495e });
+            // the Muttrah cable car: board at any of its three stations
+            foreach (var st in CableCar.Stations) acts.Add(new ActPoint { k = "cable", x = st.p.x, z = st.p.y, n = st.n, ar = st.ar, col = 0xc0392b });
             // a shisha lounge in every city
             foreach (var lv in Lounges.All) acts.Add(new ActPoint { k = "lounge", x = lv.x, z = lv.z, n = lv.n, ar = lv.ar, col = 0x8e3b6e });
+            // ATV and buggy sand drags in the big sand deserts
+            foreach (var sv in SandDrags.All) { var e = SandDrags.Entry(sv); acts.Add(new ActPoint { k = "sanddrag", x = e.x, z = e.y, n = sv.n, ar = sv.ar, col = 0xd9822b }); }
             var root = new GameObject("Activities").transform;
             if (DUNE != null) { var pf = Resources.Load<GameObject>("Acts/dune"); if (pf) { var g = UnityEngine.Object.Instantiate(pf, root, false); StripColliders(g); } }
             var pp = Resources.Load<GameObject>("Acts/actprops"); if (pp) StripColliders(UnityEngine.Object.Instantiate(pp, root, false));
@@ -144,7 +148,7 @@ namespace Khaleej
         public string Label()
         {
             if (near == null) return null;
-            switch (near.k) { case "talah": return "Tal'ah"; case "tafheet": return "Tafheet"; case "chop": return "Chop-shop"; case "wadi": return "Wadi"; case "falcon": return "Falcons"; case "karak": return "Karak run"; case "range": return "Range $50"; case "camel": return "Race $100"; case "dhow": return "Dhow $50"; case "dunebash": return "Dune tour"; case "sandboard": return "Board $20"; case "drag": return "Drag race"; case "paraglide": return "Fly $80"; case "heli": return "VIP flight"; case "lounge": return "Go in"; }
+            switch (near.k) { case "talah": return "Tal'ah"; case "tafheet": return "Tafheet"; case "chop": return "Chop-shop"; case "wadi": return "Wadi"; case "falcon": return "Falcons"; case "karak": return "Karak run"; case "range": return "Range $50"; case "camel": return "Race $100"; case "dhow": return "Dhow $50"; case "dunebash": return "Dune tour"; case "sandboard": return "Board $20"; case "drag": return "Drag race"; case "paraglide": return "Fly $80"; case "heli": return "VIP flight"; case "cable": return "Ride $15";case "lounge": return "Go in"; case "sanddrag": return "Sand drag"; }
             return null;
         }
         public string Hint(GameManager g)
@@ -152,10 +156,10 @@ namespace Khaleej
             if (act != null) return null; if (near == null) return null; string f = DeviceProfile.Touch ? "" : " · press F";
             switch (near.k)
             {
-                case "talah": return "Tal'ah dune climb · طلعة · time your launch, don't dig in · 3 runs (4x4 only)" + f;
+                case "talah": return "Tal'ah dune climb · طلعة · practice or the gathering against two rivals · pick a line, shift at the base, feather the crest (4x4 only)" + f;
                 case "tafheet": return "Tafheet drift trial · تفحيط · drift through 4 rings, mind the cones · 6,000 points in 90 s" + f;
-                case "chop": return "Abu Jassim's chop-shop · steal 5 parts past the watchmen, build a 350 km/h sleeper" + f;
-                case "wadi": return "Wadi rescue · catch the drifting car and winch it out without snapping the cable (4x4, winch, snorkel)" + f;
+                case "chop": return "Abu Jassim's chop-shop · 5 rare parts: sneak past the watchmen at night or haggle by day, then build a 350 km/h sleeper" + f;
+                case "wadi": return "Wadi rescue · إنقاذ الوادي · 3 tourists stranded in a flash flood · dodge debris, throw the hook, winch through the surges, buoy anyone who falls in (4x4 + winch, snorkel advised)" + f;
                 case "falcon": return (falcon ? "Falconry camp · start a hunt" : "Falconry camp · buy a saker falcon ($6,000)") + f;
                 case "camel": return "Camel race track · سباق الهجن · 2 laps against 4 rivals · tap on the stride beat · $100 entry, $1,500 to the winner" + f;
                 case "dhow": return "Dhow trip · cast nets for fish, then dive for pearls on one breath · $50 boat hire" + f;
@@ -164,13 +168,19 @@ namespace Khaleej
                 case "drag": return "Desert drag strip · quarter mile against a rival · bet $100-$1,000 · launch on green, shift in the green band" + f;
                 case "paraglide": return "Jebel Shams paragliding · الطيران الشراعي · shuttle to the ridge, ride thermals through 5 rings, land on the Muscat beach target · $80" + f;
                 case "heli": return "Muscat heliport · fly a VIP from Oman to the helipad on the Burj Al Arab · land slow and level · $3,000+" + f;
+                case "cable": return near.n + " · " + near.ar + " · ride over old Mutrah · $15 a ride" + f;
+                case "sanddrag":
+                    {
+                        var sv = SandDrags.At(near.x, near.z); if (sv == null) return null;
+                        return sv.n + " · " + sv.ar + " · ATV ($60) or dune-buggy ($150) drag racing on the sand · " + sv.len + " m · bet $50–500, win double" + f;
+                    }
                 case "lounge":
                     {
                         var lv = Lounges.At(near.x, near.z); if (lv == null) return null; string cl = Lounges.Closed(lv);
                         return lv.n + " · " + lv.ar + " · shisha, " + Lounges.ShowName(lv) + (lv.bar ? ", licensed bar" : ", no alcohol") + " · " + (cl ?? "open till 03:00") + f;
                     }
                 case "range": return "Desert shooting range · ميدان الرماية · precision, steel plates and skeet · $50 a session" + f;
-                case "karak": return "Late-night karak run · 3 deliveries · keep the cup from sloshing, stop right at the door" + f;
+                case "karak": return "Late-night karak run · pick 3 orders (near, far or a rush against a rival) · steady the cup, hand it over at the window" + f;
             }
             return null;
         }
@@ -204,8 +214,13 @@ namespace Khaleej
             {
                 case "talah":
                     if (c == null || c.s.four != 1) { G.Toast("Tal'ah needs a 4x4", "Bring an SUV or pickup, tuned at Al-Khaleej Garage"); return; }
-                    bool wk = G.phone.dayN % 7 >= 5; act = new Act { k = "talah", tries = 3, cd = 3, wk = wk };
-                    G.Toast(wk ? "🏜️ Weekend Tal'ah gathering!" : "Tal'ah dune climb", "3 runs · reach the flag at the top"); return;
+                    {
+                        bool wk = G.phone.dayN % 7 >= 5;
+                        Choice("Tal'ah · طلعة", wk ? "Weekend: the gathering pays ×1.5" : "Choose your event", GameData.Hex(0xc0702a), new List<ChoiceItem> {
+                            new ChoiceItem("Practice runs", "3 runs on your own · try the soft, packed and rocky lines · pays on height", "Free", true, () => Play(new TalahGame(false, wk), "talah")),
+                            new ChoiceItem("The gathering", "Take turns against Abu Saif and Hamad · 3 runs each · best height wins $" + (wk ? "4,500" : "3,000"), "$200", G.money >= 200, () => { if (Pay(200, "Tal'ah gathering entry")) Play(new TalahGame(true, wk), "talah"); }) });
+                        return;
+                    }
                 case "tafheet":
                     var T = D.taf; if (T == null) return; var car = c;
                     if (car == null) { car = G.traffic.Spawn("sedan", A.x, A.z, T.h == 1 ? 0 : Mathf.PI / 2, Driver.Player, GameData.Hex(0xf4f4f2)); car.keep = true; G.playerCar = car; G.lastCar = car; }
@@ -217,7 +232,8 @@ namespace Khaleej
                 case "wadi":
                     if (c == null || c.s.four != 1) { G.Toast("Wadi rescue needs a 4x4", "With a snorkel and a winch from Al-Khaleej Garage"); return; }
                     if (c.mods == null || !(c.mods.winch || c.mods.winch2)) { G.Toast("You need a winch", "Fit a heavy-duty winch at Al-Khaleej Garage (Overland tab)"); return; }
-                    WadiStart(); return;
+                    if (D.wadi == null) return;
+                    Play(new WadiRescue(D.wadi), "wadi"); return;
                 case "falcon": FalconTalk(); return;
                 case "range":
                     if (c != null) { G.Toast("Park and walk up to the bench", "Shooting is done on foot"); return; }
@@ -228,7 +244,7 @@ namespace Khaleej
                     range = new ShootingRange(); range.Begin(A.x, A.z); var rg = range;
                     act = new Act { k = "range", cleanup = () => { rg.Stop(); G.rig.camYaw = G.player.a; } };
                     return;
-                case "karak": if (c == null) { G.Toast("You need a car for karak runs", null); return; } KarakNext(nearFood, 1); return;
+                case "karak": if (c == null) { G.Toast("You need a car for karak runs", null); return; } KarakRun.Offer(nearFood, null); return;
                 case "camel":
                     if (c != null) { G.Toast("Park up and walk to the paddock", null); return; }
                     if (!Pay(100, "Camel race entry")) return;
@@ -248,6 +264,19 @@ namespace Khaleej
                     if (c == null || c.s.heavy == 1 || c.type == "bus" || c.type.StartsWith("truck")) { G.Toast("Bring a car to the strip", "No trucks or buses"); return; }
                     if (G.police.wanted > 0) { G.Toast("Not with the police on your tail", null); return; }
                     Play(new DragRace(), "drag"); return;
+                case "cable":
+                    {
+                        if (c != null) { G.Toast("Park up and walk into the station", null); return; }
+                        int si = 0; float bd = 1e9f;
+                        for (int i = 0; i < CableCar.Stations.Length; i++) { float dd = Rng.Dist(CableCar.Stations[i].p.x, CableCar.Stations[i].p.y, A.x, A.z); if (dd < bd) { bd = dd; si = i; } }
+                        void Go(int line, bool fwd) { if (Pay(15, "Muttrah Cable Car ticket")) Play(new CableRide(line, fwd), "cable"); }
+                        if (si == 0) Go(0, true);
+                        else if (si == 2) Go(1, false);
+                        else Choice("Muttrah Cable Car · تلفريك مطرح", "Mountain Station · pick a line", GameData.Hex(0xc0392b), new List<ChoiceItem> {
+                            new ChoiceItem("Line 1 · Port Station", "Down over the souq and Sur Al Lawatia to the corniche", "$15", G.money >= 15, () => Go(0, false)),
+                            new ChoiceItem("Line 2 · Hay Al Ward", "Over Riyam Park and the incense burner", "$15", G.money >= 15, () => Go(1, true)) });
+                        return;
+                    }
                 case "paraglide":
                     if (c != null) { G.Toast("Park up and take the shuttle on foot", null); return; }
                     if (!Pay(80, "Paragliding shuttle & wing")) return;
@@ -256,6 +285,13 @@ namespace Khaleej
                     if (c != null) { G.Toast("Park up and walk onto the helipad", null); return; }
                     if (G.police.wanted > 0) { G.Toast("Not with the police on your tail", null); return; }
                     Play(new HeliFlight(), "heli"); return;
+                case "sanddrag":
+                    {
+                        var sv = SandDrags.At(A.x, A.z); if (sv == null) return;
+                        if (c != null) { G.Toast("Park up", "The rental ATVs and buggies are at the start line"); return; }
+                        if (G.money < 110) { G.Toast("Not enough money", "Rental from $60 plus a bet from $50"); return; }
+                        Play(new SandDrag(sv), "sanddrag"); return;
+                    }
                 case "lounge":
                     {
                         var lv = Lounges.At(A.x, A.z); if (lv == null) return;
@@ -270,50 +306,10 @@ namespace Khaleej
         // ---------------- per frame ----------------
         public void Tick(float dt)
         {
-            NearTick(); DuneCarPhysics(dt); DuneField.CarPhysics(dt); ChopTick(); FalconTick(dt);
+            ChoiceKeys(); NearTick(); DuneCarPhysics(dt); DuneField.CarPhysics(dt); FalconTick(dt);
             if (crowd.Count > 0 && Time.frameCount % 3 == 0) for (int i = 0; i < crowd.Count; i++) { var q = crowd[i]; if (q && Rng.Dist(DUNE.x, DUNE.z, G.Focus.x, G.Focus.y) < 300) q.localScale = new Vector3(1, 1 + Mathf.Sin(G.tSec * 6 + i) * .03f, 1); }
             var A = act; if (A == null) return;
-            switch (A.k) { case "talah": Talah(A, dt); break; case "tafheet": Taf(A, dt); break; case "karak": Karak(A, dt); break; case "speed": Speed(A, dt); break; case "wadi": Wadi(A, dt); break; case "stash": case "drones": FalconAct(A, dt); break; case "flight": FlightAct(A, dt); break; case "range": RangeAct(A, dt); break; case "game": GameAct(A, dt); break; }
-        }
-
-        // ---------------- Tal'ah ----------------
-        void Talah(Act A, float dt)
-        {
-            var c = G.playerCar; if (c == null) { End(false, "Tal'ah", "You left your car", 0, 0); return; }
-            var Dn = DUNE; float u = (c.x - Dn.x) * Dn.c + (c.z - Dn.z) * Dn.s, pct = Mathf.Clamp(u / Dn.L * 100, 0, 100);
-            if (A.cd > 0)
-            {
-                A.cd -= dt; c.vx *= .9f; c.vz *= .9f; hud = "<b>Tal'ah</b> · Run " + (4 - A.tries) + "/3 · " + (A.cd > 0 ? "Ready… " + Mathf.CeilToInt(A.cd) + " · don't touch the gas yet" : "GO!");
-                // jumping the start costs you the countdown again
-                if (A.cd < 2.2f && A.cd > 0 && c.thrIn > .5f) { A.cd = 3; G.Toast("Jump start!", "Wait for GO · the marshal restarts the count"); return; }
-                if (A.cd <= 0) { A.cur = 0; A.run = true; A.goT = G.tSec; A.launched = false; A.dig = 0; A.gates = 0; G.Toast("GO!", "Floor it · feather the gas if the wheels dig in"); }
-                return;
-            }
-            if (!A.run) return;
-            A.cur = Mathf.Max(A.cur, pct); float sp = c.Speed;
-            // launch: hit the gas within a third of a second of GO for a perfect start
-            if (!A.launched && c.thrIn > .5f)
-            {
-                A.launched = true; float late = G.tSec - A.goT;
-                if (late < .35f) { c.vx += Mathf.Cos(c.a) * 6; c.vz += Mathf.Sin(c.a) * 6; G.Toast("Perfect launch!", "+speed"); }
-                else if (late > 1.2f) G.Toast("Slow start", null);
-            }
-            // wheelspin: full throttle at low speed on the slope digs the tyres into the sand
-            if (pct > 3 && c.thrIn > .85f && sp < 10) A.dig += dt * (1.1f - c.s.off * .5f); else A.dig = Mathf.Max(0, A.dig - dt * .9f);
-            if (pct > 3 && A.dig > .4f && Time.frameCount % 3 == 0) Fx.Puff(c.x - Mathf.Cos(c.a) * c.s.L / 2, .4f + DuneH(c.x, c.z), c.z - Mathf.Sin(c.a) * c.s.L / 2, 0xd9b77a, .5f, 1.8f, 1.2f);
-            if (A.dig >= 1) { A.dig = .3f; c.vx *= .45f; c.vz *= .45f; G.Shake(.4f); G.Toast("Dug in!", "Too much gas · lift off and feed it back in"); }
-            // flags at a third and two thirds of the way up
-            for (int gi = 0; gi < 2; gi++) if ((A.gates & (1 << gi)) == 0 && pct >= (gi + 1) * 33) { A.gates |= 1 << gi; G.Toast("🚩 Flag " + (gi + 1) + "/2", (gi == 0 ? "Keep your momentum" : "Nearly there · don't lift now") ); AudioFx.Chime(); }
-            string spin = A.dig > .15f ? " · wheelspin " + (A.dig > .65f ? "<color=#ff5a3c>" : "<color=#ffd34d>") + new string('■', Mathf.CeilToInt(A.dig * 6)) + "</color>" : "";
-            hud = "<b>Tal'ah</b> · Run " + (4 - A.tries) + "/3 · height " + Mathf.RoundToInt(pct) + "% · best " + Mathf.RoundToInt(Mathf.Max(A.best, A.cur)) + "%" + spin + (A.wk ? " · weekend crowd ×1.5" : "");
-            if (pct >= 99) { A.best = 100; End(true, "Tal'ah conquered!", "You reached the flag · the crowd goes wild", Mathf.RoundToInt(3000 * (A.wk ? 1.5f : 1)), 6); return; }
-            if (A.cur > 12 && (pct < A.cur - 6 || sp < .6f && pct < A.cur - 1))
-            {
-                A.run = false; A.best = Mathf.Max(A.best, A.cur); A.tries--;
-                G.Toast("Slid back at " + Mathf.RoundToInt(A.cur) + "%", A.tries > 0 ? "Back to the bottom for another run" : "");
-                if (A.tries <= 0) { End(A.best >= 60, "Tal'ah over", "Best run " + Mathf.RoundToInt(A.best) + "% · tune your 4x4 for more power and grip", Mathf.RoundToInt(A.best * 12 * (A.wk ? 1.5f : 1)), A.best >= 60 ? 2 : 0); return; }
-                G.Later(1.2f, () => { if (act == A && G.playerCar != null) { var cc = G.playerCar; cc.x = Dn.x - Dn.c * 30; cc.z = Dn.z - Dn.s * 30; cc.a = Dn.a; cc.vx = cc.vz = 0; A.cd = 3; } });
-            }
+            switch (A.k) { case "tafheet": Taf(A, dt); break; case "speed": Speed(A, dt); break; case "stash": case "drones": FalconAct(A, dt); break; case "flight": FlightAct(A, dt); break; case "range": RangeAct(A, dt); break; case "game": GameAct(A, dt); break; }
         }
 
         // ---------------- Tafheet ----------------
@@ -352,7 +348,7 @@ namespace Khaleej
             foreach (var r in new[] { T.rad0, T.rad1 })
                 if (Rng.Dist(c.x, c.z, r[0], r[1]) < 18 && sp * 3.6f > 150)
                 {
-                    G.hud.Flash(Color.white); G.money = Mathf.Max(0, G.money - 500); G.phone.AddTxn(-500, "Speed radar fine");
+                    G.hud.Flash(Color.white); int fine = Mathf.Min(500, Mathf.Max(0, (int)G.money)); G.money -= fine; G.phone.AddTxn(-fine, "Speed radar fine");
                     End(false, "Radar flash!", "Caught at " + Mathf.RoundToInt(sp * 3.6f) + " km/h · $500 fine", 0, 0); return;
                 }
             int cleared = 0; if (A.zones != null) foreach (var Z in A.zones) if (Z.done) cleared++;
@@ -383,140 +379,28 @@ namespace Khaleej
             A.cleanup = () => UnityEngine.Object.Destroy(root);
         }
 
-        // ---------------- Karak runs ----------------
-        void KarakNext(FoodData F, int n)
-        {
-            var p = G.Focus; Vector2? d = null; var B = Content.Life.bld;
-            for (int i = 0; i < 40 && d == null && B != null && B.Length > 0; i++)
-            {
-                var b = B[UnityEngine.Random.Range(0, B.Length)]; float x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, dd = Rng.Dist(x, z, p.x, p.y);
-                if (dd > 280 && dd < 1100) { var rp = G.jobs.ReachPt(new Place(x + (b.x1 - b.x0) / 2 + 4, z, "", "")); d = new Vector2(rp.x, rp.z); }
-            }
-            if (d == null) { G.Toast("No orders right now", null); return; }
-            float time = Mathf.Round(Vector2.Distance(d.Value, p) / 11 + 25);
-            act = new Act { k = "karak", n = n, F = F, dest = d.Value, t = time, tea = 100, who = Rng.Pick(KDROP) }; Wp(d.Value.x, d.Value.y);
-            var ring = MakeRing(new Color(.95f, .65f, .2f)); ring.localScale = Vector3.one * 1.3f; ring.position = Coords.U(d.Value.x, World.WalkY(d.Value.x, d.Value.y) + .1f, d.Value.y);
-            act.ring = new Ring { t = ring }; var rt = ring; act.cleanup = () => { if (rt) UnityEngine.Object.Destroy(rt.gameObject); };
-            G.Toast("☕ Karak run " + n + "/3", "Hot karak and chapati for " + act.who + " · watch the cup slosh · stop inside the ring");
-        }
-        void Karak(Act A, float dt)
-        {
-            var c = G.playerCar; if (c == null) return; A.t -= dt; var v = new Vector2(c.vx, c.vz);
-            // the tea sloshes with every bit of braking, acceleration and cornering; past the rim it spills
-            if (A.lv.HasValue && dt > 0) { float g = ((v - A.lv.Value) / dt).magnitude; A.slosh += Mathf.Max(0, g - 3f) * dt * .16f; }
-            A.slosh *= Mathf.Exp(-1.3f * dt);
-            if (A.slosh > 1) { A.tea -= (A.slosh - 1) * 45 * dt + dt * 4; if (Time.frameCount % 45 == 0) G.Toast("Spilling!", "Smooth it out"); }
-            A.lv = v; if (A.hp >= 0 && c.hp < A.hp) { A.tea -= (A.hp - c.hp) * 1.6f; A.slosh += .8f; } A.hp = c.hp;
-            if (DuneH(c.x, c.z) > .5f) A.tea -= dt * 8; A.tea = Mathf.Max(0, A.tea);
-            int lvl = Mathf.Clamp(Mathf.RoundToInt(A.slosh * 8), 0, 10);
-            string cup = (A.slosh > 1 ? "<color=#ff5a3c>" : A.slosh > .65f ? "<color=#ffb347>" : "<color=#7dff9a>") + new string('~', Mathf.Max(1, lvl)) + "</color>";
-            hud = "<b>Karak run " + A.n + "/3</b> · tea " + Mathf.RoundToInt(A.tea) + "% · cup " + cup + " · " + FmtT(A.t) + " · to " + A.who;
-            if (A.tea < 60) { ClearWp(); End(false, "Spilled!", "The karak is all over the seats", 0, 0); return; }
-            if (A.t <= 0) { ClearWp(); End(false, "Too late", "The karak went cold", 0, 0); return; }
-            float dd = Rng.Dist(c.x, c.z, A.dest.x, A.dest.y);
-            if (dd < 14) hud += c.Speed < .5f ? " · handing over…" : " · stop in the ring";
-            if (dd < 14 && c.Speed < .5f) A.stopT += dt; else A.stopT = 0;
-            if (A.stopT > 1.2f)
-            {
-                // rating: tea left, how close to the door you stopped, time to spare
-                float acc = Mathf.Clamp01(1 - dd / 10f); int stars = 1 + (A.tea > 90 ? 2 : A.tea > 75 ? 1 : 0) + (acc > .7f ? 1 : 0) + (A.t > 20 ? 1 : 0);
-                int pay = Mathf.RoundToInt((90 + A.tea * 1.2f + A.t * 2) * (.7f + acc * .5f)), tip = stars >= 5 ? 50 : stars == 4 ? 20 : 0; pay += tip;
-                G.money += pay; G.phone.AddTxn(pay, "Karak run " + A.n + (tip > 0 ? " (with tip)" : "")); ClearWp();
-                string rate = new string('★', stars) + new string('☆', 5 - stars);
-                if (A.n >= 3) { End(true, "Karak legend!", "3 deliveries tonight · last one " + rate, 400, 3); return; }
-                G.Toast(rate + " Delivered! +" + Rng.Money(pay), (dd < 3 ? "Perfect stop at the door · " : "") + "tea " + Mathf.RoundToInt(A.tea) + "%" + (tip > 0 ? " · $" + tip + " tip" : "") + " · next order coming"); A.cleanup?.Invoke(); act = null; hud = null;
-                var F = A.F; int nn = A.n + 1; G.Later(.9f, () => KarakNext(F, nn));
-            }
-        }
-
         // ---------------- Chop-shop + speed trap ----------------
         void ChopTalk()
         {
             var C = D.chop; if (C == null) return;
-            if (chopStage == 0) { chopStage = 1; chopGot.Clear(); G.Toast("Abu Jassim: \"Bring me 5 rare parts\"", "Find them in the Sanayia (industrial areas) · build a 350 km/h sleeper"); ChopNextWP(); return; }
+            if (chopStage == 0) { chopStage = 1; chopGot.Clear(); G.Toast("Abu Jassim: \"Bring me 5 rare parts\"", "From the yards of the Sanayia · build a 350 km/h sleeper · talk to me again to choose how"); return; }
             if (chopStage == 1)
             {
-                if (chopGot.Count < 5)
-                {
-                    var miss = new List<string>(); for (int i = 0; i < C.parts.Length; i++) if (!chopGot.Contains(i)) miss.Add(C.parts[i].n);
-                    G.Toast("Parts " + chopGot.Count + "/5", "Still missing: " + string.Join(", ", miss)); ChopNextWP(); return;
-                }
-                chopStage = 2; SpawnSleeper(true); G.Toast("The sleeper is built!", "Looks like a family sedan · hits 350 km/h · try the speed trap"); Wp(D.trap.x, D.trap.z); return;
-            }
-            var c = G.playerCar;
+                if (chopGot.Count >= 5) { Play(new ChopBuild(), "chop"); return; }
+                float tod = G.day.tod; bool night = ChopHunt.IsNight(tod), day = ChopHunt.IsDay(tod);
+                var miss = new List<string>(); for (int i = 0; i < C.parts.Length; i++) if (!chopGot.Contains(i)) miss.Add(C.parts[i].n);
+                Choice("Abu Jassim · الصناعية", "Parts " + chopGot.Count + "/5 · missing " + string.Join(", ", miss), GameData.Hex(0x5a6a7a), new List<ChoiceItem> {
+                    new ChoiceItem("Night job · take them", "Sneak past the watchmen's torches · throw pebbles to distract · pick each lock (20:00–05:00)", night ? "Go" : "Night only", night, () => Play(new ChopHunt(true), "chop")),
+                    new ChoiceItem("Day job · buy them", "Haggle with the yard owners · lowball three times and they throw you out (07:00–19:00)", day ? "Go" : "Day only", day, () => Play(new ChopHunt(false), "chop")) });
+                return;
+            }            var c = G.playerCar;
             if (c != null && c.type == "sleeper") { act = new Act { k = "speed", t = 240 }; Wp(D.trap.x, D.trap.z); G.Toast("Speed trap challenge", "Pass the coastal speed trap at 350 km/h"); }
             else { SpawnSleeper(false); G.Toast("Abu Jassim: \"Your sleeper is ready\"", "Get in, then talk to me again for the speed trap"); }
         }
-        void SpawnSleeper(bool tint)
+        public void SpawnSleeper(bool tint, int engine = 0)
         {
-            var C = D.chop; var m = new Mods(); m.tint = tint;
-            var c = G.traffic.Spawn("sleeper", C.x + 5, C.z + 3, 0, Driver.None, GameData.Hex(0xe8e4dc), tint ? m : null); c.keep = true; c.parked = true;
-        }
-        void ChopNextWP()
-        {
-            var C = D.chop; var p = G.Focus; XZ b = null; float bd = 1e9f;
-            for (int i = 0; i < C.parts.Length; i++) { if (chopGot.Contains(i)) continue; float d = Rng.Dist(C.parts[i].x, C.parts[i].z, p.x, p.y); if (d < bd) { bd = d; b = C.parts[i]; } }
-            // the tip-off only gives the area: the detector does the rest
-            if (b != null) { float a = UnityEngine.Random.value * 6.28f, r = 18 + UnityEngine.Random.value * 14; Wp(b.x + Mathf.Cos(a) * r, b.z + Mathf.Sin(a) * r); }
-        }
-        Ped[] guards; float pryT, spotCD; bool pryReady, winchReady;
-        void ClearGuards() { if (guards == null) return; for (int i = 0; i < guards.Length; i++) if (guards[i] != null) { G.peds.Remove(guards[i]); guards[i] = null; } }
-        void ChopTick()
-        {
-            var C = D.chop; pryReady = false;
-            if (C == null || chopStage != 1) { if (crates != null) foreach (var g in crates) if (g) g.SetActive(false); ClearGuards(); if (act == null && hud != null && hud.StartsWith("<b>Parts")) hud = null; return; }
-            if (crates == null)
-            {
-                crates = new GameObject[C.parts.Length];
-                for (int i = 0; i < C.parts.Length; i++)
-                {
-                    var g = new GameObject("crate"); var box = GameObject.CreatePrimitive(PrimitiveType.Cube); UnityEngine.Object.Destroy(box.GetComponent<Collider>());
-                    box.transform.SetParent(g.transform, false); box.transform.localScale = new Vector3(1.2f, .8f, .9f); box.transform.localPosition = new Vector3(0, .4f, 0); box.GetComponent<Renderer>().sharedMaterial = Mats.Solid(GameData.Hex(0x8a6a42));
-                    var ring = MakeRing(GameData.Hex(0x8fd3ff)); ring.SetParent(g.transform, false); ring.localScale = Vector3.one * (1.6f / 3); ring.localPosition = new Vector3(0, .2f, 0);
-                    g.transform.position = Coords.U(C.parts[i].x, World.WalkY(C.parts[i].x, C.parts[i].z), C.parts[i].z); crates[i] = g;
-                }
-            }
-            var p = G.Focus; bool onFoot = G.playerCar == null; if (guards == null) guards = new Ped[C.parts.Length];
-            if (spotCD > 0) spotCD -= Time.deltaTime;
-            int ni = -1; float nd = 1e9f; bool watch = false;
-            for (int i = 0; i < C.parts.Length; i++)
-            {
-                var g = crates[i]; bool vis = !chopGot.Contains(i); g.SetActive(vis);
-                if (!vis) { if (guards[i] != null) { G.peds.Remove(guards[i]); guards[i] = null; } continue; }
-                g.transform.Rotate(0, 1.2f, 0);
-                float d = Rng.Dist(C.parts[i].x, C.parts[i].z, p.x, p.y); if (d < nd) { nd = d; ni = i; }
-                // a watchman guards each crate, sweeping his torch from side to side
-                if (guards[i] == null && d < 160) { var q = G.peds.Make(C.parts[i].x + 7, C.parts[i].z + 2, "worker"); q.keep = true; guards[i] = q; }
-                var w = guards[i]; if (w == null) continue;
-                w.idle = 999; w.panic = 0; if (w.down > 0) continue;            // knocked over: he sees nothing for a while
-                float face = Mathf.Atan2(C.parts[i].z - w.z, C.parts[i].x - w.x) + Mathf.PI + Mathf.Sin(G.tSec * .55f + i * 1.7f) * 1.5f; w.a = face;
-                float pd = Rng.Dist(w.x, w.z, p.x, p.y); if (pd < 30) watch = true;
-                if (pd < 17 && Mathf.Abs(World.AngDiff(Mathf.Atan2(p.y - w.z, p.x - w.x), face)) < .55f && spotCD <= 0)
-                {
-                    spotCD = 6; pryT = 0; G.police.AddWanted(1, "Caught stealing in the Sanayia", 15, true); G.Toast("The watchman saw you!", "Run · come back when it is quiet");
-                }
-            }
-            if (ni >= 0)
-            {
-                if (nd < 3.2f && onFoot)
-                {
-                    pryReady = true;
-                    if (GameInput.Held(Btn.Action)) { pryT += Time.deltaTime; if (Time.frameCount % 8 == 0) Fx.Puff(C.parts[ni].x, .8f, C.parts[ni].z, 0xb08a5a, .1f, .3f, .4f); } else pryT = Mathf.Max(0, pryT - Time.deltaTime);
-                    if (pryT >= 2.2f)
-                    {
-                        pryT = 0; chopGot.Add(ni); G.Toast("Got it: " + C.parts[ni].n, chopGot.Count + "/5 parts"); AudioFx.Chime();
-                        if (chopGot.Count >= 5) { Wp(C.x, C.z); G.Toast("All parts found!", "Bring them to Abu Jassim"); } else ChopNextWP();
-                    }
-                }
-                else pryT = 0;
-                if (act == null)
-                {
-                    int bars = nd < 15 ? 5 : nd < 40 ? 4 : nd < 80 ? 3 : nd < 150 ? 2 : 1;
-                    hud = "<b>Parts hunt</b> · " + chopGot.Count + "/5 · detector <color=#7fd1ff>" + new string('▮', bars) + "</color><color=#ffffff40>" + new string('▮', 5 - bars) + "</color>" +
-                          (pryReady ? " · hold " + (DeviceProfile.Touch ? "Pry" : "F") + " to pry it open " + Mathf.RoundToInt(pryT / 2.2f * 100) + "%" : nd < 7 && !onFoot ? " · get out to open the crate" : "") +
-                          (watch ? " · <color=#ffb347>watchman nearby · stay out of his torch</color>" : "");
-                }
-            }
+            var C = D.chop; var m = new Mods(); m.tint = tint; if (engine > 0) m.engine = engine;
+            var c = G.traffic.Spawn("sleeper", C.x + 5, C.z + 3, 0, Driver.None, GameData.Hex(0xe8e4dc), tint || engine > 0 ? m : null); c.keep = true; c.parked = true;
         }
         void Speed(Act A, float dt)
         {
@@ -530,68 +414,9 @@ namespace Khaleej
             if (A.t <= 0) { ClearWp(); End(false, "Speed trap", "Out of time", 0, 0); }
         }
 
-        // ---------------- Wadi rescue ----------------
-        void WadiStart()
-        {
-            var W = D.wadi; var g = new GameObject("WadiFlood");
-            var water = GameObject.CreatePrimitive(PrimitiveType.Cylinder); UnityEngine.Object.Destroy(water.GetComponent<Collider>()); water.transform.SetParent(g.transform, false);
-            water.transform.localScale = new Vector3(W.r * 2, .02f, W.r * 2); water.GetComponent<Renderer>().sharedMaterial = Mats.Fade(new Color(.42f, .35f, .23f, .92f));
-            water.transform.position = Coords.U(W.x, -1, W.z);
-            var sc = new Car("sedan", W.x, W.z, .6f, GameData.Hex(0x3aa3c9), Driver.None); var cm = sc.view.root; cm.SetParent(g.transform, true); cm.position = Coords.U(W.x, -.4f, W.z);
-            var ppl = new List<Transform>();
-            foreach (float zz in new[] { -.4f, .5f }) { var q = Peds.MakeView("tourist", ppl.Count); if (q == null) continue; q.SetParent(g.transform, false); q.position = Coords.U(W.x + zz, 1.05f, W.z + zz * .6f); ppl.Add(q); }
-            var lr = g.AddComponent<LineRenderer>(); lr.positionCount = 2; lr.startWidth = lr.endWidth = .06f; lr.material = Mats.Solid(new Color(.15f, .15f, .15f)); lr.enabled = false;
-            act = new Act { k = "wadi", t = 120, lvl = -1, g = g, wm = water.transform, cm = cm, ppl = ppl, lastA = UnityEngine.Random.value * 6.28f, cleanup = () => UnityEngine.Object.Destroy(g) };
-            Wp(W.x, W.z); G.Toast("⚠️ Flash flood!", "Tourists stranded in the wadi · get close and winch them out before the water rises");
-        }
-        void Wadi(Act A, float dt)
-        {
-            var c = G.playerCar; var W = D.wadi; A.t -= dt; A.lvl = -1 + (1 - A.t / 120) * 2; winchReady = false;
-            var wp = A.wm.position; wp.y = A.lvl; A.wm.position = wp;
-            foreach (var q in A.ppl) q.localRotation = Quaternion.Euler(0, Mathf.Sin(G.tSec * 7) * 12, 0);
-            var cmG = Coords.G(A.cm.position);
-            if (c != null)
-            {
-                float d = Rng.Dist(c.x, c.z, W.x, W.z);
-                if (d < W.r && A.lvl > -.4f)
-                {
-                    if (c.mods == null || !(c.mods.snorkel || c.mods.snorkel2))
-                    {
-                        A.flood += dt;
-                        if (A.flood > 5) { c.vx *= .2f; c.vz *= .2f; ClearWp(); End(false, "Engine flooded", "No snorkel · water got into the engine", 0, 0); return; }
-                        if (A.flood > 1 && Time.frameCount % 60 == 0) G.Toast("Water in the intake!", "Get out of the water · you need a snorkel");
-                    }
-                    float sp = c.Speed, cap = c.s.max * .35f; if (sp > cap) { c.vx *= cap / sp; c.vz *= cap / sp; }
-                    c.vx += Mathf.Cos(A.lastA) * 1.4f * dt; c.vz += Mathf.Sin(A.lastA) * 1.4f * dt;      // the current pushes you downstream
-                    if (sp > 2 && Time.frameCount % 4 == 0) Fx.Puff(c.x, .3f, c.z, 0xcfe3ee, .6f, .5f, 1);
-                }
-                // the stranded car drifts downstream until you get a line on it
-                if (A.win <= 0 && A.cur2 < 26) { A.cur2 += dt * .35f * (1 + A.lvl); var bp = new Vector2(W.x + Mathf.Cos(A.lastA) * A.cur2, W.z + Mathf.Sin(A.lastA) * A.cur2); A.cm.position = Coords.U(bp.x, -.4f, bp.y); for (int i = 0; i < A.ppl.Count; i++) A.ppl[i].position = Coords.U(bp.x + (i > 0 ? .5f : -.4f), 1.05f, bp.y); cmG = bp; A.hasP0 = false; }
-                var lr = A.g.GetComponent<LineRenderer>(); bool inRange = Rng.Dist(c.x, c.z, cmG.x, cmG.y) < 14 && c.Speed < 1;
-                winchReady = inRange && A.snapCD <= 0; if (A.snapCD > 0) A.snapCD -= dt;
-                if (lr) { lr.enabled = inRange; if (inRange) { lr.SetPosition(0, Coords.U(c.x + Mathf.Cos(c.a) * c.s.L / 2, c.ey + .7f, c.z + Mathf.Sin(c.a) * c.s.L / 2)); lr.SetPosition(1, A.cm.position + Vector3.up * .6f); } }
-                // reeling in loads the cable: ease off before it snaps
-                bool reel = inRange && A.snapCD <= 0 && GameInput.Held(Btn.Action);
-                if (reel) A.tension += dt * (.32f + Mathf.Max(0, A.lvl) * .25f + Mathf.PerlinNoise(G.tSec * 1.7f, 0) * .35f); else A.tension = Mathf.Max(0, A.tension - dt * .7f);
-                if (A.tension >= 1) { A.tension = 0; A.snapCD = 2.5f; A.win = Mathf.Max(0, A.win - .3f); G.Shake(.6f); G.Toast("The cable snapped!", "Re-hooking · don't keep it in the red"); }
-                if (reel)
-                {
-                    A.win += dt / 7; if (Time.frameCount % 10 == 0) Fx.Puff(c.x + Mathf.Cos(c.a) * c.s.L / 2, .8f, c.z + Mathf.Sin(c.a) * c.s.L / 2, 0xd9d9d9, .2f, .3f, .5f);
-                    float k = Mathf.Min(1, A.win); if (!A.hasP0) { A.p0 = new Vector3(cmG.x, 0, cmG.y); A.hasP0 = true; }
-                    float nx = A.p0.x + (c.x - A.p0.x) * k * .7f, nz = A.p0.z + (c.z - A.p0.z) * k * .7f, ny = -.4f + k * .4f;
-                    A.cm.position = Coords.U(nx, ny, nz);
-                    for (int i = 0; i < A.ppl.Count; i++) A.ppl[i].position = Coords.U(nx + (i > 0 ? .5f : -.4f), ny + 1.45f, nz);
-                    if (A.win >= 1) { ClearWp(); End(true, "Wadi rescue!", "The tourists are safe · the news is calling you a hero", 2000, 10); return; }
-                }
-            }
-            string tb = A.tension > 0 ? " · tension " + (A.tension > .75f ? "<color=#ff5a3c>" : A.tension > .45f ? "<color=#ffd34d>" : "<color=#7dff9a>") + new string('■', Mathf.CeilToInt(A.tension * 8)) + "</color>" : "";
-            hud = "<b>Wadi rescue</b> · water rising · " + FmtT(A.t) + (A.win > 0 ? " · pulled " + Mathf.RoundToInt(Mathf.Min(1, A.win) * 100) + "%" : "") + tb +
-                  (A.snapCD > 0 ? " · re-hooking…" : winchReady ? " · hold " + (DeviceProfile.Touch ? "Reel in" : "F") + " to reel in" : " · stop within 14 m of the car to winch");
-            if (A.t <= 0) { ClearWp(); End(false, "Too late", "The flood swept the car downstream", 0, 0); }
-        }
+        // the rescue itself is WadiRescue (a MiniGame)
 
         // ---------------- Falconry ----------------
-        RectTransform falP;
         void FalconTalk()
         {
             if (!falcon)
@@ -599,20 +424,37 @@ namespace Khaleej
                 if (G.money < 6000) { G.Toast("Saker falcon: $6,000", "Includes glove, hood and training · come back with the money"); return; }
                 G.money -= 6000; G.phone.AddTxn(-6000, "Saker falcon"); falcon = true; G.Toast("🦅 Your falcon is ready", "Talk to the falconer again to start a hunt"); return;
             }
+            Choice("Falconry · الصقارة", "Choose a hunt", GameData.Hex(0x8a5a2a), new List<ChoiceItem> {
+                new ChoiceItem("Track contraband stashes", "Fly your falcon low over the desert to find 3 buried stashes · follow its instinct (hot / cold) · $800 each", "Go", true, () => FalconStart("stash")),
+                new ChoiceItem("Hunt rival drones", "Fly your falcon and knock 5 surveillance drones out of the sky · $500 each", "Go", true, () => FalconStart("drones")) });
+        }
+
+        // ---------------- choice panel (falconry hunts, Tal'ah events, karak orders, chop-shop approach) ----------------
+        public class ChoiceItem { public string t, s, r; public bool en; public System.Action go; public ChoiceItem(string t, string s, string r, bool en, System.Action go) { this.t = t; this.s = s; this.r = r; this.en = en; this.go = go; } }
+        RectTransform falP; List<ChoiceItem> choiceItems;
+        /// A small panel of options; click one, or press 1, 2, 3 on a keyboard. Esc closes it.
+        public void Choice(string title, string sub, Color head, List<ChoiceItem> items)
+        {
             if (falP) UnityEngine.Object.Destroy(falP.gameObject);
-            falP = UIKit.R(G.hud.Root, "falP", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(380, 270));
+            choiceItems = items;
+            falP = UIKit.R(G.hud.Root, "choiceP", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(400, 80 + items.Count * 66));
             UIKit.Img(falP, new Color(.08f, .07f, .09f, .95f), UIKit.Round, true);
-            var hd = UIKit.R(falP, "hd", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), Vector2.zero, new Vector2(0, 50)); UIKit.Img(hd, GameData.Hex(0x8a5a2a), UIKit.Round);
-            var t = UIB.T(hd, "<b>Falconry · الصقارة</b>\n<size=11>Choose a hunt</size>", 16, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft); ((RectTransform)t.transform).offsetMin = new Vector2(12, 0);
-            var x = UIKit.MakeButton(hd, "Close", () => { UnityEngine.Object.Destroy(falP.gameObject); }, new Vector2(80, 32), new Color(0, 0, 0, .3f), 13);
+            var hd = UIKit.R(falP, "hd", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), Vector2.zero, new Vector2(0, 50)); UIKit.Img(hd, head, UIKit.Round);
+            var t = UIB.T(hd, "<b>" + title + "</b>\n<size=11>" + sub + (DeviceProfile.Touch ? "" : " · press 1–" + items.Count) + "</size>", 16, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft); ((RectTransform)t.transform).offsetMin = new Vector2(12, 0); ((RectTransform)t.transform).offsetMax = new Vector2(-96, 0);
+            var x = UIKit.MakeButton(hd, "Close", () => CloseFalconPanel(), new Vector2(80, 32), new Color(0, 0, 0, .3f), 13);
             var xr = (RectTransform)x.transform; xr.anchorMin = xr.anchorMax = new Vector2(1, .5f); xr.pivot = new Vector2(1, .5f); xr.anchoredPosition = new Vector2(-8, 0);
             var L = UIB.Scroll(falP, 56, 6);
-            UIB.Item(L, "Track contraband stashes", "Fly your falcon low over the desert to find 3 buried stashes · follow its instinct (hot / cold) · $800 each", "Go", true, false, null, () => { UnityEngine.Object.Destroy(falP.gameObject); FalconStart("stash"); });
-            UIB.Item(L, "Hunt rival drones", "Fly your falcon and knock 5 surveillance drones out of the sky · $500 each", "Go", true, false, null, () => { UnityEngine.Object.Destroy(falP.gameObject); FalconStart("drones"); });
+            for (int i = 0; i < items.Count; i++) { var it = items[i]; UIB.Item(L, (DeviceProfile.Touch ? "" : (i + 1) + ". ") + it.t, it.s, it.r, it.en, false, null, () => Pick(it)); }
         }
         public bool FalconPanelOpen => falP;
-        public void CloseFalconPanel() { if (falP) UnityEngine.Object.Destroy(falP.gameObject); }
-        void FalconStart(string mode)
+        public void CloseFalconPanel() { if (falP) UnityEngine.Object.Destroy(falP.gameObject); choiceItems = null; }
+        void Pick(ChoiceItem it) { if (!it.en) return; CloseFalconPanel(); it.go?.Invoke(); }
+        void ChoiceKeys()
+        {
+            if (!falP || choiceItems == null) return;
+            for (int i = 0; i < choiceItems.Count && i < 4; i++)
+                if (GameInput.KeyDown(KeyCode.Alpha1 + i) || GameInput.KeyDown(KeyCode.Keypad1 + i)) { Pick(choiceItems[i]); return; }
+        }        void FalconStart(string mode)
         {
             if (falconT == null)
             {
@@ -705,7 +547,7 @@ namespace Khaleej
             if (b == null) { G.Toast("No drone in range", "Get within 170 m"); return; }
             A.fal.tgt = b; G.Toast("🦅 Strike!", null);
         }
-        public bool ActLabelOverride(out string s) { s = act != null && act.k == "drones" ? "Release" : act != null && act.k == "flight" ? "Strike" : act != null && act.k == "range" ? "Fire" : Gaming && game.ActLabel != null ? game.ActLabel : act != null && act.k == "wadi" && winchReady ? "Reel in" : pryReady ? "Pry" : null; return s != null; }
+        public bool ActLabelOverride(out string s) { s = act != null && act.k == "drones" ? "Release" : act != null && act.k == "flight" ? "Strike" : act != null && act.k == "range" ? "Fire" : Gaming && game.ActLabel != null ? game.ActLabel : null; return s != null; }
 
         bool Pay(int amount, string what) { if (G.money < amount) { G.Toast(what + " costs $" + amount, null); return false; } G.money -= amount; G.phone.AddTxn(-amount, what); return true; }
 
@@ -718,6 +560,7 @@ namespace Khaleej
         }
 
         /// Starts one of the hands-on activities.
+        public void PlayGame(MiniGame m, string what) => Play(m, what);
         void Play(MiniGame m, string what)
         {
             game = m; var mm = m; act = new Act { k = "game", cleanup = () => { mm.Stop(); G.rig.camYaw = G.player.a; } };

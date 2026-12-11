@@ -1,4 +1,4 @@
-// A pannable, zoomable map (big map and the phone's Map app): drag to move, scroll or +/− to zoom,
+﻿// A pannable, zoomable map (big map and the phone's Map app): drag to move, scroll or +/− to zoom,
 // tap to pin a GPS waypoint. Draws shops, landmarks, the GPS route, the job target and you.
 using System.Collections.Generic;
 using UnityEngine;
@@ -88,7 +88,7 @@ namespace Khaleej
         readonly List<Text> labels = new List<Text>(); int labelN;
         struct Hit { public Vector2 local, world; public string name; }
         readonly List<Hit> hits = new List<Hit>();
-        RectTransform arrow, pin, job;
+        RectTransform arrow, pin, job; Image me;
         bool dragging;
 
         public static MapView Create(RectTransform parent, string name)
@@ -107,7 +107,7 @@ namespace Khaleej
             v.lines = new UILines(v.lineLayer);
             v.job = UIKit.R(v.overlay, "job", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, 0), Vector2.zero, new Vector2(16, 22)); UIKit.Img(v.job, Color.white, MapIcons.Pin("job")); v.job.sizeDelta = new Vector2(30, 38);
             v.pin = UIKit.R(v.overlay, "pin", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, 0), Vector2.zero, new Vector2(16, 22)); UIKit.Img(v.pin, Color.white, MapIcons.Pin("pin")); v.pin.sizeDelta = new Vector2(30, 38);
-            v.arrow = UIKit.R(v.overlay, "me", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(24, 24)); UIKit.Img(v.arrow, UIKit.Coral, UIKit.Triangle);
+            v.arrow = UIKit.R(v.overlay, "me", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(24, 24)); v.me = UIKit.Img(v.arrow, Color.white, MapIcons.Me(false)); v.me.raycastTarget = false; v.arrow.sizeDelta = new Vector2(30, 30);
             v.cx = World.MW / 2f; v.cy = World.MH / 2f;
             return v;
         }
@@ -212,6 +212,7 @@ namespace Khaleej
             lines.End();
 
             var f0 = g.Focus;
+            me.sprite = MapIcons.Me(g.playerCar != null);
             arrow.anchoredPosition = Local(f0.x, f0.y); arrow.localRotation = Quaternion.Euler(0, 0, HUD.ArrowDeg(g.FocusHeading));
             pin.gameObject.SetActive(g.waypoint.HasValue); if (g.waypoint.HasValue) pin.anchoredPosition = Local(g.waypoint.Value.x, g.waypoint.Value.y);
             var m = g.jobs.mission; job.gameObject.SetActive(m != null); if (m != null) job.anchoredPosition = Local(m.t.x, m.t.z);

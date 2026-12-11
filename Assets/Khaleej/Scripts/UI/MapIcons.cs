@@ -42,7 +42,9 @@ namespace Khaleej
                 case "drag": return new Color(.61f, .14f, .2f);
                 case "paraglide": return new Color(.25f, .65f, .84f);
                 case "heli": return new Color(.2f, .29f, .37f);
+                case "cable": return new Color(.75f, .22f, .17f);
                 case "lounge": return new Color(.56f, .23f, .43f);
+                case "sanddrag": return new Color(.85f, .51f, .17f);
                 case "job": return new Color(1f, .55f, .1f);
                 case "pin": return new Color(.9f, .2f, .2f);
                 default: return new Color(.4f, .4f, .45f);
@@ -75,6 +77,45 @@ namespace Khaleej
                 }
             t.SetPixels(px); t.Apply();
             s = Sprite.Create(t, new Rect(0, 0, W, H), new Vector2(.5f, 0), 100); cache[kind] = s; return s;
+        }
+
+        /// "You are here", seen from above and pointing up: a car when driving, a person on foot.
+        /// Coral with a white rim, like the old arrow, so it reads against roads and sand.
+        public static Sprite Me(bool car)
+        {
+            string key = car ? "#me_car" : "#me_foot";
+            if (cache.TryGetValue(key, out var s) && s) return s;
+            const int N = 48; var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color[N * N]; Color coral = UIKit.Coral, dark = new Color(.12f, .14f, .2f);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    var p = new Vector2(x + .5f - N / 2f, y + .5f - N / 2f);
+                    float body, glass;
+                    if (car)
+                    {
+                        body = Box(p, Vector2.zero, new Vector2(10, 18), 5);                                  // the car's outline, nose up
+                        glass = U(Box(p, new Vector2(0, 7), new Vector2(7, 3.2f), 1.5f), Box(p, new Vector2(0, -10), new Vector2(6.5f, 2.2f), 1.2f));
+                    }
+                    else
+                    {
+                        body = U(U(Seg(p, new Vector2(-10, -3), new Vector2(10, -3), 5.5f), Circle(p, new Vector2(0, 2), 7.5f)),   // shoulders and head
+                                 Tri(p, new Vector2(0, 21), new Vector2(-6, 10), new Vector2(6, 10)));                                // which way he faces
+                        glass = Circle(p, new Vector2(0, 2), 4);
+                    }
+                    var sh = car ? Box(p + new Vector2(-1.5f, 2), Vector2.zero, new Vector2(10, 18), 5) : body;
+                    Color c = new Color(0, 0, 0, Mathf.Clamp01(.5f - sh / 2) * .35f);
+                    float a = Mathf.Clamp01(.5f - body);
+                    if (a > 0)
+                    {
+                        Color fill = body > -2.5f ? Color.white : coral;
+                        if (glass < 0 && body < -2.5f) fill = car ? dark : Color.Lerp(coral, Color.white, .35f);
+                        c = Color.Lerp(c, fill, a); c.a = Mathf.Max(c.a, a);
+                    }
+                    px[y * N + x] = c;
+                }
+            t.SetPixels(px); t.Apply();
+            s = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(.5f, .5f), 100); cache[key] = s; return s;
         }
 
         // ---------------- signed distances (negative inside) ----------------
@@ -150,6 +191,8 @@ namespace Khaleej
                     return U(U(Ring(p, new Vector2(0, -2), 14, 2.4f) + (p.y < 4 ? 40 : 0), Circle(p, new Vector2(0, -11), 2.6f)), U(Seg(p, new Vector2(-11, 6), new Vector2(0, -9), .9f), Seg(p, new Vector2(11, 6), new Vector2(0, -9), .9f)));
                 case "heli":       // an H in a ring
                     return U(Ring(p, Vector2.zero, 12, 1.8f), U(U(Seg(p, new Vector2(-4.5f, -6), new Vector2(-4.5f, 6), 1.6f), Seg(p, new Vector2(4.5f, -6), new Vector2(4.5f, 6), 1.6f)), Seg(p, new Vector2(-4.5f, 0), new Vector2(4.5f, 0), 1.6f)));
+                case "sanddrag":   // a quad bike side-on: two fat wheels, the body and the handlebar
+                    return U(U(Circle(p, new Vector2(-7, -6), 5), Circle(p, new Vector2(7, -6), 5)), U(Box(p, new Vector2(0, 1), new Vector2(10, 3)), Seg(p, new Vector2(5, 3), new Vector2(8, 10), 1.6f)));
                 case "lounge":     // a shisha: bowl, stem, round base and the hose
                     return U(U(U(Circle(p, new Vector2(0, -8), 6), Seg(p, new Vector2(0, -3), new Vector2(0, 9), 1.6f)), U(Box(p, new Vector2(0, 11), new Vector2(4, 2.5f)), Box(p, new Vector2(0, 5), new Vector2(6, 1)))), Seg(p, new Vector2(2, -2), new Vector2(11, -12), 1.1f));
                 case "job":        // briefcase

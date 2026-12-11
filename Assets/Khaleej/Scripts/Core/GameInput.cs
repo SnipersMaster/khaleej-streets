@@ -1,4 +1,4 @@
-// One input layer for keyboard, mouse and the on-screen touch controls.
+﻿// One input layer for keyboard, mouse and the on-screen touch controls.
 // Works with either the legacy Input Manager or the Input System package (whichever the project uses).
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM
@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 namespace Khaleej
 {
-    public enum Btn { Enter, Handbrake, Sprint, View, Map, Menu, Action, Nitro, Horn, Gas, Brake, Work, Phone, Mirsal, Flash, Strobe, Radio, Garage, Open }
+    public enum Btn { Enter, Handbrake, Sprint, View, Map, Menu, Action, Nitro, Horn, Gas, Brake, Work, Phone, Mirsal, Flash, Strobe, Radio, Garage, Open, Jump }
 
     public static class GameInput
     {
@@ -56,6 +56,7 @@ namespace Khaleej
             {
                 case Btn.Enter: return K(KeyCode.E, held) || K(KeyCode.Return, held);
                 case Btn.Handbrake: return K(KeyCode.Space, held);
+                case Btn.Jump: return K(KeyCode.Space, held);            // on foot; in a car Space is the handbrake
                 case Btn.Sprint: return K(KeyCode.LeftShift, held) || K(KeyCode.RightShift, held);
                 case Btn.View: return K(KeyCode.V, held) || K(KeyCode.C, held);
                 case Btn.Map: return K(KeyCode.M, held) || K(KeyCode.Tab, held);
@@ -171,7 +172,7 @@ namespace Khaleej
                 case KeyCode.N: return Key.N; case KeyCode.H: return Key.H; case KeyCode.P: return Key.P; case KeyCode.B: return Key.B;
                 case KeyCode.C: return Key.C; case KeyCode.Q: return Key.Q; case KeyCode.J: return Key.J; case KeyCode.L: return Key.L;
                 case KeyCode.K: return Key.K; case KeyCode.R: return Key.R; case KeyCode.G: return Key.G; case KeyCode.Tab: return Key.Tab;
-                case KeyCode.Backspace: return Key.Backspace;
+                case KeyCode.Backspace: return Key.Backspace; case KeyCode.Insert: return Key.Insert;
                 case KeyCode.UpArrow: return Key.UpArrow; case KeyCode.DownArrow: return Key.DownArrow;
                 case KeyCode.LeftArrow: return Key.LeftArrow; case KeyCode.RightArrow: return Key.RightArrow;
                 case KeyCode.Space: return Key.Space; case KeyCode.Return: return Key.Enter; case KeyCode.Escape: return Key.Escape;

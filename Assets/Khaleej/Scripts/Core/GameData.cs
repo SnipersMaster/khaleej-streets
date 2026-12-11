@@ -11,7 +11,7 @@ namespace Khaleej
     [Serializable] public class RegionData { public string n; public float x, y, r; public string label; }
     [Serializable] public class LandmarkData { public string n; public float x, z, r; public string desc; public int proc; public string glb; public float sc, ox, oz, y0; public float[] spots; }
     [Serializable] public class ShopData { public string type, city; public float x, z; }
-    [Serializable] public class DeckData { public string n; public float x0, z0, dx, dz, L, w; public int fill; public float[] P; }
+    [Serializable] public class DeckData { public string n; public float x0, z0, dx, dz, L, w; public int fill; public float[] P; [NonSerialized] public float[] grid; [NonSerialized] public int gnt, gnv; [NonSerialized] public bool gridLive; }
     [Serializable] public class StartData { public float x, z, a; public int money; }
 
     [Serializable]

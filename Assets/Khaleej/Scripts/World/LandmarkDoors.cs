@@ -1,4 +1,4 @@
-// Swings the hinged doors of a landmark model open when the player (or the car they drive) comes near,
+﻿// Swings the hinged doors of a landmark model open when the player (or the car they drive) comes near,
 // and closes them again when they leave. Doors are the child objects named "<Building>_Door_<n>" and
 // "Gate_Main" in the exported landmark .glb files; each one's pivot sits on its hinge.
 using System.Collections.Generic;
@@ -9,7 +9,50 @@ namespace Khaleej
 {
     public class LandmarkDoors : MonoBehaviour
     {
-        class Door { public Transform t; public Quaternion closed, open; public float k, reach; public Vector3 mid; }
+        class Door { public Transform t; public Quaternion closed, open; public float k, reach; public Vector3 mid; public bool gate; }
+        static readonly List<LandmarkDoors> live = new List<LandmarkDoors>();
+
+        /// The middle of the nearest open room door (not a courtyard gate) within `maxD` metres of `w`, flat distance.
+        public static bool NearestOpenDoor(Vector3 w, float maxD, out Vector3 mid)
+        {
+            mid = default; float best = maxD * maxD; bool hit = false;
+            foreach (var L in live) foreach (var d in L.doors)
+                {
+                    if (d.gate || d.k < .5f || d.mid == Vector3.zero) continue;
+                    float dx = d.mid.x - w.x, dz = d.mid.z - w.z, dd = dx * dx + dz * dz;
+                    if (dd < best) { best = dd; mid = d.mid; hit = true; }
+                }
+            return hit;
+        }
+        /// The nearest open fort gate within `maxD` metres (flat), its closed middle and the way into the fort (game space).
+        public static bool NearestOpenGate(Vector3 w, float maxD, out Vector3 mid, out Vector2 inward)
+        {
+            mid = default; inward = default; float best = maxD * maxD; bool hit = false;
+            foreach (var L in live) foreach (var d in L.doors)
+                {
+                    if (!d.gate || d.k < .3f || d.mid == Vector3.zero) continue;
+                    float dx = d.mid.x - w.x, dz = d.mid.z - w.z, dd = dx * dx + dz * dz;
+                    if (dd >= best) continue;
+                    var c = L.transform.position; var v = new Vector2((c.x - d.mid.x) * Coords.SX, (c.z - d.mid.z) * Coords.SZ);
+                    if (v.sqrMagnitude < .01f) continue;
+                    best = dd; mid = d.mid; inward = v.normalized; hit = true;
+                }
+            return hit;
+        }
+        /// Every room door (not gates) within `maxD` metres of `w`, nearest first: the middle of its closed leaf (editor bench).
+        public static List<Vector3> RoomDoors(Vector3 w, float maxD, bool gates = false)
+        {
+            var o = new List<Vector3>();
+            foreach (var L in live) foreach (var d in L.doors)
+                {
+                    if (d.gate != gates) continue; var r = d.t.GetComponentInChildren<Renderer>(); var m = d.mid != Vector3.zero ? d.mid : r != null ? r.bounds.center : d.t.position;
+                    if ((m - w).sqrMagnitude < maxD * maxD) o.Add(m);
+                }
+            o.Sort((a, b) => (a - w).sqrMagnitude.CompareTo((b - w).sqrMagnitude));
+            return o;
+        }
+        void OnEnable() { if (!live.Contains(this)) live.Add(this); }
+        void OnDisable() { live.Remove(this); }
 
         static readonly Regex DoorName = new Regex(@"^(.+_Door_\d+|Gate_(?!Wicket).+?)(\.\d+)?$");
         readonly List<Door> doors = new List<Door>();
@@ -30,7 +73,7 @@ namespace Khaleej
                 string nm = Regex.Replace(t.name, @"\.\d+$", "");
                 bool gate = nm.StartsWith("Gate_");
                 float sign = nm.EndsWith("_R") ? -1f : 1f;   // right-hand leaf of a double gate swings the other way
-                var d = new Door { t = t, closed = t.localRotation, reach = gate ? gateReach : roomReach };
+                var d = new Door { t = t, closed = t.localRotation, reach = gate ? gateReach : roomReach, gate = gate };
                 d.open = d.closed * Quaternion.Euler(0f, sign * (gate ? gateAngle : openAngle), 0f);
                 doors.Add(d);
             }

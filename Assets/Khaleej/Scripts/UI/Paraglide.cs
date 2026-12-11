@@ -1,4 +1,4 @@
-// Paragliding off Jebel Shams (جبل شمس): a shuttle takes you up to the launch ramp on the rim, then
+﻿// Paragliding off Jebel Shams (جبل شمس): a shuttle takes you up to the launch ramp on the rim, then
 // you fly the wing down towards Muscat. Steer left/right, pull the brakes (Brake / Space) to slow
 // down and sink less, push the speed bar (Shift / Speed) to go faster but sink more. Circle in the
 // thermals (look for the birds) to climb, fly through the rings, and land on the target on the beach.
@@ -38,7 +38,8 @@ namespace Khaleej
             {
                 var ring = Box(root, Coords.U(r.p.x, r.y, r.p.y), Quaternion.identity, new Vector3(9, .25f, 9), new Color(1, .8f, .2f), PrimitiveType.Cylinder);
                 ring.GetComponent<Renderer>().sharedMaterial = Mats.Fade(new Color(1, .8f, .2f, .45f));
-                ring.rotation = Quaternion.FromToRotation(Vector3.up, Coords.U(1, 0, -1.375f).normalized);      // a hoop facing the way you fly rings.Add((r.p, r.y, ring, false));
+                ring.rotation = Quaternion.FromToRotation(Vector3.up, Coords.U(1, 0, -1.375f).normalized);      // a hoop facing the way you fly
+                rings.Add((r.p, r.y, ring, false));
             }
             // landing target on the beach
             var tg = Box(root, Coords.U(Target.x, Ground(Target.x, Target.y) + .05f, Target.y), Quaternion.identity, new Vector3(10, .05f, 10), new Color(1, 1, 1), PrimitiveType.Cylinder);

@@ -89,7 +89,19 @@ namespace Khaleej
                 else
                 {
                     p.tm -= dt;
-                    if (onRoad) p.tm = Mathf.Max(p.tm, .5f);           // crossing: no wandering about mid-road
+                    if (onRoad)
+                    {
+                        p.tm = Mathf.Max(p.tm, .5f);           // crossing: no wandering about mid-road
+                        // walking down the road lengthways (in from a road's end): make for the nearer kerb, or the car
+                        // behind crawls after you at walking pace
+                        float fx = Mathf.Cos(p.a), fz = Mathf.Sin(p.a);
+                        if (World.TAt(p.x + fx * 12, p.z + fz * 12) == World.ROAD)
+                            for (int k = 0; k < 2; k++)
+                            {
+                                float sx = k == 0 ? -fz : fz, sz = k == 0 ? fx : -fx;
+                                if (World.TAt(p.x + sx * 6, p.z + sz * 6) != World.ROAD && World.TAt(p.x - sx * 6, p.z - sz * 6) == World.ROAD) { p.a = Mathf.Atan2(sz, sx); break; }
+                            }
+                    }
                     if (p.tm <= 0)
                     {
                         p.tm = Rng.MR(1.5f, 4.5f); p.a += Rng.MR(-1.1f, 1.1f); if (Random.value < .18f) p.idle = Rng.MR(1, 3.5f);
@@ -119,16 +131,24 @@ namespace Khaleej
             p.a = Mathf.Atan2(sz, sx); return true;
         }
 
+        readonly List<(float d, int i)> near = new List<(float d, int i)>();
+
         /// Visitors at the landmarks near you: busy in the day, a few at night.
         void LandmarkCrowds(Vector2 tg, GameManager g)
         {
             var LM = GameData.W.landmarks; if (LM == null) return;
-            var counts = new Dictionary<int, int>(); foreach (var p in list) if (p.home >= 0) counts[p.home] = (counts.TryGetValue(p.home, out var n) ? n : 0) + 1;
+            var counts = new Dictionary<int, int>(); int total = 0; foreach (var p in list) if (p.home >= 0) { counts[p.home] = (counts.TryGetValue(p.home, out var n) ? n : 0) + 1; total++; }
             int want = g.day.Night ? 3 : g.day.DayK < .6f ? 6 : 10; if (DeviceProfile.Touch) want = Mathf.CeilToInt(want * .6f);
             if (Weather.Bad) want = Mathf.Max(1, want / 3);
-            for (int i = 0; i < LM.Length; i++)
+            // one budget for all landmarks together: Doha or Dubai have a dozen landmarks within 240 m, and 14 visitors
+            // each grew the crowd past 120 skinned, animated people (15 fps, and the memory that froze the PC)
+            if (total >= (DeviceProfile.Touch ? 22 : 40)) return;
+            near.Clear();
+            for (int i = 0; i < LM.Length; i++) { float d0 = Rng.Dist(LM[i].x, LM[i].z, tg.x, tg.y); if (d0 <= 240) near.Add((d0, i)); }
+            near.Sort((p, q) => p.d.CompareTo(q.d));         // the closest landmarks fill up first
+            foreach (var (d, i) in near)
             {
-                var L = LM[i]; float d = Rng.Dist(L.x, L.z, tg.x, tg.y); if (d > 240) continue;
+                var L = LM[i];
                 int ns = L.spots != null ? L.spots.Length / 2 : 0; bool tour = ns > 0;
                 int have = counts.TryGetValue(i, out var h) ? h : 0; if (have >= want + (tour ? 4 : 0)) continue;
                 // one at a time, on foot-friendly ground around the landmark; where the model has visitor spots

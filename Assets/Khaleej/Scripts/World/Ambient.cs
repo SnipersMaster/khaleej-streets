@@ -1,4 +1,4 @@
-// Living world extras (port of initBirds / initPlanes / initClouds / hdFoxes / hdHorses / hdAnimalHits / lampTick):
+﻿// Living world extras (port of initBirds / initPlanes / initClouds / hdFoxes / hdHorses / hdAnimalHits / lampTick):
 // flamingo and stork flocks, airliners with nav lights and contrails, two drifting cloud decks, desert foxes,
 // Arabian horse herds at the oases, and street lamps that light up at night.
 using System.Collections.Generic;
@@ -192,7 +192,8 @@ namespace Khaleej
             float k = 0;
             foreach (var s in spots) for (int i = 0; i < 3; i++)
                 {
-                    var g = Object.Instantiate(pf, root, false); NoShadowColliders(g); if (k == 0) k = 1;    // the realistic fox is exported at real size (skinned bounds would over-estimate it) g.transform.localScale = Vector3.one * k;
+                    var g = Object.Instantiate(pf, root, false); NoShadowColliders(g); if (k == 0) k = 1;    // the realistic fox is exported at real size (skinned bounds would over-estimate it)
+                    g.transform.localScale = Vector3.one * k;
                     var f = new Fox { m = g.transform, an = g.GetComponentInChildren<Animation>(), cx = s.x, cz = s.y, x = s.x + (Random.value - .5f) * 30, z = s.y + (Random.value - .5f) * 30, t = Random.value * 4 };
                     if (f.an) foreach (AnimationState st in f.an) st.wrapMode = WrapMode.Loop;
                     foxes.Add(f); FoxAct(f, "Survey");
@@ -327,7 +328,8 @@ namespace Khaleej
                 var H = new Herd { cx = l.x + 40, cz = l.z + 30, r = 26 + Random.value * 12, u = Random.value * 6.28f, spd = .13f + Random.value * .05f };
                 for (int i = 0; i < 4; i++)
                 {
-                    var g = Object.Instantiate(pf, root, false); NoShadowColliders(g); if (k == 0) k = 1;    // the realistic horse is exported at real size (1.65 m) g.transform.localScale = Vector3.one * k;
+                    var g = Object.Instantiate(pf, root, false); NoShadowColliders(g); if (k == 0) k = 1;    // the realistic horse is exported at real size (1.65 m)
+                    g.transform.localScale = Vector3.one * k;
                     H.list.Add(new Horse { m = g.transform, an = PlayFirst(g, 1, true), off = i * .22f, lane = (i % 2 == 1 ? 1 : -1) * (2 + i) });
                 }
                 herds.Add(H);
@@ -385,12 +387,27 @@ namespace Khaleej
                     else if (c == G.playerCar) G.Shake(.15f);
                 }
             }
-            if (G.playerCar == null)
-                foreach (var A in list)
-                {
-                    float dx = G.player.x - A.p.x, dz = G.player.z - A.p.y, d = Mathf.Sqrt(dx * dx + dz * dz), m = A.r * .8f + .3f;
-                    if (d < m && d > .001f) { G.player.x = A.p.x + dx / d * m; G.player.z = A.p.y + dz / d * m; }
-                }
+        }
+
+        /// Keep a walker (circle of radius r at x, z) out of the animals' bodies: each animal is a capsule along the way
+        /// it faces (a horse or camel is long, a round push let you walk through its head and rump).
+        public void PushWalker(ref float x, ref float z, float r)
+        {
+            foreach (var H in herds) foreach (var h in H.list) if (h.m != null && h.m.gameObject.activeSelf) { var p = Coords.G(h.m.position); Body(ref x, ref z, r, p.x, p.y, h.m.forward, 1.05f, .42f); }
+            foreach (var f in foxes) if (f.m != null && f.m.gameObject.activeSelf) Body(ref x, ref z, r, f.x, f.z, f.m.forward, .3f, .18f);
+            foreach (var q in grazers) if (q.m != null && q.m.gameObject.activeSelf) Body(ref x, ref z, r, q.x, q.z, q.m.forward, q.big ? q.r * .8f : q.r * .45f, q.big ? Mathf.Max(.35f, q.r * .35f) : .2f);
+        }
+
+        /// Push (x, z) out of a capsule centred at (cx, cz), facing `fwd` (Unity space), half-length L, half-width W.
+        public static void Body(ref float x, ref float z, float r, float cx, float cz, Vector3 fwd, float L, float W)
+        {
+            float dx = x - cx, dz = z - cz; if (dx * dx + dz * dz > (L + W + r + 1) * (L + W + r + 1)) return;
+            float ux = fwd.x * Coords.SX, uz = fwd.z * Coords.SZ, ul = Mathf.Sqrt(ux * ux + uz * uz); if (ul < 1e-4f) { ux = 1; uz = 0; } else { ux /= ul; uz /= ul; }
+            float t = Mathf.Clamp(dx * ux + dz * uz, -L, L), qx = cx + ux * t, qz = cz + uz * t;
+            float ex = x - qx, ez = z - qz, d = Mathf.Sqrt(ex * ex + ez * ez), m = W + r;
+            if (d >= m) return;
+            if (d < 1e-3f) { ex = -uz; ez = ux; d = 1; }
+            x = qx + ex / d * m; z = qz + ez / d * m;
         }
 
         // ---------------- placed props: souq lanterns, road-works cones, camp braziers (hdPlaceProps) ----------------

@@ -1,4 +1,4 @@
-// Streams the exported 160 m world chunks and the landmark models around the camera, and places the sea,
+﻿// Streams the exported 160 m world chunks and the landmark models around the camera, and places the sea,
 // the far ground, the coast and the flyovers.
 using System.Collections.Generic;
 using UnityEngine;
@@ -12,12 +12,12 @@ namespace Khaleej
         readonly HashSet<int> missing = new HashSet<int>();
         // Landmarks stream like the chunks: a model is loaded when you come within LoadNear and destroyed (and its
         // textures freed) once you are LoadNear + LoadSlack away. Loading all 131 at the start needed 26 GB.
-        class Lm { public LandmarkData l; public GameObject go; public ResourceRequest req; public bool none; }
+        class Lm { public LandmarkData l; public GameObject go; public ResourceRequest req; public bool none; public float reqT, reqWorst; }
         readonly List<Lm> landmarks = new List<Lm>();
         // The map is only 3.6 x 2.1 km and the landmarks are dense: at 1000 m up to 94 were loaded at once, at 450 m at most ~40.
         static float LoadNear => DeviceProfile.Touch ? 350f : 450f;
         const float LoadSlack = 150f;
-        bool unloadPending; float nextUnload;
+        bool unloadPending; float nextUnload, lastUnload;
         /// The placed model of a landmark (loaded now if it isn't yet; null when it has none).
         public GameObject LandmarkObject(string name)
         {
@@ -28,8 +28,14 @@ namespace Khaleej
         GameObject Spawn(Lm e, GameObject pf)
         {
             if (pf == null) { e.none = true; return null; }
-            var go = e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf);
-            if (go != null) FreeMeshCopies(go);
+            var sw = System.Diagnostics.Stopwatch.StartNew(); long t0, t1, t2, t3, t4;
+            var go = e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf); t0 = sw.ElapsedMilliseconds;
+            if (go != null)       // sample while the meshes are still readable
+            {
+                World.SampleTerraces(e.l.n, go); t1 = sw.ElapsedMilliseconds; World.SampleWater(e.l.n, go); t2 = sw.ElapsedMilliseconds;
+                LandmarkFloors.Build(go); t3 = sw.ElapsedMilliseconds; LandmarkWalls.Build(go); t4 = sw.ElapsedMilliseconds; FreeMeshCopies(go);
+                if (sw.ElapsedMilliseconds > 150 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"{e.l.n}: place {t0} terraces {t1 - t0} water {t2 - t1} floors {t3 - t2} walls {t4 - t3} free {sw.ElapsedMilliseconds - t4} ms\n");
+            }
             return go;
         }
 
@@ -67,8 +73,25 @@ namespace Khaleej
             go.name = $"chunk_{cx}_{cz}";
             go.transform.localPosition = Vector3.zero;
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            GroundDetail(go);
             onChunkLoaded?.Invoke(go, cx, cz);
             return go;
+        }
+        /// The chunk's ground plane is one baked map (roads, pavements, sand) at ~3 px per metre: close up that reads as
+        /// flat paint. Draw it with the Ground material instead, which keeps the baked map and adds a tiling 3 m asphalt
+        /// aggregate (colour and bump) on top, so roads and paving have grain, stones and wear when you are near them.
+        static void GroundDetail(GameObject go)
+        {
+            float span = World.CHM * .9f;
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>())
+            {
+                var b = r.bounds; if (b.size.x < span || b.size.z < span || b.size.y > .5f) continue;
+                var src = r.sharedMaterial; if (src == null) continue;
+                var m = Mats.Ground(src); if (m == null) continue;
+                var mf = r.GetComponent<MeshFilter>(); var mesh = mf != null ? mf.sharedMesh : null;
+                if (mesh != null && mesh.isReadable && (mesh.tangents == null || mesh.tangents.Length == 0)) mesh.RecalculateTangents();   // the bump needs them
+                r.sharedMaterial = m;
+            }
         }
         public System.Action<GameObject, int, int> onChunkLoaded;
         public Renderer SeaRenderer;
@@ -145,9 +168,19 @@ namespace Khaleej
             Bounds all = new Bounds(); bool any = false;
             foreach (var r in rs) { if (!any) { all = r.bounds; any = true; } else all.Encapsulate(r.bounds); }
             float aw = Mathf.Max(all.size.x, all.size.z);
-            foreach (var r in rs) { if (r.name.StartsWith("Interior_")) continue; var b = r.bounds; if (b.size.y < .6f * g.localScale.x && Mathf.Max(b.size.x, b.size.z) > aw * .5f) r.enabled = false; }
+            // hide only the model's own ground slab (the map draws the ground). Wide flat meshes higher up are floors the
+            // player walks on (mall upper floors, fort platforms, causeway decks): hiding them left the hero floating.
+            float baseY = g.position.y;
+            foreach (var r in rs)
+            {
+                if (r.name.StartsWith("Interior_")) continue; var b = r.bounds;
+                if (b.size.y < .6f * g.localScale.x && Mathf.Max(b.size.x, b.size.z) > aw * .5f && b.max.y - baseY < .3f) r.enabled = false;
+            }
             foreach (var c in inst.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-            inst.gameObject.AddComponent<LandmarkDoors>();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            DoorOpenings.Cut(inst.transform);     // open up the walls behind the door leaves while the meshes are readable
+            long tCut = sw.ElapsedMilliseconds; inst.gameObject.AddComponent<LandmarkDoors>();
+            if (sw.ElapsedMilliseconds > 100 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"  {l.n}: door cut {tCut} doors {sw.ElapsedMilliseconds - tCut} ms (renderers {rs.Length})\n");
             return g.gameObject;
         }
 
@@ -192,14 +225,36 @@ namespace Khaleej
                 }
                 if (d > near) { e.req = null; continue; }                       // drove away before it finished loading
                 if (force) { LoadNow(e); continue; }
-                if (e.req == null) { if (started < 1) { e.req = Resources.LoadAsync<GameObject>(LmPath(e.l)); started++; } }
-                else if (e.req.isDone) { e.go = Spawn(e, e.req.asset as GameObject); e.req = null; }
+                if (e.req == null) { if (started < 1) { e.req = Resources.LoadAsync<GameObject>(LmPath(e.l)); e.reqT = Time.realtimeSinceStartup; e.reqWorst = 0; started++; } }
+                else if (e.req.isDone)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew(); e.go = Spawn(e, e.req.asset as GameObject); e.req = null;
+                    LogLoad(e.l.n, Time.realtimeSinceStartup - e.reqT, e.reqWorst, sw.ElapsedMilliseconds);
+                }
+                else e.reqWorst = Mathf.Max(e.reqWorst, Time.unscaledDeltaTime);
             }
+            // Freeing the textures of destroyed landmarks (UnloadUnusedAssets) stops the game while it scans every object:
+            // a few seconds in the editor. Do it only when memory is actually getting full, or at most every 90 s.
             if (unloadPending && Time.unscaledTime >= nextUnload)
             {
-                unloadPending = false; nextUnload = Time.unscaledTime + 8f;
-                Resources.UnloadUnusedAssets();
+                long budget = (DeviceProfile.Touch ? 900L : 1600L) * 1048576;
+                bool full = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() > budget;
+                if (full || Time.unscaledTime >= lastUnload + 90f)
+                {
+                    unloadPending = false; lastUnload = Time.unscaledTime; nextUnload = Time.unscaledTime + 8f;
+                    Resources.UnloadUnusedAssets();
+                }
+                else nextUnload = Time.unscaledTime + 4f;
             }
+        }
+
+        // one line per streamed landmark: seconds from request to ready, the worst frame while it loaded, ms to set it up
+        static void LogLoad(string n, float secs, float worst, long spawnMs)
+        {
+            if (!Application.isEditor) return;
+            var p = System.IO.Path.Combine(Application.dataPath, "..", "Logs", "stream.csv");
+            if (!System.IO.File.Exists(p)) System.IO.File.WriteAllText(p, "time,landmark,load_s,worst_frame_ms,spawn_ms\n");
+            System.IO.File.AppendAllText(p, $"{Time.realtimeSinceStartup:0},{n.Replace(",", " ")},{secs:0.00},{worst * 1000:0},{spawnMs}\n");
         }
 
         /// How many landmark models are in memory now (for the stats overlay / debugging).
@@ -222,8 +277,46 @@ namespace Khaleej
             VehicleFactory.SetColour(m, c); if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", .35f);
             solids[k] = m; return m;
         }
+        static Material groundBase; static bool groundTried;
+        static readonly Dictionary<Texture, Material> grounds = new Dictionary<Texture, Material>();
+        /// Ground material (Resources/Materials/Ground: URP Lit with the asphalt detail maps) showing `src`'s baked map.
+        public static Material Ground(Material src)
+        {
+            Texture t = src.HasProperty("baseColorTexture") ? src.GetTexture("baseColorTexture") : src.HasProperty("_BaseMap") ? src.GetTexture("_BaseMap") : null;
+            if (t == null) return null;
+            if (grounds.TryGetValue(t, out var m) && m) return m;
+            if (!groundTried)
+            {
+                groundTried = true; var asset = Resources.Load<Material>("Materials/Ground");
+                if (asset != null)
+                {
+                    groundBase = new Material(asset);          // a copy: changing the asset in the editor would save it
+                    var da = Resources.Load<Texture2D>("World/ground_detail"); var dn = Resources.Load<Texture2D>("World/ground_detail_n");
+                    if (da != null) { groundBase.SetTexture("_DetailAlbedoMap", da); groundBase.EnableKeyword("_DETAIL_MULX2"); }
+                    if (dn != null) { groundBase.SetTexture("_DetailNormalMap", dn); groundBase.EnableKeyword("_NORMALMAP"); }
+                    groundBase.SetTextureScale("_DetailAlbedoMap", new Vector2(53.3f, 53.3f));
+                    groundBase.SetFloat("_DetailAlbedoMapScale", 1f); groundBase.SetFloat("_DetailNormalMapScale", .9f);
+                    Debug.Log("[Khaleej] ground detail: albedo " + (da != null) + ", normal " + (dn != null) + ", shader " + groundBase.shader.name);
+                }
+            }
+            if (groundBase == null) return null;
+            m = new Material(groundBase) { name = "Ground " + t.name };
+            m.SetTexture("_BaseMap", t);
+            if (src.HasProperty("baseColorTexture_ST")) { var st = src.GetVector("baseColorTexture_ST"); m.SetTextureScale("_BaseMap", new Vector2(st.x, st.y)); m.SetTextureOffset("_BaseMap", new Vector2(st.z, st.w)); }
+            t.anisoLevel = 8;                       // the ground is seen at a grazing angle
+            grounds[t] = m; return m;
+        }
         /// Unlit colour that can be changed at run time (strobes, lamps).
+        /// Shared unlit colour, one per colour (activities asked for a fresh one per marker and never freed them).
+        /// Never recolour what this returns: use EmitNew for a material you change (police strobes).
+        static readonly Dictionary<int, Material> emits = new Dictionary<int, Material>();
         public static Material Emit(Color c)
+        {
+            int k = (Mathf.RoundToInt(c.r * 255) << 16) | (Mathf.RoundToInt(c.g * 255) << 8) | Mathf.RoundToInt(c.b * 255);
+            if (emits.TryGetValue(k, out var m) && m) return m;
+            return emits[k] = EmitNew(c);
+        }
+        public static Material EmitNew(Color c)
         {
             var bas = Resources.Load<Material>("Materials/Emit");
             var m = bas ? new Material(bas) : new Material(Unlit);

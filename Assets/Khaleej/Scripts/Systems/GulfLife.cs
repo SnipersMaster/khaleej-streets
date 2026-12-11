@@ -1,4 +1,4 @@
-// Gulf life: the things that make the world feel like the Gulf beyond the jobs and the map.
+﻿// Gulf life: the things that make the world feel like the Gulf beyond the jobs and the map.
 // - Holidays from the real calendar: Ramadan (cafés open from iftar until late, the iftar cannon at Maghrib),
 //   Eid al-Fitr and Eid al-Adha (Eidiya gifts from your contacts, fireworks at night) and each country's National
 //   Day (fireworks, and the car meets pay double). Islamic dates are astronomical estimates and can be a day off.
@@ -232,7 +232,7 @@ namespace Khaleej
             var c = g.playerCar; if (c == null || c.dead) return;
             var spot = MeetSpot(World.NearestCity(c.x, c.z)); if (!spot.HasValue) return;
             float d = Rng.Dist(c.x, c.z, spot.Value.x, spot.Value.y);
-            int meetKey = g.phone.dayN * 10 + (g.day.tod * 24 < 2 ? 0 : 1);
+            int meetKey = g.phone.dayN - (g.day.tod * 24 < 2 ? 1 : 0);      // the night it started: 21:00-02:00 crosses midnight
             if (d > 35 || meetDay == meetKey) return;
             if (c.Speed > 1) { if (lastMeetToast != "park") { lastMeetToast = "park"; g.Toast("Car meet", "Park up and step out to show your car"); } return; }
             meetDay = meetKey; lastMeetToast = null;

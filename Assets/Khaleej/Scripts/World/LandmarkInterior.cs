@@ -1,4 +1,4 @@
-// Interior rooms of landmark models. Each room in an exported landmark .glb carries an empty node named
+﻿// Interior rooms of landmark models. Each room in an exported landmark .glb carries an empty node named
 // "<Building>_Room_<n>_Vol" whose transform maps a unit cube (-1..1 on every axis) onto the room's inside.
 // While the player stands in one, the camera stays inside that room (see CameraRig). Warm lamps light that room and the
 // nearest rooms around the player, so a room can be seen through its open door before stepping in.
@@ -15,7 +15,23 @@ namespace Khaleej
         static int lastFrame = -1;
 
         public static void Register(Transform t) { all.Add(new LandmarkInterior { t = t }); }
+        /// Every loaded room's box in world space (for the editor bench).
+        public static List<Bounds> AllBounds() { var o = new List<Bounds>(); foreach (var v in all) if (v.t != null) o.Add(v.WorldBounds()); return o; }
         public static void Unregister(Transform root) { all.RemoveAll(v => v.t == null || v.t.IsChildOf(root)); }
+
+        /// The room whose box comes within `metres` of `w` (flat), nearest first; null if none.
+        public static LandmarkInterior Near(Vector3 w, float metres)
+        {
+            LandmarkInterior best = null; float bd = metres;
+            foreach (var v in all)
+            {
+                if (v.t == null) continue; var b = v.WorldBounds();
+                if (w.y < b.min.y - .5f || w.y > b.max.y + .5f) continue;
+                var c = b.ClosestPoint(w); c.y = w.y; float d = Vector3.Distance(c, w);
+                if (d < bd) { bd = d; best = v; }
+            }
+            return best;
+        }
 
         public bool Contains(Vector3 w, float slack)
         {

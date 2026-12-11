@@ -1,4 +1,4 @@
-// Car state, the web build's arcade driving physics, traffic AI and the view update.
+﻿// Car state, the web build's arcade driving physics, traffic AI and the view update.
 using UnityEngine;
 
 namespace Khaleej
@@ -26,7 +26,7 @@ namespace Khaleej
         public float odo = Random.Range(4000f, 160000f) * 1000f;   // odometer in metres (cars on the road are second-hand)
         public float fuel = Random.Range(.35f, .95f), reportAt = -1, stallT, blockT, burnT; public bool owned, stolen, reported, resprayed, insured, responder; public int flat;
         // AI
-        public bool hasAi; public int aiTx, aiTy, aiDir; public float aiCruise = 11;
+        public bool hasAi; public int aiTx, aiTy, aiDir; public float aiCruise = 11; public string why = "";      // why: what last held the AI (debug log)
 
         public Color? col2;     // second paint (taxi roof and stripe); null = the spec's own
 
@@ -264,7 +264,8 @@ namespace Khaleej
             bool Block(float ox, float oz) { ox -= x; oz -= z; float f = ox * fx + oz * fz; return f > 0 && f < look && Mathf.Abs(-ox * fz + oz * fx) < 2.6f; }
             // traffic lights at city junctions
             int cx = Mathf.FloorToInt(x / World.TS), cy = Mathf.FloorToInt(z / World.TS);
-            if (type != "scooter" && World.IsCore(aiTx, aiTy) && !World.IsCore(cx, cy) && d < 16 && !TrafficLights.Green(aiDir)) cruise = 0;
+            why = "";
+            if (type != "scooter" && World.IsCore(aiTx, aiTy) && !World.IsCore(cx, cy) && d < 16 && !TrafficLights.Green(aiDir)) { cruise = 0; why = "light"; }
             // the car in front in this lane
             Car lead = null; float leadF = 32;
             foreach (var o in cars)
@@ -273,14 +274,19 @@ namespace Khaleej
                 float ox = o.x - x, oz = o.z - z, f = ox * fx + oz * fz; if (f <= 0 || f >= leadF || Mathf.Abs(-ox * fz + oz * fx) > 2.6f) continue;
                 lead = o; leadF = f;
             }
+            // a parked or abandoned car in the lane: go round it in the other lane, even from a standstill (the overtaking
+            // rule in Lanes() needs Speed > 3, so a car that had already stopped behind one waited there for ever)
+            bool obstacle = lead != null && leadF < look + 6 && (lead.parked || lead.dead || lead.drv == Driver.None);
+            if (obstacle && lane == 0 && pendLane < 0 && sigT >= 0 && LaneFree(cars, LaneL, 8, 16)) Change(1);
+            else if (type == "scooter" && lane == 1 && !obstacle && pendLane < 0 && sigT == 0 && LaneFree(cars, LaneR, 6, 10)) Change(0);     // scooters skip Lanes(): back over by hand
             bool byPlayer = false;
-            if (lead != null && leadF < look) { cruise = 0; byPlayer = lead.drv == Driver.Player; }
+            if (lead != null && leadF < look) { cruise = 0; byPlayer = lead.drv == Driver.Player; why = "lead " + lead.type + (lead.parked ? " parked" : "") + " " + leadF.ToString("0"); }
             else if (lead != null && leadF < look + 12) cruise = Mathf.Min(cruise, lead.Speed + 1);        // follow at its pace
-            if (peds != null && cruise > 0) foreach (var p in peds) { if (Mathf.Abs(p.x - x) > 18 || Mathf.Abs(p.z - z) > 18) continue; if (Block(p.x, p.z)) { cruise = 0; break; } }
+            if (peds != null && cruise > 0) foreach (var p in peds) { if (Mathf.Abs(p.x - x) > 18 || Mathf.Abs(p.z - z) > 18) continue; if (Block(p.x, p.z)) { cruise = 0; why = "ped"; break; } }
             // stuck behind the player for a few seconds: lean on the horn
             if (byPlayer && Speed < 1) { blockT += dt; if (blockT > 3.5f) { blockT = -5; if (Rng.Dist(x, z, GameManager.I.Focus.x, GameManager.I.Focus.y) < 45) AudioFx.Horn(s.heavy == 1); } } else if (!byPlayer) blockT = Mathf.Min(blockT, 0);
-            if (playerOnFoot && Block(playerPos.x, playerPos.y)) cruise = 0;
-            if (wait > 0) { wait -= dt; cruise = 0; }
+            if (playerOnFoot && Block(playerPos.x, playerPos.y)) { cruise = 0; why = "player"; }
+            if (wait > 0) { wait -= dt; cruise = 0; why = "wait"; }
             // high-beam flash and VIP strobe: move over and slow down, or wobble when dazzled (aiMods)
             if (blindT > 0) { blindT -= dt; a += Mathf.Sin(GameManager.I.tSec * 11 + x) * dt * .5f; cruise = 0; }
             else if (yieldT > 0) { yieldT -= dt; cruise *= .45f; pushT = Mathf.Max(pushT, .5f); }

@@ -547,11 +547,23 @@ namespace Khaleej
         }
 
         // ---------------- Explore ----------------
+        static string exploreTab = "landmarks";
         void Explore()
         {
             var g = GameManager.I;
-            Header("Explore", g.found.Count + " of " + GameData.W.landmarks.Length + " discovered · $150 each", "home", GameData.Hex(0xb83a4b), Color.white);
+            var acts = g.activities != null ? g.activities.Points : null; int nActs = acts != null ? acts.Count : 0;
+            Header("Explore", exploreTab == "acts" ? nActs + " activities across the Gulf" : g.found.Count + " of " + GameData.W.landmarks.Length + " discovered · $150 each", "home", GameData.Hex(0xb83a4b), Color.white);
             var L = ScrollBody(); var p = g.Focus;
+            // Landmarks | Activities switch
+            var seg = Box(L, false, 4, new RectOffset(3, 3, 3, 3), new Color(.46f, .46f, .5f, .14f)); LE(seg, ph: 36);
+            seg.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
+            foreach (var tb in new[] { "landmarks", "acts" })
+            {
+                bool on = exploreTab == tb; var tt = tb;
+                Btn(seg, tb == "acts" ? "Activities · " + nActs : "Landmarks · " + GameData.W.landmarks.Length, on ? Color.white : new Color(0, 0, 0, 0), on ? GameData.Hex(0xb83a4b) : Sub,
+                    () => { exploreTab = tt; built = ""; }, -1, 30, 12);
+            }
+            if (exploreTab == "acts") { ExploreActs(L, acts, p); return; }
             // progress card
             var pc = Box(L, true, 6, new RectOffset(14, 14, 12, 12), Color.white);
             T(pc, "<b>Gulf landmarks</b>   <color=#6b7480>" + g.found.Count + " / " + GameData.W.landmarks.Length + "</color>", 14, Ink);
@@ -584,6 +596,66 @@ namespace Khaleej
                     {
                         g.waypoint = g.jobs.ReachPt(new Place(ll.x, ll.z, ll.n, "")).P; g.nav.Update(g, true, 0);
                         g.Toast("Navigating to " + ll.n, "Follow the blue route"); ph.Close();
+                    }, 48, 30, 12);
+                }
+            }
+        }
+
+        // Activities tab: every activity marker, grouped by city, nearest first
+        static string ActWhat(string k)
+        {
+            switch (k)
+            {
+                case "talah": return "Dune climb in a 4x4 · 3 runs";
+                case "tafheet": return "Drift trial · 6,000 points in 90 s";
+                case "chop": return "Steal 5 parts, build a 350 km/h sleeper";
+                case "wadi": return "Flood rescue · 4x4, winch and snorkel";
+                case "falcon": return "Buy a saker falcon and hunt drones";
+                case "range": return "Rifle, steel plates and skeet · $50";
+                case "camel": return "Camel race · $100 entry, $1,500 prize";
+                case "dhow": return "Fishing and pearl diving · $50";
+                case "dunebash": return "Take tourists over the dunes · 4x4";
+                case "sandboard": return "Ride down the big dune · $20";
+                case "drag": return "Quarter mile against a rival · bet $100+";
+                case "paraglide": return "Fly off Jebel Shams through 5 rings · $80";
+                case "heli": return "VIP flight to the Burj Al Arab · $3,000+";
+                case "lounge": return "Shisha lounge · open till 03:00";
+                case "sanddrag": return "ATV or buggy drag racing · bet $50–500";
+            }
+            return "";
+        }
+        static string ActGlyph(string k) => k == "lounge" ? "☕" : k == "camel" ? "♞" : k == "dhow" ? "⚓" : k == "heli" || k == "paraglide" ? "✈" : k == "range" ? "◎" : k == "falcon" ? "♦" : k == "chop" ? "⚙" : k == "wadi" ? "≈" : "▲";
+        void ExploreActs(RectTransform L, List<ActPoint> acts, Vector2 p)
+        {
+            var g = GameManager.I;
+            if (acts == null || acts.Count == 0) { var e = T(L, "No activities loaded.", 13, Sub, FontStyle.Italic, TextAnchor.MiddleCenter); LE(e, ph: 80); return; }
+            var groups = new Dictionary<string, List<ActPoint>>();
+            foreach (var a in acts)
+            {
+                int ci = World.CityAt(a.x, a.z); string c = ci >= 0 ? GameData.W.cities[ci].n : World.NearestCity(a.x, a.z);
+                if (!groups.TryGetValue(c, out var list)) { list = new List<ActPoint>(); groups[c] = list; }
+                list.Add(a);
+            }
+            float Dd(ActPoint a) => Rng.Dist(a.x, a.z, p.x, p.y);
+            float MinD(List<ActPoint> ls) { float m = 1e18f; foreach (var a in ls) m = Mathf.Min(m, Dd(a)); return m; }
+            var order = new List<string>(groups.Keys); order.Sort((a, b) => MinD(groups[a]).CompareTo(MinD(groups[b])));
+            foreach (var c in order)
+            {
+                Section(L, c);
+                var card = ListCard(L);
+                var ls = groups[c]; ls.Sort((a, b) => Dd(a).CompareTo(Dd(b)));
+                foreach (var a in ls)
+                {
+                    var row = Row(card, -1, 56); row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(12, 12, 10, 10); LE(row, minH: 58);
+                    Tile(row, GameData.Hex(a.col), ActGlyph(a.k), 32);
+                    string what = ActWhat(a.k);
+                    var t = T(row, "<b>" + a.n + "</b>" + (what.Length > 0 ? "\n<size=11>" + what + "</size>" : "") +
+                                   "\n<size=11><color=#6b7480>" + (Dd(a) / 1000f).ToString("0.0") + " km away</color></size>", 13, Ink); LE(t, fw: 1);
+                    var aa = a;
+                    Btn(row, "Go", GameData.Hex(0x1a73e8), Color.white, () =>
+                    {
+                        g.waypoint = g.jobs.ReachPt(new Place(aa.x, aa.z, aa.n, "")).P; g.nav.Update(g, true, 0);
+                        g.Toast("Navigating to " + aa.n, "Follow the blue route"); ph.Close();
                     }, 48, 30, 12);
                 }
             }

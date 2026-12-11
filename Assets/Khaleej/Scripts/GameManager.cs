@@ -1,4 +1,4 @@
-// Khaleej Streets for Unity.
+﻿// Khaleej Streets for Unity.
 // Put this on one GameObject in the scene (the editor setup does it for you: Khaleej > Open game scene).
 using System;
 using System.Collections.Generic;
@@ -171,7 +171,7 @@ namespace Khaleej
                 Weather.Tick(dt, this);
                 life.Tick(dt);
                 daily.Tick(dt); nightlife.Tick(dt); fuel.Tick(dt); law.Tick(dt, this); owner.Tick(dt); emergency.Tick(dt); CarWear.Tick(dt, this);
-                ambient.Tick(dt);
+                ambient.Tick(dt); CableCar.Tick(this, dt);
                 sf.Tick(dt);
                 Fx.Tick(dt);
                 police.Tick(dt, this);
@@ -189,6 +189,7 @@ namespace Khaleej
             if (!frozen && Time.frameCount % 10 == 0) PickLitCars(night);
             foreach (var c in traffic.cars) { c.Sync(frozen ? 0 : dt); c.Lights(night && !c.dead && (c == playerCar || litCars.Contains(c))); }
             LandmarkInterior.Tick();
+            LandmarkFloors.Tick(this, Time.deltaTime);
             signals?.Tick();
             peds.SyncAll(frozen ? 0 : dt);
             player.Sync(dt, playerCar == null && !tawseel.Riding && !activities.HidePlayer);
@@ -196,6 +197,7 @@ namespace Khaleej
             var vc = ViewCar;
             if (!phone.open) rig.Look(dt, vc != null, vc != null ? vc.a : 0, vc != null ? vc.FwdSpeed : 0);
             float ty = vc != null ? vc.ey : player.ey;
+            bool rigCam = false;
             if (scene.Active && scene.Apply(frozen && !hud.CafeOpen ? 0 : dt, Camera.main)) { }
             else if (garage.open && playerCar != null) rig.PlaceGarage(dt, playerCar, garage.spin);
             else if (shops.open != null && shops.InCarShop && playerCar != null) rig.PlaceGarage(dt, playerCar, shops.spin);
@@ -203,7 +205,9 @@ namespace Khaleej
             else if (activities.Flying) activities.flight.PlaceCamera(dt, Camera.main);
             else if (activities.Ranging) activities.range.PlaceCamera(Camera.main);
             else if (activities.GameCam) activities.game.PlaceCamera(dt, Camera.main);
-            else rig.Place(dt, f.x, f.y, ty, vc, player);
+            else { rig.Place(dt, f.x, f.y, ty, vc, player); rigCam = true; }
+            if (!rigCam) player.HideForCamera(false);   // shop and activity cameras frame the hero from a distance
+            PanelShift(Camera.main, dt);
             if (!frozen) nightlife.CamFx(Camera.main, dt);
             world.Stream(f.x, f.y, false);
             interior.Tick();
@@ -246,7 +250,7 @@ namespace Khaleej
                 if (c.fuel <= 0 || c.stallT > 0) { thr = 0; c.boost = false; }      // empty tank or a stalled engine
                 c.Physics(thr, steer, hb && !(DeviceProfile.Touch && jm > .12f && GameInput.Joystick.y < 0), dt);
             }
-            else if (lockT <= 0) player.Control(dt, rig.camYaw, rig.mode == ViewMode.Bird, traffic, life);
+            else if (lockT <= 0 && !LandmarkFloors.Climbing) player.Control(dt, rig.camYaw, rig.mode == ViewMode.Bird, traffic, life);
         }
 
         // ---------------- headlights on the nearest traffic at night (spot lights are costly, so only a few) ----------------
@@ -423,6 +427,8 @@ namespace Khaleej
         {
             if (tawseel.Riding || activities.TakesOver) return;
             if (fuel.Act() || emergency.Act()) return;
+            if (playerCar != null && activities.near != null && activities.near.k == "karak") { activities.TryAct(this); return; }   // karak stall at night: the order panel (it has "just a karak" too)
+            if (activities.game is KarakRun) return;                       // F is the handover during a karak run, not a drive-through order
             if (life.nearFood != null && Closed(playerCar != null ? "drive" : "cafe", life.nearFood.city)) return;
             if (life.nearFood != null) { if (playerCar != null) life.BuyFood(life.nearFood); else { var F = life.nearFood; scene.Start("cafe-" + F.k, F.city, () => hud.OpenCafe(F, this)); } return; }
             if (life.nearHosp != null) { life.Heal(); return; }
@@ -439,7 +445,7 @@ namespace Khaleej
             if (c == null && knockT <= 0) { var nb = NearestCar(6); if (nb != null && !touch) hint = "Press E: " + (nb.drv == Driver.Npc || nb.drv == Driver.Cop ? "carjack" : nb.locked ? "break in" : "get in"); }
             var sh = shops.Hint() ?? camp.Hint() ?? activities.Hint(this); if (sh != null) hint = sh;
             if (garage.near != null) hint = (touch ? "Tap Garage" : "Press G") + " · repair, respray, tuning" + (police.wanted > 0 ? " · a respray can lose the police" : "");
-            if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; hint = F.n + " · " + F.item + " +" + F.hp + " health" + (touch ? "" : " · press F"); }
+            if (life.nearFood != null && !(c != null && activities.near != null && activities.near.k == "karak")) { var F = Content.Food[life.nearFood.k]; hint = F.n + " · " + F.item + " +" + F.hp + " health" + (touch ? "" : " · press F"); }
             if (life.nearHosp != null) hint = "Hospital · full treatment $" + life.HealCost + (touch ? "" : " · press F");
             if (shops.near != null) { var why = daily.Closed(shops.nearKind, shops.near.city); if (why != null) hint = why; }
             var rh = fuel.Hint() ?? emergency.Hint(); if (rh != null) hint = rh;
@@ -508,6 +514,20 @@ namespace Khaleej
         public void BigMsg(string t, string s, float secs) { hud.Big(t, s); lockT = secs; }
         public void Shake(float s) { rig.Shake(s); }
         public void Later(float secs, Action a) { later.Add((tSec + secs, a)); }
+
+        // Shops, homes, the garage and the camp put a panel down the left side. Shift the picture (not the
+        // camera) so the hero or the car sits in the middle of the part of the screen you can still see.
+        float camShift;
+        void PanelShift(Camera cam, float dt)
+        {
+            if (cam == null) return;
+            bool left = (garage.open || shops.open != null || camp.open) && Screen.width > Screen.height && hud.Root != null;
+            float want = left ? 450f * hud.Root.lossyScale.x / Mathf.Max(1, Screen.width) : 0f;
+            camShift = Mathf.MoveTowards(camShift, want, dt * 2.5f);
+            if (camShift <= 0 && want <= 0) { if (cam.usePhysicalProperties == false && shifted) { cam.ResetProjectionMatrix(); shifted = false; } return; }
+            cam.ResetProjectionMatrix(); var m = cam.projectionMatrix; m[0, 2] = -camShift; cam.projectionMatrix = m; shifted = true;
+        }
+        bool shifted;
         /// Drop timed callbacks from the game being left (a pending hospital trip or police report must not hit the loaded game).
         void ClearPending() { later.Clear(); hud.Fade(0); }
 

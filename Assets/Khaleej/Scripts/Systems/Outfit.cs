@@ -110,6 +110,9 @@ namespace Khaleej
             { "h_hoodie_sand", "Spine\\d?|(Left|Right)(Shoulder|Arm|ForeArm)" }, { "h_track_pants_black", "Hips|(Left|Right)(UpLeg|Leg)" }, { "h_joggers_charcoal", "Hips|(Left|Right)(UpLeg|Leg)" },
             { "h_running_shorts_black", "Hips|(Left|Right)UpLeg" },
         };
+        // under a long garment the legs wear sirwal (the loose trousers under a thobe) in the garment's colour, so a leg
+        // that pokes through the swinging hem while running reads as cloth, not bare skin
+        static readonly Dictionary<string, string> Under = new Dictionary<string, string> { { "w_thobe", "(Left|Right)(UpLeg|Leg)" }, { "w_bisht", "(Left|Right)(UpLeg|Leg)" } };
 
         // loose garments that swing with the body: (part of the garment from the bottom that may move, how far in metres)
         static readonly Dictionary<string, (float lower, float reach)> Flow = new Dictionary<string, (float, float)>
@@ -151,6 +154,9 @@ namespace Khaleej
                 foreach (var kv in bones) { if (kv.Key.EndsWith(side + "UpLeg")) up = kv.Value; else if (kv.Key.EndsWith(side + "Leg")) knee = kv.Value; }
                 if (up == null || knee == null) continue;
                 list.Add(new ClothSphereColliderPair(Sphere(up, .1f), Sphere(knee, .075f)));
+                // the shin too, so a running stride pushes the hem forward instead of the leg passing through it
+                Transform foot = null; foreach (var kv in bones) if (kv.Key.EndsWith(side + "Foot")) { foot = kv.Value; break; }
+                if (foot != null) list.Add(new ClothSphereColliderPair(Sphere(knee, .07f), Sphere(foot, .055f)));
             }
             return list.ToArray();
         }
@@ -177,7 +183,18 @@ namespace Khaleej
             {
                 body.Add(r); var mats = r.sharedMaterials; var list = new List<string[]>();
                 var skin = new Material[mats.Length];
-                for (int i = 0; i < mats.Length; i++) { skin[i] = new Material(mats[i]); VehicleFactory.SetColour(skin[i], GameData.Hex(0x8d5f40)); }
+                // the skin tone lives in the albedo texture (lightened, with its pore and mottling detail); only a faint warm
+                // tint on top. The eyes, lashes and teeth keep their own colours.
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    skin[i] = new Material(mats[i]);
+                    if (mats[i] != null && mats[i].name.StartsWith("KS_Skin"))
+                    {
+                        VehicleFactory.SetColour(skin[i], new Color(1f, .97f, .94f));
+                        if (skin[i].HasProperty("roughnessFactor")) skin[i].SetFloat("roughnessFactor", .5f);
+                        if (skin[i].HasProperty("_Smoothness")) skin[i].SetFloat("_Smoothness", .5f);
+                    }
+                }
                 for (int i = 0; i < mats.Length; i++) list.Add(meta != null && gi < meta.groups.Length ? meta.groups[gi++].bones : new string[0]);
                 groupBones.Add(list); bodyMats.Add(skin); r.sharedMaterials = skin;
             }
@@ -189,10 +206,11 @@ namespace Khaleej
             var look = Catalog.Look(o);
             string k = JsonUtility.ToJson(o); if (k == key) return; key = k;
             foreach (var w in worn) if (w) UnityEngine.Object.Destroy(w); worn.Clear(); cloths.Clear();
-            var hide = new List<string>();
+            var hide = new List<string>(); string under = null; Material underMat = null;
             foreach (var (gk, tint) in look)
             {
                 if (Hide.TryGetValue(gk, out var h)) hide.Add(h);
+                if (Under.TryGetValue(gk, out var un)) under = under == null ? un : under + "|" + un;
                 var pf = Resources.Load<GameObject>("Characters/Hero/" + gk); if (pf == null) continue;
                 var inst = UnityEngine.Object.Instantiate(pf);
                 foreach (var sm in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -205,6 +223,7 @@ namespace Khaleej
                     r.sharedMesh = sm.sharedMesh; r.bones = nb; r.rootBone = sm.rootBone != null && bones.TryGetValue(sm.rootBone.name, out var rb) ? rb : nb.Length > 0 ? nb[0] : null;
                     var mats = sm.sharedMaterials;
                     if (tint >= 0) { mats = (Material[])mats.Clone(); for (int i = 0; i < mats.Length; i++) { if (mats[i] != null && mats[i].name.StartsWith("zari")) continue; mats[i] = new Material(mats[i]); VehicleFactory.SetColour(mats[i], Color.Lerp(GameData.Hex(tint), Color.white, .15f)); } }
+                    if (gk == "w_thobe" && mats.Length > 0 && mats[0] != null) underMat = mats[0];
                     r.sharedMaterials = mats; r.updateWhenOffscreen = true; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                     if (Flow.TryGetValue(gk, out var fl)) AddCloth(r, fl.lower, fl.reach);
                     worn.Add(go);
@@ -213,14 +232,22 @@ namespace Khaleej
             }
             // hide body groups whose triangles are all under clothes
             System.Text.RegularExpressions.Regex re = hide.Count > 0 ? new System.Text.RegularExpressions.Regex("^(" + string.Join("|", hide) + ")$") : null;
+            System.Text.RegularExpressions.Regex ure = under != null && underMat != null ? new System.Text.RegularExpressions.Regex("^(" + under + "|" + (hide.Count > 0 ? string.Join("|", hide) : "Hips") + ")$") : null;
             for (int r = 0; r < body.Count; r++)
             {
                 var mats = (Material[])bodyMats[r].Clone();
                 for (int g = 0; g < mats.Length && g < groupBones[r].Count; g++)
                 {
-                    var bs = groupBones[r][g]; if (re == null || bs.Length == 0) continue;
-                    bool all = true; foreach (var b in bs) if (!re.IsMatch(b)) { all = false; break; }
-                    if (all) mats[g] = hidden;
+                    var bs = groupBones[r][g]; if (bs.Length == 0) continue;
+                    if (ure != null)
+                    {
+                        // leg groups (and those that straddle a leg and a hidden part) get the sirwal: a thigh or shin that
+                        // pokes through the hem then shows cloth, not skin and not a hole
+                        bool all = true, leg = false;
+                        foreach (var b in bs) { if (!ure.IsMatch(b)) { all = false; break; } if (b.EndsWith("Leg")) leg = true; }
+                        if (all && leg) { mats[g] = underMat; continue; }
+                    }
+                    if (re != null) { bool all = true; foreach (var b in bs) if (!re.IsMatch(b)) { all = false; break; } if (all) mats[g] = hidden; }
                 }
                 body[r].sharedMaterials = mats;
             }

@@ -63,7 +63,7 @@ namespace Khaleej
         static void BuildMesh()
         {
             root = new GameObject("DuneField").transform;
-            const float step = 3; int nx = Mathf.CeilToInt(HW * 2 / step) + 1, nz = Mathf.CeilToInt(HD * 2 / step) + 1;
+            const float step = 1.5f; int nx = Mathf.CeilToInt(HW * 2 / step) + 1, nz = Mathf.CeilToInt(HD * 2 / step) + 1;
             var v = new Vector3[nx * nz]; var col = new Color[nx * nz]; var tri = new int[(nx - 1) * (nz - 1) * 6]; int k = 0;
             Color lo = new Color(.86f, .66f, .42f), hi = new Color(.95f, .78f, .52f);
             for (int j = 0; j < nz; j++)

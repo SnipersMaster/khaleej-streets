@@ -1,4 +1,4 @@
-// The player on foot: walking/running relative to the camera, collisions, and the animated character.
+﻿// The player on foot: walking/running relative to the camera, collisions, and the animated character.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations;
@@ -27,10 +27,38 @@ namespace Khaleej
             BuildView();
         }
 
+        // a soft contact shadow under the feet, so the hero reads as standing on the floor even when
+        // the sun's shadow is faint (rain, dusk, under a landmark's roof)
+        Transform footShadow; float jy, jv;   // jump height above the floor and its vertical speed
+        // jump physics: ground velocity carried into the air, coyote time, jump buffer, short hop on early release
+        float vx, vz, coyote, buffer, syncX, syncZ;
+        const float Gravity = 24f, JumpV = 6.6f, RunJumpV = 7.2f;   // about 0.9 m (1.1 m from a run), quick and weighty
+        float fallV; bool wasAir;
+        public bool Airborne => jy > 0;
+
+        void FootShadow(Transform root)
+        {
+            const int N = 64; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[N * N];
+            for (int j = 0; j < N; j++) for (int i = 0; i < N; i++)
+            {
+                float dx = (i + .5f) / N * 2 - 1, dy = (j + .5f) / N * 2 - 1, r = Mathf.Sqrt(dx * dx + dy * dy);
+                float t = Mathf.Clamp01(1 - r); px[j * N + i] = new Color32(0, 0, 0, (byte)(255 * t * t * (3 - 2 * t)));
+            }
+            tex.SetPixels32(px); tex.Apply(false, true);
+            var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(q.GetComponent<Collider>()); q.name = "foot shadow";
+            q.transform.SetParent(root, false); q.transform.localPosition = new Vector3(0, .03f, 0);
+            q.transform.localRotation = Quaternion.Euler(90, 0, 0); q.transform.localScale = new Vector3(.95f, .95f, 1);
+            var r2 = q.GetComponent<Renderer>(); r2.sharedMaterial = Mats.Fade(new Color(1, 1, 1, .55f), tex);
+            r2.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r2.receiveShadows = false;
+            footShadow = q.transform;
+        }
+
         void BuildView()
         {
             var root = new GameObject("Player").transform;
             view = root;
+            FootShadow(root);
             var pf = Resources.Load<GameObject>("Characters/Hero/hero_body");
             bool hero = pf != null;
             if (!hero) pf = Resources.Load<GameObject>("Characters/xbot");
@@ -134,9 +162,47 @@ namespace Khaleej
         /// camYaw: camera heading in game radians (port of the on-foot part of controlPlayer).
         public void Control(float dt, float camYaw, bool bird, Traffic traffic, Life life)
         {
+            // Space: jump. About 0.9 m standing, 1.1 m from a run; let go early for a lower one. A press just before
+            // landing still counts (buffer), and so does one just after stepping off an edge (coyote time).
+            bool air = jy > 0;
+            coyote = air ? coyote - dt : .12f;
+            buffer = GameInput.Down(Btn.Jump) ? .14f : buffer - dt;
+            if (buffer > 0 && coyote > 0 && jv <= 0 && life.hp > 10)
+            {
+                jv = running ? RunJumpV : JumpV; jy = Mathf.Max(jy, .001f); buffer = 0; coyote = 0; air = true;
+            }
+            if (air)
+            {
+                // released early: the rise ends sooner; past the top a little heavier, so it never floats
+                float gk = jv > 0 ? (GameInput.Held(Btn.Jump) ? 1f : 2.2f) : 1.45f;
+                jv -= Gravity * gk * dt;
+                jv = Mathf.Max(jv, -30f);
+                jy += jv * dt; if (jy <= 0) { fallV = jv; jy = 0; jv = 0; }
+            }
             Vector2 mv = GameInput.Move;
             float m = Mathf.Min(1f, mv.magnitude);
-            if (m > .05f)
+            if (air)
+            {
+                // in the air you keep your take-off speed and steer only a little
+                if (m > .05f)
+                {
+                    float yr2 = bird ? -Mathf.PI / 2 : camYaw, fx2 = Mathf.Cos(yr2), fz2 = Mathf.Sin(yr2);
+                    float ix = fx2 * mv.y - fz2 * mv.x, iz = fz2 * mv.y + fx2 * mv.x, il = Mathf.Sqrt(ix * ix + iz * iz);
+                    float want = Mathf.Max(3.4f, Mathf.Sqrt(vx * vx + vz * vz));
+                    vx += (ix / il * want * m - vx) * Mathf.Min(1, 2.5f * dt); vz += (iz / il * want * m - vz) * Mathf.Min(1, 2.5f * dt);
+                }
+                float nx = x + vx * dt, nz = z + vz * dt;
+                if (Walkable(nx, nz)) { x = nx; z = nz; } else { vx = vz = 0; }
+                float sp2 = Mathf.Sqrt(vx * vx + vz * vz);
+                if (sp2 > .3f) a += Mathf.Clamp(World.AngDiff(Mathf.Atan2(vz, vx), a), -6 * dt, 6 * dt);
+                float bx = 0, bz = 0; float ox = x, oz = z;
+                World.CollideB(ref x, ref z, ref bx, ref bz, false, .5f, ey + jy);
+                LandmarkWalls.Collide(ref x, ref z, ey + jy, .25f);
+                { float hx = x - ox, hz = z - oz, hl = Mathf.Sqrt(hx * hx + hz * hz); if (hl > 1e-4f) { hx /= hl; hz /= hl; float vn = vx * hx + vz * hz; if (vn < 0) { vx -= hx * vn; vz -= hz * vn; } } }   // a wall stops you, you slide along it
+                PushFromCars(traffic);
+                moving = sp2 > .3f; lastSp = sp2;
+            }
+            else if (m > .05f)
             {
                 running = (GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Joystick.magnitude > .92f) && life.hp > 20 && life.weight < 85;
                 float yr = bird ? -Mathf.PI / 2 : camYaw;
@@ -148,14 +214,50 @@ namespace Khaleej
                 float ta = Mathf.Atan2(dz, dx);
                 a += Mathf.Clamp(World.AngDiff(ta, a), -10 * dt, 10 * dt);
                 float nx = x + dx * sp * dt, nz = z + dz * sp * dt;
-                if (World.TAt(nx, nz) != World.SEA || World.ElevAt(nx, nz, ey) > .3f) { x = nx; z = nz; }   // piers, causeways and island decks over the sea are walkable
-                float vx = 0, vz = 0;
-                World.CollideB(ref x, ref z, ref vx, ref vz, false, .5f, ey);
+                // piers, causeways and island decks over the sea are walkable; landmark pools and fountains are not
+                // (try each axis alone so you slide along the rim instead of sticking to it)
+                if (Walkable(nx, nz)) { x = nx; z = nz; }
+                else if (Walkable(nx, z)) x = nx;
+                else if (Walkable(x, nz)) z = nz;
+                float cx0 = 0, cz0 = 0;
+                World.CollideB(ref x, ref z, ref cx0, ref cz0, false, .5f, ey);
+                LandmarkWalls.Collide(ref x, ref z, ey, .25f);
                 PushFromCars(traffic);
                 life.WalkBurn(sp, running, dt);
                 moving = true; lastSp = sp;
+                vx = dx * sp; vz = dz * sp;                                          // carried into a jump
             }
-            else { moving = false; running = false; lastSp = 0; }
+            else { moving = false; running = false; lastSp = 0; vx = vz = 0; }
+            PushFromBodies();
+        }
+
+        bool Walkable(float nx, float nz)
+        {
+            if (World.TAt(nx, nz) == World.SEA && World.ElevAt(nx, nz, ey) <= .3f) return false;
+            return !World.WaterAt(nx, nz, World.ElevAt(nx, nz, ey + jy), .3f);
+        }
+
+        /// People and animals are solid: walk round them, not through them.
+#if UNITY_EDITOR
+        float contactLog;
+#endif
+        void PushFromBodies()
+        {
+            var g = GameManager.I; if (g == null) return;
+            const float R = .28f; float x0 = x, z0 = z;
+            if (g.peds != null)
+                foreach (var p in g.peds.list)
+                {
+                    if (p.root == null || !p.root.gameObject.activeInHierarchy || p.down > 0) continue;   // knocked down: step over
+                    if (p.kind == "camel") Ambient.Body(ref x, ref z, R, p.x, p.z, Coords.Dir(p.a), 1.1f, .45f);
+                    else Ambient.Body(ref x, ref z, R, p.x, p.z, Vector3.right, 0, .26f);
+                }
+            if (g.ambient != null) g.ambient.PushWalker(ref x, ref z, R);
+#if UNITY_EDITOR
+            if ((x - x0) * (x - x0) + (z - z0) * (z - z0) > 1e-4f && Time.time > contactLog) { contactLog = Time.time + 3; Debug.Log($"[Khaleej] contact: the hero was stopped by a person or animal at {x:0},{z:0}"); }
+#endif
+            float px0 = 0, pz0 = 0; World.CollideB(ref x, ref z, ref px0, ref pz0, false, .5f, ey + jy);   // never pushed into a wall
+            LandmarkWalls.Collide(ref x, ref z, ey + jy, .25f);
         }
 
         void PushFromCars(Traffic traffic)
@@ -178,23 +280,53 @@ namespace Khaleej
             if (view == null) return;
             if (!visible)
             {
-                var pc = GameManager.I != null ? GameManager.I.playerCar : null;
+                jy = jv = 0;
+                var pc =GameManager.I != null ? GameManager.I.playerCar : null;
                 if (pc != null && pc.view != null && pc.view.root != null) { SitIn(pc); return; }
                 Stand(); view.gameObject.SetActive(false); return;
             }
             Stand();
             view.gameObject.SetActive(true);
-            ey = World.ElevAt(x, z, ey);
-            view.position = Coords.U(x, ey, z);
+            if (poser) poser.ground = true;
+            float top = ey + jy;
+            bool jumped = (x - syncX) * (x - syncX) + (z - syncZ) * (z - syncZ) > 1f;    // teleported (car, taxi, map): just stand there
+            syncX = x; syncZ = z;
+            if (LandmarkFloors.Climbing) { ey = LandmarkFloors.HoldY; jy = jv = 0; }
+            else
+            {
+                // airborne you can land on anything up to a little above your feet; walking, step up as before
+                float prev = jy > 0 ? top - .85f : top;
+                float floor = Mathf.Max(World.ElevAt(x, z, prev), LandmarkFloors.At(x, z, jy > 0 ? top - .35f : top));     // stairs inside landmark rooms
+                if (jy > 0)
+                {
+                    ey = floor; jy = Mathf.Max(0, top - ey); if (jy == 0) { fallV = Mathf.Min(fallV, jv); jv = 0; }          // landed (on the ground or something higher)
+                    // indoors (or in a doorway) the head stops at the ceiling
+                    var room = LandmarkInterior.Near(Coords.U(x, ey + .5f, z), .6f);
+                    if (room != null) { float ceil = room.WorldBounds().max.y - 1.75f; if (ey + jy > ceil && ceil > ey) { jy = ceil - ey; if (jv > 0) jv = 0; } }
+                }
+                else if (!jumped && floor < top - .35f) { ey = floor; jy = top - floor; jv = 0; }   // walked off a ledge: fall
+                else ey = floor;
+            }
+            // jump pose and landing bend
+            if (poser)
+            {
+                bool inAir = jy > .02f;
+                poser.air = inAir; poser.jumpK = Mathf.Clamp(jv / JumpV, -1, 1);
+                if (wasAir && !inAir && fallV < -2f) poser.Land(-fallV / 9f);
+                if (!inAir) fallV = 0;
+                wasAir = inAir;
+            }
+            view.position = Coords.U(x, ey + jy, z);
+            if (footShadow) footShadow.localPosition = new Vector3(0, .03f - jy, 0);   // the shadow stays on the ground
             view.rotation = Coords.Heading(a);
             if (dresser != null) dresser.Dress(GameManager.I.outfit);
             if (anim != null)
             {
-                Play(moving ? (running && clipRun != null ? clipRun : clipWalk ?? clipIdle) : clipIdle);
+                Play(moving && jy <= .02f ? (running && clipRun != null ? clipRun : clipWalk ?? clipIdle) : clipIdle);   // no walking in mid-air
                 if (current != null && anim[current] != null)
                     anim[current].speed = current == clipWalk ? Mathf.Clamp(lastSp / 1.6f, .6f, 2.4f) : current == clipRun ? Mathf.Clamp(lastSp / 4.2f, .8f, 1.8f) : 1f;
             }
-            else Blend(moving ? (running ? 2 : 1) : 0, dt);
+            else Blend(moving && jy <= .02f ? (running ? 2 : 1) : 0, dt);
         }
     
         // ---------------- sitting in a vehicle ----------------
@@ -229,8 +361,8 @@ namespace Khaleej
                 if (anim != null) { anim.Stop(); anim.enabled = false; }
                 if (graph.IsValid()) graph.Stop();
                 if (animator != null) animator.enabled = false;
-                if (poser) poser.pose = null;
-                RestPose();                                  // start the driving pose from the neutral body
+                if (poser) { poser.pose = null; poser.Unground(); }
+                RestPose();                                 // start the driving pose from the neutral body
                 current = null; seatedIn = c;
                 var s = c.s; float ex = s.eyeX > -900 ? s.eyeX : -.06f * s.L;
                 var hipLocal = new Vector3(-s.W * .22f, s.eye - .6f, ex - .15f);
@@ -270,6 +402,17 @@ namespace Khaleej
             // in first person the camera is inside the head: hide the body then
             bool first = GameManager.I.rig != null && GameManager.I.rig.mode == ViewMode.First;
             if (rends != null) foreach (var r in rends) if (r) r.enabled = !first;
+        }
+
+        /// The camera closer than about a metre to the head would slice through it (you saw the inside of the skull and
+        /// the eyeballs): hide the hero then, as games do, and show him again as soon as the camera backs off.
+        Renderer[] camHide; Transform camHideView; bool camHidden;
+        public void HideForCamera(bool hide)
+        {
+            if (view == null || seatedIn != null) return;
+            if (camHideView != view) { if (camHidden && camHide != null) foreach (var r in camHide) if (r) r.enabled = true; camHideView = view; camHide = view.GetComponentsInChildren<Renderer>(true); camHidden = false; }
+            if (hide == camHidden) return; camHidden = hide;
+            foreach (var r in camHide) if (r) r.enabled = !hide;
         }
 
         /// Back on foot: let the animation take the bones again.

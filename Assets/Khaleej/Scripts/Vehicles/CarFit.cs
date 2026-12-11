@@ -1,4 +1,4 @@
-// Fits visual modifications to a car, using the body measurements taken from the web build
+﻿// Fits visual modifications to a car, using the body measurements taken from the web build
 // (port of overlandHD, trailPut, gearPut, atWheels and the tint / neon / spoiler / strobe visuals).
 // Parts are placed in "JS space" (x forward, y up, z right, metres), exactly as the web build does.
 using System;
@@ -210,7 +210,7 @@ namespace Khaleej
         {
             float nose = S != null ? Mathf.Max(.55f, Mathf.Min(S.yB + .25f, S.belt)) : .7f, belt = S != null ? S.belt : .9f;
             float xf = S != null ? S.xB + .04f : L / 2 + .04f, xr = S != null ? S.xR + .12f : -L / 2 + .12f;
-            c.strobeM = new[] { Mats.Emit(new Color(.13f, 0, 0)), Mats.Emit(new Color(0, 0, .13f)) };
+            c.strobeM = new[] { Mats.EmitNew(new Color(.13f, 0, 0)), Mats.EmitNew(new Color(0, 0, .13f)) };      // own copies: they flash
             for (int i = 0; i < 2; i++)
             {
                 float z = i == 0 ? -.3f : .3f;

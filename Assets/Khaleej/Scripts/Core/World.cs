@@ -18,6 +18,7 @@ namespace Khaleej
         struct Shape { public bool circle; public float a, b, c, d; }
         static readonly Dictionary<int, List<Shape>> coll = new Dictionary<int, List<Shape>>();
         static DeckData[] decks;
+        public static DeckData[] Decks => decks;
         static float[] piers;
 
         public static void Init(WorldFile w)
@@ -53,6 +54,14 @@ namespace Khaleej
             }
             decks = w.decks ?? new DeckData[0];
             if (ghostD.Count > 0) { var keep = new List<DeckData>(); foreach (var d in decks) if (!ghostD.Contains(d.n)) keep.Add(d); else dropped++; decks = keep.ToArray(); }
+            // landmark terraces: the walkable surface of the real model, sampled on a 1 m grid (Data/terraces.json),
+            // so a fort's rectangular terrace no longer floats over its open corners and courtyards
+            var tj = Resources.Load<TextAsset>("Data/terraces");
+            if (tj != null)
+            {
+                var tf = JsonUtility.FromJson<TerraceFile>(tj.text);
+                if (tf != null && tf.t != null) foreach (var tg in tf.t) foreach (var d in decks) if (d.n == tg.n && tg.h != null && tg.h.Length == (tg.nt + 1) * (tg.nv + 1)) { d.grid = tg.h; d.gnt = tg.nt; d.gnv = tg.nv; }
+            }
             if (dropped > 0) Debug.Log("[Khaleej] Ignored " + dropped + " collision shapes with nothing drawn (on roads, or models missing from the Unity map)");
             piers = w.piers ?? new float[0];
         }
@@ -61,6 +70,167 @@ namespace Khaleej
         public static void AddCircle(float x, float z, float r) { if (!CircleOnRoad(x, z, r)) Add(new Shape { circle = true, a = x, b = z, c = r }, x, z); }
 
         [Serializable] class GhostFile { public float[] c, r; public string[] d; }
+        [Serializable] class TerraceGrid { public string n; public int nt, nv; public float[] h; }
+        [Serializable] class TerraceFile { public TerraceGrid[] t; }
+
+        /// Height of a gridded terrace at deck-local (t, v), or -1 where the model has no surface (ground).
+        static float GridH(DeckData d, float t, float v)
+        {
+            float hw = d.w / 2; if (t < 0 || t > d.L || v < -hw || v > hw) return -1;
+            float fi = t / d.L * d.gnt, fj = (v + hw) / d.w * d.gnv; int i = Mathf.Min(d.gnt - 1, (int)fi), j = Mathf.Min(d.gnv - 1, (int)fj); if (d.gnt == 0) i = 0; if (d.gnv == 0) j = 0;
+            float a = fi - i, b = fj - j; int W = d.gnv + 1;
+            float h00 = d.grid[i * W + j], h01 = d.grid[i * W + Mathf.Min(j + 1, d.gnv)], h10 = d.grid[Mathf.Min(i + 1, d.gnt) * W + j], h11 = d.grid[Mathf.Min(i + 1, d.gnt) * W + Mathf.Min(j + 1, d.gnv)];
+            if (h00 >= 0 && h01 >= 0 && h10 >= 0 && h11 >= 0 && Mathf.Max(Mathf.Max(h00, h01), Mathf.Max(h10, h11)) - Mathf.Min(Mathf.Min(h00, h01), Mathf.Min(h10, h11)) < .6f)
+                return Mathf.Lerp(Mathf.Lerp(h00, h01, b), Mathf.Lerp(h10, h11, b), a);
+            // a step or an edge: the nearest sample decides
+            return a < .5f ? (b < .5f ? h00 : h01) : (b < .5f ? h10 : h11);
+        }
+        /// Rebuild the walk-height grid of every terrace of landmark `name` from its placed model (`go`, meshes still
+        /// readable): at each 0.5 m sample the highest upward-facing surface between 0.12 m and just above the terrace
+        /// top, or -1 (ground) where the model has none there - courtyards, open corners, beyond roof edges. The terraces
+        /// in world.json are rectangles; without this you walked at roof height over all of those (floating).
+        public static void SampleTerraces(string name, GameObject go)
+        {
+            if (decks == null || go == null) return;
+            string pre = "LM:" + name + ":";
+            List<DeckData> mine = null;
+            foreach (var d in decks) if (d.fill == 2 && !d.gridLive && d.n != null && d.n.StartsWith(pre)) (mine ??= new List<DeckData>()).Add(d);
+            if (mine == null) return;
+            var tris = new List<Vector3>();       // game-space triangles (x, height, z) of the upward-facing surfaces
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var m = mf.sharedMesh; if (m == null || !m.isReadable) continue;
+                var vs = m.vertices; var ix = m.triangles; var M = mf.transform.localToWorldMatrix;
+                var w = new Vector3[vs.Length];
+                for (int i = 0; i < vs.Length; i++) { var u = M.MultiplyPoint3x4(vs[i]); w[i] = new Vector3(u.x * Coords.SX, u.y, u.z * Coords.SZ); }
+                for (int i = 0; i + 2 < ix.Length; i += 3)
+                {
+                    Vector3 a = w[ix[i]], b = w[ix[i + 1]], c = w[ix[i + 2]];
+                    var n = Vector3.Cross(b - a, c - a); float nl = n.magnitude;
+                    if (nl < 1e-6f || Mathf.Abs(n.y) / nl < .55f) continue;        // walls and steep faces are not floors
+                    tris.Add(a); tris.Add(b); tris.Add(c);
+                }
+            }
+            if (tris.Count == 0) return;
+            const float S = .5f;
+            foreach (var d in mine)
+            {
+                float top = 0; for (int i = 1; i < d.P.Length; i += 2) top = Mathf.Max(top, d.P[i]);
+                int nt = Mathf.Max(1, Mathf.CeilToInt(d.L / S)), nv = Mathf.Max(1, Mathf.CeilToInt(d.w / S)), W = nv + 1;
+                var g = new float[(nt + 1) * W]; for (int i = 0; i < g.Length; i++) g[i] = -1;
+                float hw = d.w / 2, dt = d.L / nt, dv = d.w / nv;
+                for (int k = 0; k < tris.Count; k += 3)
+                {
+                    Vector3 A = tris[k], B = tris[k + 1], C = tris[k + 2];
+                    float lo = Mathf.Min(A.y, Mathf.Min(B.y, C.y)); if (lo > top + .5f || Mathf.Max(A.y, Mathf.Max(B.y, C.y)) < .12f) continue;
+                    DeckLocal(d, A.x, A.z, out float at, out float av); DeckLocal(d, B.x, B.z, out float bt, out float bv); DeckLocal(d, C.x, C.z, out float ct, out float cv);
+                    float t0 = Mathf.Min(at, Mathf.Min(bt, ct)), t1 = Mathf.Max(at, Mathf.Max(bt, ct)), v0 = Mathf.Min(av, Mathf.Min(bv, cv)), v1 = Mathf.Max(av, Mathf.Max(bv, cv));
+                    if (t1 < 0 || t0 > d.L || v1 < -hw || v0 > hw) continue;
+                    float den = (bv - cv) * (at - ct) + (ct - bt) * (av - cv); if (Mathf.Abs(den) < 1e-8f) continue;
+                    int i0 = Mathf.Max(0, Mathf.CeilToInt(t0 / dt)), i1 = Mathf.Min(nt, Mathf.FloorToInt(t1 / dt));
+                    int j0 = Mathf.Max(0, Mathf.CeilToInt((v0 + hw) / dv)), j1 = Mathf.Min(nv, Mathf.FloorToInt((v1 + hw) / dv));
+                    for (int i = i0; i <= i1; i++)
+                        for (int j = j0; j <= j1; j++)
+                        {
+                            float pt = i * dt, pv = j * dv - hw;
+                            float l1 = ((bv - cv) * (pt - ct) + (ct - bt) * (pv - cv)) / den, l2 = ((cv - av) * (pt - ct) + (at - ct) * (pv - cv)) / den, l3 = 1 - l1 - l2;
+                            if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                            float h = l1 * A.y + l2 * B.y + l3 * C.y;
+                            if (h < .12f || h > top + .5f) continue;
+                            if (h > g[i * W + j]) g[i * W + j] = h;
+                        }
+                }
+                d.grid = g; d.gnt = nt; d.gnv = nv; d.gridLive = true;
+#if UNITY_EDITOR
+                int open = 0; float sum = 0; int on = 0; foreach (var h in g) { if (h < 0) open++; else { sum += h; on++; } }
+                Debug.Log($"[Khaleej] terrace {d.n}: top {top:0.0} m, model {(on > 0 ? sum / on : 0):0.0} m avg, {100f * open / g.Length:0}% open ground");
+#endif
+            }
+        }
+        // ---------------- landmark water (pools, fountains, moats, lagoons) ----------------
+        // The collision shapes in world.json only cover walls and buildings, so you walked straight through a fort's
+        // pool. Every landmark's water surfaces are rasterised here when its model loads: a 0.5 m grid of wet cells
+        // per landmark, plus the water level, so a bridge or deck above the water stays walkable.
+        class WaterGrid { public float x0, z0, top; public int nx, nz; public System.Collections.BitArray wet; }
+        static readonly Dictionary<string, WaterGrid> water = new Dictionary<string, WaterGrid>();
+        static readonly System.Text.RegularExpressions.Regex WaterMat = new System.Text.RegularExpressions.Regex(@"water|pool|aquarium|fountain|pond|moat|lagoon", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        const float WS = .5f;
+
+        public static void SampleWater(string name, GameObject go)
+        {
+            if (go == null) return;
+            water.Remove(name);
+            var tris = new List<Vector3>();
+            foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mf = mr.GetComponent<MeshFilter>(); var m = mf != null ? mf.sharedMesh : null; if (m == null || !m.isReadable) continue;
+                var mats = mr.sharedMaterials; Vector3[] w = null;
+                for (int s = 0; s < m.subMeshCount && s < mats.Length; s++)
+                {
+                    var mat = mats[s]; if (mat == null || !WaterMat.IsMatch(mat.name.Replace(" (Instance)", ""))) continue;
+                    if (w == null)
+                    {
+                        var vs = m.vertices; var M = mf.transform.localToWorldMatrix; w = new Vector3[vs.Length];
+                        for (int i = 0; i < vs.Length; i++) { var u = M.MultiplyPoint3x4(vs[i]); w[i] = new Vector3(u.x * Coords.SX, u.y, u.z * Coords.SZ); }
+                    }
+                    var ix = m.GetTriangles(s);
+                    for (int i = 0; i + 2 < ix.Length; i += 3)
+                    {
+                        Vector3 a = w[ix[i]], b = w[ix[i + 1]], c = w[ix[i + 2]];
+                        var n = Vector3.Cross(b - a, c - a); float nl = n.magnitude;
+                        if (nl < 1e-6f || Mathf.Abs(n.y) / nl < .5f) continue;        // only the flat surface, not a waterfall or tank glass
+                        tris.Add(a); tris.Add(b); tris.Add(c);
+                    }
+                }
+            }
+            if (tris.Count == 0) return;
+            float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue, top = float.MinValue;
+            foreach (var p in tris) { x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.z); z1 = Mathf.Max(z1, p.z); top = Mathf.Max(top, p.y); }
+            var g = new WaterGrid { x0 = x0, z0 = z0, top = top, nx = Mathf.CeilToInt((x1 - x0) / WS) + 1, nz = Mathf.CeilToInt((z1 - z0) / WS) + 1 };
+            if ((long)g.nx * g.nz > 16_000_000) return;          // a whole sea: the sea tiles already handle that
+            g.wet = new System.Collections.BitArray(g.nx * g.nz);
+            int cells = 0;
+            for (int k = 0; k < tris.Count; k += 3)
+            {
+                Vector3 A = tris[k], B = tris[k + 1], C = tris[k + 2];
+                float den = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z); if (Mathf.Abs(den) < 1e-8f) continue;
+                int i0 = Mathf.FloorToInt((Mathf.Min(A.x, Mathf.Min(B.x, C.x)) - x0) / WS), i1 = Mathf.CeilToInt((Mathf.Max(A.x, Mathf.Max(B.x, C.x)) - x0) / WS);
+                int j0 = Mathf.FloorToInt((Mathf.Min(A.z, Mathf.Min(B.z, C.z)) - z0) / WS), j1 = Mathf.CeilToInt((Mathf.Max(A.z, Mathf.Max(B.z, C.z)) - z0) / WS);
+                for (int i = Mathf.Max(0, i0); i <= Mathf.Min(g.nx - 1, i1); i++)
+                    for (int j = Mathf.Max(0, j0); j <= Mathf.Min(g.nz - 1, j1); j++)
+                    {
+                        float px = x0 + (i + .5f) * WS, pz = z0 + (j + .5f) * WS;
+                        float l1 = ((B.z - C.z) * (px - C.x) + (C.x - B.x) * (pz - C.z)) / den, l2 = ((C.z - A.z) * (px - C.x) + (A.x - C.x) * (pz - C.z)) / den;
+                        if (l1 < -.05f || l2 < -.05f || 1 - l1 - l2 < -.05f) continue;
+                        if (!g.wet[i + j * g.nx]) { g.wet[i + j * g.nx] = true; cells++; }
+                    }
+            }
+            if (cells == 0) return;
+            water[name] = g;
+#if UNITY_EDITOR
+            Debug.Log($"[Khaleej] water {name}: {cells * WS * WS:0} m² at {top:0.00} m");
+#endif
+        }
+
+        /// True when a circle of radius r at (x, z) dips into a landmark's water, for someone standing at height `standY`
+        /// (on a bridge or deck clearly above the water it is not water).
+        public static bool WaterAt(float x, float z, float standY, float r)
+        {
+            if (water.Count == 0) return false;
+            foreach (var g in water.Values)
+            {
+                if (x < g.x0 - r || z < g.z0 - r || x > g.x0 + g.nx * WS + r || z > g.z0 + g.nz * WS + r) continue;
+                if (standY > g.top + .45f || standY < g.top - 2.5f) continue;   // on a bridge over it, or under a roof-top pool
+                for (int k = -1; k < 8; k++)
+                {
+                    float px = x, pz = z; if (k >= 0) { float an = k * Mathf.PI / 4; px += Mathf.Cos(an) * r; pz += Mathf.Sin(an) * r; }
+                    int i = Mathf.FloorToInt((px - g.x0) / WS), j = Mathf.FloorToInt((pz - g.z0) / WS);
+                    if (i >= 0 && j >= 0 && i < g.nx && j < g.nz && g.wet[i + j * g.nx]) return true;
+                }
+            }
+            return false;
+        }
+
         static long GKey(float x, float z, float r) => ((long)Mathf.RoundToInt(x * 10) << 40) ^ ((long)Mathf.RoundToInt(z * 10) << 18) ^ Mathf.RoundToInt(r * 100);
 
         static bool RoadAt(float x, float z) { int tx = Mathf.FloorToInt(x / TS), ty = Mathf.FloorToInt(z / TS); return Inb(tx, ty) && T[I(tx, ty)] == ROAD; }
@@ -139,7 +309,14 @@ namespace Khaleej
             foreach (var d in decks)
             {
                 DeckLocal(d, x, z, out float t, out float v);
-                if (t < 0 || t > d.L || Mathf.Abs(v) > d.w / 2 + .8f) continue;
+                if (d.grid != null)
+                {
+                    float gh = GridH(d, t, v);
+                    if (gh > .02f && (float.IsNaN(prev) || prev >= gh - 1.15f)) best = Mathf.Max(best, gh);
+                    continue;
+                }
+                // flyovers keep a margin so a car's wheels stay on; landmark ramps only the width of your feet
+                if (t < 0 || t > d.L || Mathf.Abs(v) > d.w / 2 + (d.fill == 2 ? .25f : .8f)) continue;
                 float h = DeckH(d, t);
                 if (h <= .02f) continue;
                 if (float.IsNaN(prev) || prev >= h - 1.15f) best = Mathf.Max(best, h);
@@ -199,6 +376,24 @@ namespace Khaleej
                 DeckLocal(d, x, z, out float t, out float v);
                 if (t < -r || t > d.L + r || Mathf.Abs(v) > d.w / 2 + r + 2) continue;
                 float h = DeckH(d, Mathf.Clamp(t, 0, d.L)), hw = d.w / 2, push = 0;
+                if (d.fill == 2 && d.grid != null)
+                {
+                    // gridded terrace: a spot too high to step onto pushes you to the nearest spot you can stand on
+                    float gh = GridH(d, t, v);
+                    if (gh <= .6f || ey >= gh - 1.15f) continue;
+                    float bx = x, bz = z; bool found = false;
+                    for (float rr = .35f; rr <= 2.5f && !found; rr += .35f)
+                        for (int k = 0; k < 16; k++)
+                        {
+                            float an = k * Mathf.PI / 8, qx = x + Mathf.Cos(an) * rr, qz = z + Mathf.Sin(an) * rr;
+                            DeckLocal(d, qx, qz, out float qt, out float qv);
+                            if (GridH(d, qt, qv) < ey + 1.15f) { bx = qx; bz = qz; found = true; break; }
+                        }
+                    if (!found) continue;
+                    float px2 = bx - x, pz2 = bz - z; x = bx; z = bz;
+                    if (hasVel) { float pl = Mathf.Sqrt(px2 * px2 + pz2 * pz2), nx = px2 / pl, nz = pz2 / pl, vn = vx * nx + vz * nz; if (vn < 0) { vx -= nx * vn * 1.3f; vz -= nz * vn * 1.3f; imp = Mathf.Max(imp, -vn); } }
+                    continue;
+                }
                 if (d.fill == 2)
                 {
                     // landmark terraces and ramps (fill 2): solid blocks. Walk on top freely (walls are ordinary

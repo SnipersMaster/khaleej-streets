@@ -1,4 +1,4 @@
-// The heads-up display, laid out like the web build: minimap and place name (top left); menu, clock,
+﻿// The heads-up display, laid out like the web build: minimap and place name (top left); menu, clock,
 // money, health, food, wanted stars and landmarks (top right); job panel and GPS directions (top
 // centre); speed (bottom right); action buttons; toasts, notifications, incoming calls, big messages,
 // the full map, the café menu and the pause menu. Sizes are web "CSS pixels", scaled per device.
@@ -14,7 +14,7 @@ namespace Khaleej
     {
         Canvas canvas; CanvasScaler scaler; RectTransform root;
         RectTransform tl, tr, br, btns, miniArrow, miniNorth, toastRt, mapPanel, menu, touchRoot, misRt, navRt, bigRt, notifRt, ringRt, cafeRt, miniInner;
-        RawImage mini; UILines miniLines;
+        RawImage mini; UILines miniLines; Image miniMe; readonly List<Image> miniPins = new List<Image>();
         Text loc, clock, money, lmk, spd, hint, toastT, toastS, starsT, mis, navI, navT, navS, bigT, bigS, notifT, ringName, wtL, hgL, carName;
         Image hpFill, hgFill, carHp, notifAv, ringAv; Text notifIni, ringIni;
         readonly List<Image> miniDots = new List<Image>();
@@ -29,7 +29,7 @@ namespace Khaleej
         public bool MapOpen => mapPanel != null && mapPanel.gameObject.activeSelf;
         public bool MenuOpen => menu != null && menu.gameObject.activeSelf;
         public bool CafeOpen => cafeRt != null && cafeRt.gameObject.activeSelf;
-        const float Span = 560f;   // minimap width in metres
+        float Span = 300f;          // minimap width in metres: close in on foot, opens out with speed when driving
 
         public void Build(GameManager g)
         {
@@ -54,7 +54,7 @@ namespace Khaleej
             var lineLayer = UIKit.R(miniInner, "lines", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); miniLines = new UILines(lineLayer);
             for (int i = 0; i < 48; i++) { var d = UIKit.R(miniInner, "dot", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(8, 8)); miniDots.Add(UIKit.Img(d, Color.white, UIKit.Circle)); }
             miniArrow = UIKit.R(miniInner, "me", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
-            UIKit.Img(miniArrow, UIKit.Coral, UIKit.Triangle);
+            miniMe = UIKit.Img(miniArrow, Color.white, MapIcons.Me(false)); miniMe.raycastTarget = false; miniArrow.sizeDelta = new Vector2(24, 24);
             // heading-up minimap: an N on the rim shows where north is
             miniNorth = UIKit.R(miniMask, "north", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(18, 18));
             UIKit.Img(miniNorth, new Color(.1f, .12f, .16f, .92f), UIKit.Circle);
@@ -517,6 +517,8 @@ namespace Khaleej
             phoneUI.Tick(dt);
 
             bool gar = g.garage.open || g.shops.open != null || g.camp.open || g.scene.Active;
+            bool indoors = gar || CafeOpen || g.activities.game is LoungeGame;          // houses, shops, cafés, lounges: no minimap
+            if (tl.gameObject.activeSelf == indoors) tl.gameObject.SetActive(!indoors);
             if (touchRoot != null) touchRoot.gameObject.SetActive(!MapOpen && !MenuOpen && !g.phone.open && !CafeOpen && !gar);
             if (btns != null && !touch) btns.gameObject.SetActive(!MapOpen && !MenuOpen && !gar);
             if (gar) { misRt.gameObject.SetActive(false); navRt.gameObject.SetActive(false); br.gameObject.SetActive(false); hint.transform.parent.gameObject.SetActive(false); }
@@ -539,6 +541,8 @@ namespace Khaleej
 
         void Minimap(GameManager g, Vector2 p, float heading)
         {
+            float want = g.playerCar != null ? Mathf.Lerp(380f, 620f, Mathf.Clamp01(Mathf.Sqrt(g.playerCar.vx * g.playerCar.vx + g.playerCar.vz * g.playerCar.vz) / 40f)) : 240f;
+            Span = Mathf.Lerp(Span, want, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 1.5f));
             // heading-up: the map turns under the player, whose arrow always points up (the N on the rim marks north).
             // The map image is drawn 1.42x the window so its corners stay covered while it turns.
             const float Over = 1.42f;
@@ -561,14 +565,30 @@ namespace Khaleej
             var P = g.nav.pts;
             if (P != null) for (int i = 1; i < P.Count; i++) { var a = Loc(P[i - 1].x, P[i - 1].y); var b = Loc(P[i].x, P[i].y); if (a.magnitude > R * 1.6f && b.magnitude > R * 1.6f) continue; miniLines.Line(a, b, 4, new Color(.26f, .52f, .96f)); }
             miniLines.End();
-            foreach (var s in GameData.W.shops) if (s.type != "activity" && s.type != "food") MDot(s.x, s.z, ShopColour(s.type), 7, false);
-            foreach (var f in Content.Life.food) MDot(f.x, f.z, Content.Food[f.k].col, 6, false);
-            foreach (var h in Content.Life.hosp) MDot(h.x, h.z, new Color(1, .3f, .3f), 8, false);
-            foreach (var l in GameData.W.landmarks) MDot(l.x, l.z, g.found.Contains(l.n) ? UIKit.Gold : Color.white, 7, false);
+            // the same pins as the big map, standing upright while the map turns underneath
+            int pk = 0;
+            void MPin(float x, float z, string kind, float size, bool clampEdge)
+            {
+                var v = Loc(x, z);
+                if (v.magnitude > R - 4) { if (!clampEdge) return; v = v.normalized * (R - 10); }
+                Image im;
+                if (pk < miniPins.Count) im = miniPins[pk];
+                else { var r = UIKit.R(miniInner, "pin", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, 0), Vector2.zero, Vector2.zero); im = UIKit.Img(r, Color.white, null); im.raycastTarget = false; miniPins.Add(im); }
+                pk++; im.gameObject.SetActive(true); im.sprite = MapIcons.Pin(kind); var rt = (RectTransform)im.transform; rt.anchoredPosition = v; rt.sizeDelta = new Vector2(size, size * 1.25f);
+            }
+            foreach (var s in GameData.W.shops) if (s.type != "activity" && s.type != "food" && s.type != "hospital") MPin(s.x, s.z, s.type, 14, false);
+            foreach (var f in Content.Life.food) MPin(f.x, f.z, Content.Food.ContainsKey(f.k) ? f.k : "coffee", 14, false);
+            foreach (var st in StreetFurniture.Stations) MPin(st.x, st.y, "fuel", 14, false);
+            foreach (var h in Content.Life.hosp) MPin(h.x, h.z, "hospital", 15, false);
+            foreach (var A in g.activities.Points) MPin(A.x, A.z, A.k, 16, false);
+            foreach (var l in GameData.W.landmarks) MPin(l.x, l.z, g.found.Contains(l.n) ? "landmark_found" : "landmark", 16, false);
             foreach (var c in g.traffic.cars) if (c.chase && !c.dead) MDot(c.x, c.z, Time.time % .6f < .3f ? new Color(1, .2f, .2f) : new Color(.2f, .4f, 1f), 7, false);
-            if (g.jobs.mission != null) MDot(g.jobs.mission.t.x, g.jobs.mission.t.z, new Color(1f, .55f, .1f), 11, true);
-            if (g.waypoint.HasValue) MDot(g.waypoint.Value.x, g.waypoint.Value.y, new Color(.95f, .2f, .2f), 10, true);
+            if (g.jobs.mission != null) MPin(g.jobs.mission.t.x, g.jobs.mission.t.z, "job", 18, true);
+            if (g.waypoint.HasValue) MPin(g.waypoint.Value.x, g.waypoint.Value.y, "pin", 18, true);
             for (int i = k; i < miniDots.Count; i++) if (miniDots[i].gameObject.activeSelf) miniDots[i].gameObject.SetActive(false);
+            for (int i = pk; i < miniPins.Count; i++) if (miniPins[i].gameObject.activeSelf) miniPins[i].gameObject.SetActive(false);
+            // you: a car or the hero, always in the middle
+            miniMe.sprite = MapIcons.Me(g.playerCar != null); miniArrow.anchoredPosition = Vector2.zero; miniArrow.sizeDelta = g.playerCar != null ? new Vector2(20, 20) : new Vector2(24, 24);
             miniArrow.SetAsLastSibling();
             if (miniNorth != null) miniNorth.SetAsLastSibling();
         }

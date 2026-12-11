@@ -1,4 +1,4 @@
-// Shop interiors and entry scenes (port of shopSet / shopStart / shopEnd / shopCam / eatPose / gymPose / showStored):
+﻿// Shop interiors and entry scenes (port of shopSet / shopStart / shopEnd / shopCam / eatPose / gymPose / showStored):
 // a fade to black, then you drive or walk into the garage, Rahhal, boutique, Hemmah, Kashkha, gym, café or mansion,
 // the camera does an intro move, and the shop's menu opens. Leaving fades back out to the street.
 // The rooms were exported from the web game and are placed 400 m below the map, under the player.
@@ -166,7 +166,7 @@ namespace Khaleej
                 {
                     float sway = u.spin ? 0 : Mathf.Sin(t * .25f) * .6f, r = Mathf.Min(u.rmax, port ? 12.5f : c.s.L + 4.6f);
                     pos = L(Mathf.Sin(sway) * r, port ? 4.4f : 2.3f, u.spot[2] + Mathf.Cos(sway) * r);
-                    float ox = port ? 0 : Mathf.Cos(sway) * c.s.L * .42f, oz = port ? 0 : -Mathf.Sin(sway) * c.s.L * .42f;
+                    float ox = 0, oz = 0;      // aim at the car; GameManager.PanelShift moves it beside the panel
                     look = L(ox, port ? -.7f : .7f, u.spot[2] + oz); fov = port ? 56 : 46;
                 }
             }
@@ -205,8 +205,8 @@ namespace Khaleej
                     if (pod) pod.localRotation = Quaternion.Euler(0, -spin * Mathf.Rad2Deg * Coords.SX * Coords.SZ, 0);
                     pv.position = L(px, py, pz); pv.rotation = Coords.Heading(-(ry + (intro ? 0 : Mathf.Sin(spin) * 1.2f)));
                     if (intro) { var ic = u.introCam; pos = L(ic[0] - it * .2f, ic[1], ic[2] + it * .6f); look = L(px, 1.2f, pz); fov = 50; }
-                    else if (u.hasCi) { var a = port ? u.ci2 : u.ci0; var b = port ? u.ci3 : u.ci1; pos = L(a[0], a[1], a[2]); look = L(b[0], b[1], b[2]); fov = port ? u.ciF1 : u.ciF0; }
-                    else { pos = port ? L(0, 1.6f, 5.9f) : L(0, 1.5f, 4.3f); look = port ? L(0, .62f, 0) : L(1.05f, 1.05f, 0); fov = port ? 52 : 42; }
+                    else if (u.hasCi) { var a = port ? u.ci2 : u.ci0; var b = port ? u.ci3 : u.ci1; pos = L(a[0], a[1], a[2]); look = port ? L(b[0], b[1], b[2]) : L(px, b[1], pz); fov = port ? u.ciF1 : u.ciF0; }   // landscape: aim at the hero, PanelShift centres him beside the panel
+                    else { pos = port ? L(0, 1.6f, 5.9f) : L(0, 1.5f, 4.3f); look = port ? L(0, .62f, 0) : L(px, 1.05f, pz); fov = port ? 52 : 42; }
                 }
             }
             cam.transform.position = pos; cam.transform.rotation = Quaternion.LookRotation(look - pos, Vector3.up); cam.fieldOfView = fov;

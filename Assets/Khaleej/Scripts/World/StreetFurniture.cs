@@ -1,4 +1,4 @@
-// Street furniture you can crash into (port of SFINFO / sfNear / sfHitCar / knock / sfTick and the street-furniture part
+﻿// Street furniture you can crash into (port of SFINFO / sfNear / sfHitCar / knock / sfTick and the street-furniture part
 // of pushFromCars): street lights, traffic lights and dumpsters break and fall over; mailboxes, ATMs, utility poles,
 // fuel pumps, palms and trees stop the car dead. Also holds the credits list exported from the web game.
 using System.Collections.Generic;
@@ -115,7 +115,7 @@ namespace Khaleej
             foreach (var o in G.traffic.cars) if ((o.chase || o.responder) && !o.dead && Mathf.Abs(o.x - f.x) < 200 && Mathf.Abs(o.z - f.y) < 200) HitAi(o);
             if (c != null && !c.dead) HitCar(c);
             else if (c == null) { var p = G.player; Near(p.x, p.z, s => { float dx = p.x - s.x, dz = p.z - s.z, d = Mathf.Sqrt(dx * dx + dz * dz), m = s.r + .38f; if (d < m && d > .001f) { p.x = s.x + dx / d * m; p.z = s.z + dz / d * m; } }); }
-            FallTick(dt);
+            FallTick(dt); LightTick();
         }
 
         void HitCar(Car c)
@@ -198,12 +198,14 @@ namespace Khaleej
         void Hide(SF s) { if (s.inst != null) { Object.Destroy(s.inst); s.inst = null; } var go = G.world.ChunkAt(s.x, s.z); if (go != null) Collapse(go, s); }
         public void OnChunkLoaded(GameObject go, int cx, int cz)
         {
+            Forecourts(); foreach (var st in forecourts) if (Key(st.x, st.z) == cx + cz * 64) PlaceStation(go, st);
             if (!grid.TryGetValue(cx + cz * 64, out var L)) return;
             foreach (var s in L) if (s.down) Collapse(go, s);
             // the detailed models stand at every furniture spot of this chunk (children of the chunk, so they stream with it)
             foreach (var s in L)
             {
                 if (s.down) continue;
+                if ((s.k == "pump" || s.k == "pillar") && OnForecourt(s.x, s.z)) continue;   // the station model has its own
                 var pf = Prefab(s.k); if (pf == null) continue;
                 var m = Object.Instantiate(pf, go.transform, true).transform;
                 m.position = Coords.U(s.x, World.WalkY(s.x, s.z), s.z);
@@ -213,6 +215,120 @@ namespace Khaleej
                 s.inst = m.gameObject;
             }
         }
+        // ---- fuel stations: a detailed forecourt model replaces the plain canopy, booth and signs baked into the map ----
+        // Every station on the map is the same layout: four pumps at (+-3.5, +-1.5) round the centre, four columns at
+        // (+-6, +-3.5) and (where the map has one) an 11 x 3 m shop 6..9 m to one side. City stations get the modern
+        // red-and-white look; out-of-town ones (no shops nearby) the weathered teal one.
+        class Forecourt { public float x, z; public int side = 1; public bool shop, old; }
+        static readonly List<Forecourt> forecourts = new List<Forecourt>();
+        static bool fcDone;
+        static void Forecourts()
+        {
+            if (fcDone || GameData.W == null) return; fcDone = true;
+            var groups = new List<List<Vector2>>();
+            foreach (var L in Stations) groups.Add(new List<Vector2>());
+            var ta = Resources.Load<TextAsset>("Data/sf");
+            if (ta != null && MiniJson.Parse(ta.text) is Dictionary<string, object> d && d.TryGetValue("sf", out var so) && so is List<object> all)
+                foreach (List<object> e in all)
+                {
+                    if ((string)e[0] != "pump") continue; var p = new Vector2((float)(double)e[1], (float)(double)e[2]);
+                    for (int i = 0; i < Stations.Count; i++) if (Mathf.Abs(Stations[i].x - p.x) < 40 && Mathf.Abs(Stations[i].y - p.y) < 40) { groups[i].Add(p); break; }
+                }
+            var w = GameData.W;
+            foreach (var g in groups)
+            {
+                if (g.Count == 0) continue; var c = Vector2.zero; foreach (var p in g) c += p; c /= g.Count;
+                var f = new Forecourt { x = c.x, z = c.y };
+                for (int i = 0; w.rects != null && i + 3 < w.rects.Length; i += 4)
+                {
+                    float x0 = w.rects[i], z0 = w.rects[i + 1], x1 = w.rects[i + 2], z1 = w.rects[i + 3];
+                    if (Mathf.Abs(x1 - x0 - 11) > .6f || Mathf.Abs(z1 - z0 - 3) > .6f || Mathf.Abs((x0 + x1) / 2 - c.x) > 1) continue;
+                    float dz = (z0 + z1) / 2 - c.y; if (Mathf.Abs(Mathf.Abs(dz) - 7.5f) > 1) continue;
+                    f.shop = true; f.side = dz > 0 ? 1 : -1; break;
+                }
+                f.old = true; if (w.shops != null) foreach (var sh in w.shops) if (Rng.Dist(sh.x, sh.z, c.x, c.y) < 45) { f.old = false; break; }
+                forecourts.Add(f);
+            }
+        }
+        static bool OnForecourt(float x, float z) { Forecourts(); foreach (var f in forecourts) if (Mathf.Abs(x - f.x) < 7 && Mathf.Abs(z - f.z) < 4.5f) return true; return false; }
+
+        void PlaceStation(GameObject go, Forecourt f)
+        {
+            float gy = World.WalkY(f.x, f.z);
+            HideBaked(go, f, gy);
+            string st = f.old ? "b" : "a";
+            var rot = f.side > 0 ? Quaternion.identity : Quaternion.Euler(0, 180, 0);
+            foreach (var n in f.shop ? new[] { "station_", "stationshop_" } : new[] { "station_" })
+            {
+                var pf = Prefab(n + st); if (pf == null) continue;
+                var m = Object.Instantiate(pf, go.transform, true).transform;
+                m.position = Coords.U(f.x, gy, f.z); m.rotation = rot;
+            }
+            // night lighting: a soft white pool on the forecourt, a real light under the canopy and one in the shop
+            var pool = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(pool.GetComponent<Collider>());
+            pool.name = "forecourt glow"; pool.transform.SetParent(go.transform, true);
+            pool.transform.position = Coords.U(f.x, gy + .05f, f.z); pool.transform.rotation = Quaternion.Euler(90, 0, 0); pool.transform.localScale = new Vector3(21, 15, 1);
+            var pr = pool.GetComponent<Renderer>(); pr.sharedMaterial = PoolMat(); pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; pool.SetActive(false);
+            var ls = new List<Light>();
+            Light L(float x, float y, float z, float range, Color c)
+            {
+                var l = new GameObject("station light").AddComponent<Light>(); l.transform.SetParent(go.transform, true); l.transform.position = Coords.U(x, y, z);
+                l.type = LightType.Point; l.range = range; l.color = c; l.intensity = 0; l.shadows = LightShadows.None; ls.Add(l); return l;
+            }
+            L(f.x, gy + 4.4f, f.z, 17, new Color(1, .97f, .9f));
+            if (f.shop) L(f.x, gy + 3.2f, f.z + 7.5f * f.side, 8, new Color(1, .95f, .85f));
+            lit.Add((pool, ls));
+        }
+        readonly List<(GameObject pool, List<Light> ls)> lit = new List<(GameObject, List<Light>)>();
+        static Material poolMat;
+        static Material PoolMat()
+        {
+            if (poolMat != null) return poolMat;
+            const int W = 64, H = 48; var tex = new Texture2D(W, H, TextureFormat.RGBA32, false); var px = new Color[W * H];
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+                {
+                    float u = Mathf.Abs(x - (W - 1) / 2f) / (W / 2f), v = Mathf.Abs(y - (H - 1) / 2f) / (H / 2f);   // soft-edged rectangle, brightest under the canopy
+                    float a = Mathf.Clamp01((1 - u) / .25f) * Mathf.Clamp01((1 - v) / .3f); px[y * W + x] = new Color(1, .97f, .9f, a * .42f);
+                }
+            tex.SetPixels(px); tex.Apply(); tex.wrapMode = TextureWrapMode.Clamp;
+            return poolMat = Mats.Fade(Color.white, tex);
+        }
+        void LightTick()
+        {
+            if (lit.Count == 0 || Time.frameCount % 10 != 0) return;
+            float n = G.day != null ? G.day.NightK : 0, k = Mathf.Clamp01((n - .35f) * 2.2f);
+            for (int i = lit.Count - 1; i >= 0; i--)
+            {
+                var (pool, ls) = lit[i];
+                if (pool == null) { lit.RemoveAt(i); continue; }   // its chunk streamed out
+                if (pool.activeSelf != k > 0) pool.SetActive(k > 0);
+                for (int j = 0; j < ls.Count; j++) if (ls[j] != null) ls[j].intensity = (j == 0 ? 3.2f : 1.8f) * k;
+            }
+            if (poolMat != null) VehicleFactory.SetColour(poolMat, new Color(1, 1, 1, k));
+        }
+
+        /// Sinks the baked canopy, its columns, the booth and the pole sign under the ground (their chunk vertices
+        /// inside the forecourt above kerb height), leaving the paving and everything around the station alone.
+        void HideBaked(GameObject go, Forecourt f, float gy)
+        {
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = mf.sharedMesh; if (mesh == null || !mesh.isReadable) continue;
+                var v = mesh.vertices; bool hit = false; var tr = mf.transform;
+                for (int i = 0; i < v.Length; i++)
+                {
+                    var wv = tr.TransformPoint(v[i]); if (wv.y < gy + .25f) continue;
+                    float dx = wv.x * Coords.SX - f.x, dz = (wv.z * Coords.SZ - f.z) * f.side;
+                    bool inCanopy = Mathf.Abs(dx) < 9.2f && Mathf.Abs(dz) < 6.7f, inShop = f.shop && Mathf.Abs(dx) < 5.8f && dz > 5.7f && dz < 9.3f;
+                    if (!inCanopy && !inShop) continue;
+                    wv.y = gy - .6f; v[i] = tr.InverseTransformPoint(wv); hit = true;
+                }
+                if (!hit) continue;
+                if (!owned.Contains(mesh)) { mesh = Object.Instantiate(mesh); owned.Add(mesh); mf.sharedMesh = mesh; }
+                mesh.vertices = v; mesh.RecalculateBounds();
+            }
+        }
+
         void Collapse(GameObject go, SF s)
         {
             float rPost = s.k == "dump" ? 1.2f : s.k == "sig" ? .6f : .4f, yMin = s.k == "dump" ? .2f : .3f;
