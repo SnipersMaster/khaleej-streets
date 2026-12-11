@@ -306,7 +306,10 @@ namespace Khaleej
                     else
                     {
                         float s = Mathf.Min(d, sp * dt), nx = q.x + dx / d * s, nz = q.z + dz / d * s;
-                        if (World.TAt(nx, nz) == World.SEA || World.PointBlocked(nx, nz, q.r * .5f)) q.t = 0; else { q.x = nx; q.z = nz; }
+                        // landmark room walls are not world shapes: test them too, or a camel strolls into a mosque
+                        float wx = nx, wz = nz; LandmarkWalls.Collide(ref wx, ref wz, World.WalkY(nx, nz), q.r * .5f);
+                        bool wall = Mathf.Abs(wx - nx) > .01f || Mathf.Abs(wz - nz) > .01f;
+                        if (wall || World.TAt(nx, nz) == World.SEA || World.PointBlocked(nx, nz, q.r * .5f)) q.t = 0; else { q.x = nx; q.z = nz; }
                         q.m.rotation = Quaternion.Slerp(q.m.rotation, Quaternion.LookRotation(Fwd(dx, dz)), Mathf.Min(1, dt * 4));
                     }
                     if (q.st == "flee") AnimalAnim.Play(q.an, "Run", Mathf.Min(3, sp / q.natR)); else AnimalAnim.Play(q.an, "Walk", Mathf.Min(3, sp / q.natW));

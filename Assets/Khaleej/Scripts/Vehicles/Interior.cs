@@ -56,6 +56,9 @@ namespace Khaleej
         {
             if (steerN) steerN.localRotation = steer0; steerN = null;
             foreach (var (r, mats) in swapped) if (r) r.sharedMaterials = mats; swapped.Clear();
+            // unhook the mirror cameras first: they die with g at the end of the frame, after the textures are released
+            foreach (var c in sideCams) if (c) c.targetTexture = null;
+            if (mcam) mcam.targetTexture = null;
             sideCams.Clear(); foreach (var t in sideRts) if (t) { t.Release(); Object.Destroy(t); } sideRts.Clear();
             if (g) Object.Destroy(g.gameObject); g = null; car = null;
             if (rt) { rt.Release(); Object.Destroy(rt); rt = null; }

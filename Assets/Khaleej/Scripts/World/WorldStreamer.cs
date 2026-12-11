@@ -143,6 +143,7 @@ namespace Khaleej
             // landmarks: listed now, loaded by Stream when you get near
             foreach (var l in w.landmarks) landmarks.Add(new Lm { l = l, none = LmPath(l) == null });
             WaterTowers.Place(root);
+            PolyProps.Place(root);
         }
 
         GameObject Place(string path) => PlaceProc(Resources.Load<GameObject>(path), path);

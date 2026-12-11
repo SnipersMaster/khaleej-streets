@@ -20,6 +20,10 @@ namespace Khaleej
             moon = new GameObject("Moon").AddComponent<Light>(); moon.type = LightType.Directional; moon.shadows = LightShadows.None; moon.color = new Color(.55f, .65f, .9f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            // reflections: a desert sky (Poly Haven "Dry Cracked Lake", CC0, 1K cubemap) instead of a black or default sky,
+            // so car paint, glass and metal pick up a real sky; dimmed at night in Tick
+            var refl = Resources.Load<Cubemap>("World/desert_sky");
+            if (refl != null) { RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom; RenderSettings.customReflectionTexture = refl; }
         }
 
         public bool Night => Elev < .05f;
@@ -53,6 +57,7 @@ namespace Khaleej
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(.12f, .15f, .25f), new Color(.85f, .92f, 1f), day) * .9f;
             RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.1f, .1f, .16f), new Color(.8f, .74f, .62f), day) * .8f;
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(.06f, .05f, .05f), new Color(.6f, .48f, .32f), day) * .7f;
+            RenderSettings.reflectionIntensity = Mathf.Lerp(.08f, 1f, day);
             var cam = Camera.main;
             if (cam != null) { cam.backgroundColor = sky; if (RenderSettings.skybox == null) cam.clearFlags = CameraClearFlags.SolidColor; }
             if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure")) RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(.15f, 1.2f, day));
