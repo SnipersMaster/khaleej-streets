@@ -9,7 +9,7 @@ namespace Khaleej
     public static class Blowholes
     {
         /// the grates in game coords (the Mughsail landmark's BLOW points)
-        static readonly Vector2[] Holes = { new Vector2(2390, 1898.5f), new Vector2(2397.5f, 1900.5f), new Vector2(2404, 1897) };
+        static readonly Vector2[] Holes = { new Vector2(3310, 3118.5f), new Vector2(3317.5f, 3120.5f), new Vector2(3324, 3117) };
         const int Puffs = 9;
         class Plume { public Vector2 p; public float y0, t, period, h; public Transform[] puff; }
         static readonly List<Plume> plumes = new List<Plume>();

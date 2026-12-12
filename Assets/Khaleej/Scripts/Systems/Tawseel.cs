@@ -1,6 +1,6 @@
 // Taws'eel · توصيل ride hailing (port of the web build's twsOrder / twsDrive / twsBoard / twsTick):
-// pick a destination and a ride on the phone, a driver comes to the nearest road, you get in as a passenger,
-// the car follows the road route to your destination and you pay by distance. You can skip the ride or stop early.
+// pick a destination and a ride on the phone and you are taken there at once (a shortcut: no waiting for the driver,
+// no sitting through the drive); the fare is by road distance and the clock moves on by the trip time.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -52,18 +52,24 @@ namespace Khaleej
             if (G.playerCar != null) { G.Toast("Step out of your car first", "Then order a ride"); return; }
             if (G.police.wanted > 0) { G.Toast("No drivers available", "Nobody will pick you up while the police want you"); return; }
             if (G.money < f) { G.Toast("Not enough money", "This ride costs $" + f); return; }
-            var pr = World.NearestRoad(G.player.x, G.player.z); Vector2? sp = null;
-            for (int tries = 0; tries < 12 && sp == null; tries++)
-            {
-                var pts = G.jobs.RoadRoute(pr, 1, 8 + tries % 4);
-                if (pts.Count > 0 && Rng.Dist(pts[0].x, pts[0].z, pr.x, pr.y) > 45) sp = new Vector2(pts[0].x, pts[0].z);
-            }
-            var s = sp ?? pr; var back = MakeRoute(s.x, s.y, pr.x, pr.y);
-            float a0 = back != null && back.pts.Count > 1 ? Mathf.Atan2(back.pts[1].y - back.pts[0].y, back.pts[1].x - back.pts[0].x) : 0;
+            // A Taws'eel ride is a shortcut: no waiting for the driver and no sitting through the drive. The screen
+            // dips to black, the clock moves on by the pickup and the trip, and you step out of the car at the
+            // destination. The car then drives off into traffic.
+            if (r == null || r.pts == null || r.pts.Count == 0) { G.Toast("No road to the destination", null); return; }
+            var e = r.pts[r.pts.Count - 1]; var pb = r.pts.Count > 1 ? r.pts[r.pts.Count - 2] : new Vector2(G.player.x, G.player.z);
+            float a0 = Mathf.Atan2(e.y - pb.y, e.x - pb.x);
             Color? col = T.col >= 0 ? GameData.Hex(T.col) : (Color?)null;
-            car = G.traffic.Spawn(T.type, s.x, s.y, a0, Driver.None, col); car.keep = true; car.locked = false; car.parked = false;
-            tier = T; dest = d; fare = f; stage = "come"; path = back != null ? back.pts : new List<Vector2> { pr }; pi = 1; len = r.len; done = 0; t = 0; stuck = 0; prevWp = G.waypoint; sel = null;
-            G.Toast("Taws'eel · " + T.n, "Driver on the way in a " + car.s.name);
+            car = G.traffic.Spawn(T.type, e.x, e.y, a0, Driver.None, col);
+            if (car == null) { G.Toast("No drivers available", "Try again in a moment"); return; }
+            car.keep = true; car.locked = false; car.parked = false; car.spd = 0; car.vx = car.vz = 0;
+            tier = T; dest = d; fare = f; path = r.pts; pi = path.Count - 1; len = r.len; done = r.len; t = 0; stuck = 0; prevWp = G.waypoint; sel = null;
+            stage = "ride"; Riding = true;
+            float mins = 3 + r.len / T.cruise / 60f;                                   // pickup plus the drive at the tier's cruising speed
+            G.day.tod = (G.day.tod + mins / 1440f) % 1;
+            if (G.phone.open) G.phone.Close();
+            G.hud.Flash(Color.black);
+            Arrive();
+            G.player.ey = World.ElevAt(G.player.x, G.player.z);
         }
 
         // ---------------- driving (called from the traffic loop instead of the AI) ----------------

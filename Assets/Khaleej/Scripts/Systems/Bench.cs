@@ -11,7 +11,9 @@ namespace Khaleej
 {
     public class Bench : MonoBehaviour
     {
+#if UNITY_EDITOR || DEBUG   // the benchmark log grows every 2 s; keep it out of release builds
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+#endif
         static void Boot() { var g = new GameObject("Bench") { hideFlags = HideFlags.HideAndDontSave }; DontDestroyOnLoad(g); g.AddComponent<Bench>(); }
 
         string path; float t, win; int frames; float worst; long lastReserved; int stage = -1; float stageT; float rbT; int benchFuel, benchRoom, benchLm, benchDoor, benchTower, benchAct, benchMut, benchOm;
@@ -102,14 +104,14 @@ namespace Khaleej
             // Akhdar village, Diana's Point, Barr Al Hikman camp, Ad Dimaniyat cove, Al Mughsail beach, Mughsail blowholes, Mutrah ferry pier); stands on the real surface
             if (shiftDown && GameInput.KeyDown(KeyCode.F1) && g != null && g.playerCar == null)
             {
-                Vector2[] op = { new Vector2(3395, 1160), new Vector2(3338, 425), new Vector2(3260, 1290), new Vector2(3318, 1377.5f), new Vector2(3388, 1365), new Vector2(3554, 324), new Vector2(2445, 1873), new Vector2(2397, 1889), new Vector2(3446, 452), new Vector2(3470, 738), new Vector2(3583, 902), new Vector2(3312, 1221), new Vector2(3091, 1300), new Vector2(3172, 1498), new Vector2(2900, 1232) };
+                Vector2[] op = { new Vector2(4765, 2460), new Vector2(5118, 1725), new Vector2(4370, 2360), new Vector2(4428, 2447.5f), new Vector2(5100.5f, 2917.5f), new Vector2(5484, 1974), new Vector2(3365, 3093), new Vector2(3317, 3109), new Vector2(5426, 2262), new Vector2(4880, 2058), new Vector2(4943, 2342), new Vector2(4612, 2581), new Vector2(4901, 2650), new Vector2(4762, 2918), new Vector2(5240, 2682) };
                 float[] oa = { 0, 0, Mathf.PI / 2, Mathf.PI * .9f, Mathf.PI / 4, -Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, -Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2 };
                 int k = benchOm++ % op.Length; g.player.x = op[k].x; g.player.z = op[k].y; g.player.ey = World.ElevAt(op[k].x, op[k].y); g.player.a = oa[k]; g.rig.camYaw = oa[k];
                 Debug.Log("[Khaleej] bench: Oman site " + k + " ey " + g.player.ey.ToString("0.00"));
             }
             else if (GameInput.KeyDown(KeyCode.F1) && g != null && g.playerCar == null)
             {
-                Vector3[] mp = { new Vector3(3450, 0, 614), new Vector3(3528, 0, 572), new Vector3(3534.5f, 0, 600), new Vector3(3540, 0, 718), new Vector3(3470, 0, 626), new Vector3(3570, 0, 556), new Vector3(3446, 0, 450) };
+                Vector3[] mp = { new Vector3(4956.8f, 0, 2029.7f), new Vector3(5508, 0, 2382), new Vector3(5514.5f, 0, 2410), new Vector3(5520, 0, 2528), new Vector3(5011.6f, 0, 2046.3f), new Vector3(5550, 0, 2366), new Vector3(5426, 0, 2260) };
                 float[] ma = { 0, Mathf.PI, Mathf.PI / 2, -Mathf.PI / 2, -Mathf.PI / 2, -Mathf.PI / 2, -Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2 };
                 int k = benchMut++ % mp.Length; g.player.x = mp[k].x; g.player.z = mp[k].z; g.player.ey = World.WalkY(mp[k].x, mp[k].z); g.player.a = ma[k]; g.rig.camYaw = ma[k];
                 Debug.Log("[Khaleej] bench: Mutrah viewpoint " + k);
@@ -163,20 +165,26 @@ namespace Khaleej
                 if (stageT > 25) { stage++; stageT = 0; if (stage >= GameData.W.cities.Length) { stage = -1; g.Toast("Benchmark tour done", "Logs/bench.csv"); } else Hop(g); }
             }
             if (win < 2) return;
+            // reset the window first: an exception below used to skip the reset, so it then threw every frame
+            float winLen = win; int frameN = frames; float worstF = worst; win = 0; frames = 0; worst = 0;
+            bool hasP = g != null && g.player != null;
+            try {
             long res = Profiler.GetTotalReservedMemoryLong();
             var ci = CultureInfo.InvariantCulture;
             sb.Clear();
-            sb.Append(t.ToString("0", ci)).Append(',').Append((frames / win).ToString("0.0", ci)).Append(',').Append((worst * 1000).ToString("0", ci)).Append(',')
+            sb.Append(t.ToString("0", ci)).Append(',').Append((frameN / winLen).ToString("0.0", ci)).Append(',').Append((worstF * 1000).ToString("0", ci)).Append(',')
               .Append(MB(Profiler.GetTotalAllocatedMemoryLong()).ToString("0", ci)).Append(',').Append(MB(res).ToString("0", ci)).Append(',')
               .Append(MB(Profiler.GetMonoUsedSizeLong()).ToString("0", ci)).Append(',').Append(MB(Profiler.GetAllocatedMemoryForGraphicsDriver()).ToString("0", ci)).Append(',')
               .Append(g != null && g.world != null ? g.world.LandmarksLoaded : 0).Append(',').Append(g != null && g.peds != null ? g.peds.list.Count : 0).Append(',')
               .Append(g != null && g.traffic != null ? g.traffic.cars.Count : 0).Append(',')
-              .Append(g != null ? g.player.x.ToString("0", ci) : "").Append(',').Append(g != null ? g.player.z.ToString("0", ci) : "").Append(',')
-              .Append(stage >= 0 ? GameData.W.cities[stage].n : "").Append('\n');
+              .Append(hasP ? g.player.x.ToString("0", ci) : "").Append(',').Append(hasP ? g.player.z.ToString("0", ci) : "").Append(',')
+              .Append(stage >= 0 && GameData.W != null && stage < GameData.W.cities.Length ? GameData.W.cities[stage].n : "").Append('\n');
             File.AppendAllText(path, sb.ToString());
-            if (lastReserved > 0 && res - lastReserved > 512L * 1048576) Debug.LogWarning($"[Khaleej] bench: reserved memory jumped {MB(res - lastReserved):0} MB in 2 s (now {MB(res):0} MB) at {g?.player.x:0},{g?.player.z:0}");
-            lastReserved = res; win = 0; frames = 0; worst = 0;
+            if (lastReserved > 0 && res - lastReserved > 512L * 1048576) Debug.LogWarning($"[Khaleej] bench: reserved memory jumped {MB(res - lastReserved):0} MB in 2 s (now {MB(res):0} MB) at {(hasP ? g.player.x : 0):0},{(hasP ? g.player.z : 0):0}");
+            lastReserved = res;
+            } catch (System.Exception ex) { if (!benchWarned) { benchWarned = true; Debug.LogWarning("[Khaleej] bench: log line skipped · " + ex); } }   // a debug log must never spam the console
         }
+        bool benchWarned;
 
         void Hop(GameManager g)
         {

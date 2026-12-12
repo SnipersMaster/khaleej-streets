@@ -109,6 +109,8 @@ namespace Khaleej
         static readonly DateTime[] RamadanStart = { new DateTime(2026, 2, 18), new DateTime(2027, 2, 8), new DateTime(2028, 1, 28), new DateTime(2029, 1, 16), new DateTime(2030, 1, 6), new DateTime(2030, 12, 26), new DateTime(2031, 12, 15) };
         static readonly DateTime[] AdhaDay = { new DateTime(2026, 5, 27), new DateTime(2027, 5, 16), new DateTime(2028, 5, 5), new DateTime(2029, 4, 24), new DateTime(2030, 4, 13), new DateTime(2031, 4, 2) };
         static DateTime Today => DateTime.Now.Date;
+        /// Holidays come from the real calendar, so they are counted once per real day (a game day is far shorter).
+        static int RealDay => (int)(Today - new DateTime(2000, 1, 1)).TotalDays;
         public static bool Ramadan { get { var d = Today; foreach (var r in RamadanStart) if (d >= r && d < r.AddDays(30)) return true; return false; } }
         /// "Eid al-Fitr", "Eid al-Adha" or null.
         public static string Eid
@@ -172,9 +174,9 @@ namespace Khaleej
 
             // holidays
             string eid = Eid;
-            if (eid != null && eidDay != dayN)
+            if (eid != null && eidDay != RealDay)
             {
-                eidDay = dayN;
+                eidDay = RealDay;   // was the game day: every in-game day of a real Eid paid out the Eidiya again
                 g.hud.Big("Eid Mubarak!", eid + " · عيد مبارك"); g.Later(3.5f, () => g.hud.HideBig());
                 int k = 0;
                 foreach (var ct in Content.Contacts)
@@ -185,7 +187,7 @@ namespace Khaleej
                 }
             }
             string nat = NationalDay;
-            if (nat != null && nat == Country && natDay != dayN) { natDay = dayN; g.Toast("Happy National Day!", NameOf(nat) + " · fireworks tonight, and the car meet pays double"); }
+            if (nat != null && nat == Country && natDay != RealDay) { natDay = RealDay; g.Toast("Happy National Day!", NameOf(nat) + " · fireworks tonight, and the car meet pays double"); }
             bool fireworks = (eid != null || nat == Country) && g.day.Night && World.CityAt(f.x, f.y) >= 0;
             if (fireworks) { fwT -= dt; if (fwT <= 0) { fwT = UnityEngine.Random.Range(.6f, 2.2f); Firework(f); } }
 
@@ -277,12 +279,12 @@ namespace Khaleej
             ("You win the drag race", "Drag race winner"), ("Race won", "Street race winner"), ("You won the camel race", "Camel race winner"),
             ("Tafheet king", "Tafheet king"), ("Tal'ah conquered", "Tal'ah conquered"), ("Bullseye landing", "Paragliding bullseye"),
             ("Landed on the Burj Al Arab", "Burj Al Arab helipad landing"), ("Tour complete", "City tour guide"), ("Pearls from the deep", "Pearl diver"),
-            ("All parts found", "Chop-shop sleeper built"), ("Hunt complete", "Falconry hunt"), ("Karak legend", "Karak legend"), ("Wadi rescue", "Wadi rescuer"),
+            ("The sleeper is built", "Chop-shop sleeper built"), ("You win the sand drag", "Sand drag winner"), ("Tal'ah champion", "Tal'ah champion"), ("Hunt complete", "Falconry hunt"), ("Smugglers busted", "Falconry hunt"), ("Skies cleared", "Falconry hunt"), ("350 km/h!", "350 km/h sleeper"), ("Karak legend", "Karak legend"), ("Wadi rescue!", "Wadi rescuer"),
         };
         /// GameManager passes every toast title here.
         public void OnToast(string title)
         {
-            if (string.IsNullOrEmpty(title)) return;
+            if (string.IsNullOrEmpty(title) || title.StartsWith("❌")) return;   // a failed run ("❌ Wadi rescue") must not earn the trophy
             foreach (var (match, tr) in TrophyToasts) if (title.Contains(match)) { AddTrophy(tr); break; }
         }
         void AddTrophy(string t)

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+// rebuilt 12 Dec: forces a clean Assembly-CSharp build after the ref dll was overwritten
 namespace Khaleej
 {
     /// Some city blocks of the baked map carry generic buildings (glass towers, plain boxes) where a detailed district
@@ -11,7 +12,8 @@ namespace Khaleej
     {
         const float YMin = .35f;
         static List<Rect> rects;
-        static readonly HashSet<Mesh> owned = new HashSet<Mesh>();
+        // flattened copies are destroyed with their chunk (a static set kept every copy alive: a new one leaked each time a chunk streamed back in)
+        class Owned : MonoBehaviour { public Mesh m; void OnDestroy() { if (m) Object.Destroy(m); } }
 
         static void Init()
         {
@@ -30,9 +32,10 @@ namespace Khaleej
         {
             if (rects == null) Init();
             if (rects.Count == 0) return;
-            var cb = Rect.MinMaxRect(cx * World.CHM, cz * World.CHM, (cx + 1) * World.CHM, (cz + 1) * World.CHM);
-            bool any = false; foreach (var r in rects) if (r.Overlaps(cb)) { any = true; break; }
-            if (!any) return;
+            var cb = Rect.MinMaxRect(cx * World.CHM - 1, cz * World.CHM - 1, (cx + 1) * World.CHM + 1, (cz + 1) * World.CHM + 1);
+            // only this chunk's rects (the map audit adds one per building that stood inside a landmark: hundreds)
+            var mine = new List<Rect>(); foreach (var r in rects) if (r.Overlaps(cb)) mine.Add(r);
+            if (mine.Count == 0) return;
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
             {
                 var mesh = mf.sharedMesh; if (mesh == null || !mesh.isReadable) continue;
@@ -41,11 +44,12 @@ namespace Khaleej
                 {
                     var w = t.TransformPoint(v[i]); if (w.y < YMin) continue;
                     var g = Coords.G(w);
-                    foreach (var r in rects)
+                    foreach (var r in mine)
                         if (r.Contains(g)) { v[i] = t.InverseTransformPoint(new Vector3(w.x, 0f, w.z)); hit = true; break; }
                 }
                 if (!hit) continue;
-                if (!owned.Contains(mesh)) { mesh = Object.Instantiate(mesh); owned.Add(mesh); mf.sharedMesh = mesh; }
+                var own = mf.GetComponent<Owned>();
+                if (own == null || own.m != mesh) { mesh = Object.Instantiate(mesh); if (own == null) own = mf.gameObject.AddComponent<Owned>(); own.m = mesh; mf.sharedMesh = mesh; }
                 mesh.vertices = v; mesh.RecalculateBounds();
             }
         }

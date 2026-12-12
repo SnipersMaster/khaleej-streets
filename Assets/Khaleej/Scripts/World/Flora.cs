@@ -36,6 +36,8 @@ namespace Khaleej
                 default: return "Flora/fl_" + k;
             }
         }
+        /// Flora draws without renderers: keep its materials out of Mats.PurgeUnused.
+        public static void AddUsed(HashSet<Material> used) { if (kinds == null) return; foreach (var k in kinds) foreach (var p in k.parts) if (p.mat) used.Add(p.mat); }
         static float RadiusOf(string k) => k == "neem" ? .45f : k == "ghaf" ? .35f : .32f;
 
         static Kind Load(string id)

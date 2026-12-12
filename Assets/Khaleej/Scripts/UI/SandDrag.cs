@@ -16,9 +16,9 @@ namespace Khaleej
     {
         public static readonly SandVenue[] All =
         {
-            new SandVenue { id = "wahiba", n = "Wahiba Sands drag strip", ar = "رمال وهيبة", country = "Oman", x = 3560, z = 1115, a = 105 * Mathf.Deg2Rad, len = 150, sand = new Color(.86f, .58f, .36f) },
-            new SandVenue { id = "liwa", n = "Tal Moreeb sand drags, Liwa", ar = "تل مرعب · ليوا", country = "UAE", x = 2315, z = 1290, a = 0, len = 200, sand = new Color(.9f, .75f, .5f) },
-            new SandVenue { id = "redsands", n = "Red Sands drags, Thumamah", ar = "الرمال الحمراء · الثمامة", country = "Saudi Arabia", x = 1371, z = 1156, a = 0, len = 200, sand = new Color(.8f, .48f, .3f) },
+            new SandVenue { id = "wahiba", n = "Wahiba Sands drag strip", ar = "رمال وهيبة", country = "Oman", x = 4570, z = 2340, a = 0, len = 150, sand = new Color(.86f, .58f, .36f) },
+            new SandVenue { id = "liwa", n = "Tal Moreeb sand drags, Liwa", ar = "تل مرعب · ليوا", country = "UAE", x = 4005, z = 2320, a = 0, len = 200, sand = new Color(.9f, .75f, .5f) },
+            new SandVenue { id = "redsands", n = "Red Sands drags, Thumamah", ar = "الرمال الحمراء · الثمامة", country = "Saudi Arabia", x = 2445, z = 1650, a = 0, len = 200, sand = new Color(.8f, .48f, .3f) },
         };
         public static SandVenue At(float x, float z) { SandVenue b = null; float bd = 40; foreach (var v in All) { var e = Entry(v); float d = Rng.Dist(e.x, e.y, x, z); if (d < bd) { bd = d; b = v; } } return b; }
         public static Vector2 F(SandVenue v) => new Vector2(Mathf.Cos(v.a), Mathf.Sin(v.a));

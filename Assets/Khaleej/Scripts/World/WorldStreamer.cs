@@ -12,7 +12,9 @@ namespace Khaleej
         readonly HashSet<int> missing = new HashSet<int>();
         // Landmarks stream like the chunks: a model is loaded when you come within LoadNear and destroyed (and its
         // textures freed) once you are LoadNear + LoadSlack away. Loading all 131 at the start needed 26 GB.
-        class Lm { public LandmarkData l; public GameObject go; public ResourceRequest req; public bool none; public float reqT, reqWorst; }
+        class Lm { public LandmarkData l; public GameObject go; public ResourceRequest req; public bool none, retried; public float reqT, reqWorst; }
+        AsyncOperation unloadOp;
+        static bool Readable(GameObject pf) { foreach (var mf in pf.GetComponentsInChildren<MeshFilter>(true)) if (mf.sharedMesh != null && !mf.sharedMesh.isReadable) return false; return true; }
         readonly List<Lm> landmarks = new List<Lm>();
         // The map is only 3.6 x 2.1 km and the landmarks are dense: at 1000 m up to 94 were loaded at once, at 450 m at most ~40.
         static float LoadNear => DeviceProfile.Touch ? 350f : 450f;
@@ -212,7 +214,7 @@ namespace Khaleej
                 if (d2 > lim + 6) drop.Add(kv.Key);            // far away: free it
                 else if (d2 > lim) kv.Value.go.SetActive(false);  // just outside: keep it ready
             }
-            foreach (var k in drop) { Object.Destroy(chunks[k].go); chunks.Remove(k); }
+            foreach (var k in drop) { Object.Destroy(chunks[k].go); chunks.Remove(k); unloadPending = true; }   // its ground texture can be freed too
             // landmarks: load the near ones (in the background, one started per frame; all at once when forced,
             // e.g. at the start or after a teleport), destroy the far ones and free their textures
             float near = LoadNear, far = near + LoadSlack; int started = 0;
@@ -227,10 +229,21 @@ namespace Khaleej
                 }
                 if (d > near) { e.req = null; continue; }                       // drove away before it finished loading
                 if (force) { LoadNow(e); continue; }
-                if (e.req == null) { if (started < 1) { e.req = Resources.LoadAsync<GameObject>(LmPath(e.l)); e.reqT = Time.realtimeSinceStartup; e.reqWorst = 0; started++; } }
+                if (e.req == null) { if (started < 1 && (unloadOp == null || unloadOp.isDone)) { e.req = Resources.LoadAsync<GameObject>(LmPath(e.l)); e.reqT = Time.realtimeSinceStartup; e.reqWorst = 0; started++; } }
                 else if (e.req.isDone)
                 {
-                    var sw = System.Diagnostics.Stopwatch.StartNew(); e.go = Spawn(e, e.req.asset as GameObject); e.req = null;
+                    var pf = e.req.asset as GameObject;
+                    // back within a few minutes: the asset is still in memory with the meshes FreeMeshCopies made GPU-only, and
+                    // floors, walls, terraces and door openings need readable meshes (they were silently skipped, so you fell
+                    // through upper floors on a second visit). Unload it once and load it fresh.
+                    if (pf != null && !e.retried && !Readable(pf))
+                    {
+                        e.retried = true; e.req = null; pf = null;
+                        if (unloadOp == null || unloadOp.isDone) { Mats.PurgeUnused(); unloadOp = Resources.UnloadUnusedAssets(); unloadPending = false; lastUnload = Time.unscaledTime; nextUnload = Time.unscaledTime + 8f; }
+                        continue;
+                    }
+                    e.retried = false;
+                    var sw = System.Diagnostics.Stopwatch.StartNew(); e.go = Spawn(e, pf); e.req = null;
                     LogLoad(e.l.n, Time.realtimeSinceStartup - e.reqT, e.reqWorst, sw.ElapsedMilliseconds);
                 }
                 else e.reqWorst = Mathf.Max(e.reqWorst, Time.unscaledDeltaTime);
@@ -244,7 +257,7 @@ namespace Khaleej
                 if (full || Time.unscaledTime >= lastUnload + 90f)
                 {
                     unloadPending = false; lastUnload = Time.unscaledTime; nextUnload = Time.unscaledTime + 8f;
-                    Resources.UnloadUnusedAssets();
+                    Mats.PurgeUnused(); unloadOp = Resources.UnloadUnusedAssets();
                 }
                 else nextUnload = Time.unscaledTime + 4f;
             }
@@ -273,6 +286,21 @@ namespace Khaleej
         /// cutoff of 0.5 whole canopies vanish a few metres away. Returns a copy with a low cutoff (cached); other
         /// materials come back unchanged.
         static readonly Dictionary<Material, Material> foliage = new Dictionary<Material, Material>();
+        /// Drop cached foliage / ground copies that nothing draws any more. The caches held every landmark's and every
+        /// chunk's materials (and so their textures) for good, so UnloadUnusedAssets could never free them.
+        public static void PurgeUnused()
+        {
+            var used = new HashSet<Material>();
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include)) foreach (var m in r.sharedMaterials) if (m) used.Add(m);
+            Flora.AddUsed(used);
+            Purge(foliage, used); Purge(grounds, used);
+        }
+        static void Purge<K>(Dictionary<K, Material> cache, HashSet<Material> used)
+        {
+            var dead = new List<K>();
+            foreach (var kv in cache) if (!kv.Value || !used.Contains(kv.Value)) dead.Add(kv.Key);
+            foreach (var k in dead) { var v = cache[k]; cache.Remove(k); if (v && !(v.Equals(k))) Object.Destroy(v); }
+        }
         public static Material Foliage(Material m)
         {
             if (m == null || !m.IsKeywordEnabled("_ALPHATEST_ON")) return m;

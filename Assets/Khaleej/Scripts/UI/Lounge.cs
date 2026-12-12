@@ -25,15 +25,15 @@ namespace Khaleej
         // entrances on the pavement, facing the road (found with a placement search clear of buildings, landmarks and other businesses)
         public static readonly Venue[] All =
         {
-            new Venue { id = "jeddah", n = "Corniche Nights Café", ar = "مقهى ليالي الكورنيش", city = "Jeddah", show = "oud", bar = false, x = 875, z = 1161.7f, a = -1.5708f, wall = new Color(.2f, .27f, .3f), trim = new Color(.85f, .7f, .35f) },
-            new Venue { id = "riyadh", n = "Najd Majlis Lounge", ar = "مجلس نجد", city = "Riyadh", show = "oud", bar = false, x = 1515, z = 918.3f, a = 1.5708f, wall = new Color(.42f, .25f, .15f), trim = new Color(.9f, .75f, .4f) },
-            new Venue { id = "kuwait", n = "Al Diwaniya Sports Café", ar = "مقهى الديوانية", city = "Kuwait City", show = "football", bar = false, x = 1598.3f, z = 165, a = 0, wall = new Color(.14f, .22f, .32f), trim = new Color(.3f, .75f, .45f) },
-            new Venue { id = "manama", n = "Adliya Nights", ar = "ليالي العدلية", city = "Manama", show = "dance", bar = true, x = 2055, z = 571.7f, a = -1.5708f, wall = new Color(.32f, .09f, .16f), trim = new Color(.95f, .72f, .3f) },
-            new Venue { id = "doha", n = "Pearl Lantern Lounge", ar = "فانوس اللؤلؤ", city = "Doha", show = "dance", bar = true, x = 2315, z = 651.7f, a = -1.5708f, wall = new Color(.36f, .1f, .22f), trim = new Color(.92f, .85f, .7f) },
-            new Venue { id = "dubai", n = "Layali Dubai", ar = "ليالي دبي", city = "Dubai", show = "dance", bar = true, x = 3025, z = 741.7f, a = -1.5708f, wall = new Color(.25f, .08f, .3f), trim = new Color(1f, .78f, .3f) },
-            new Venue { id = "salalah", n = "Khareef Shisha Garden", ar = "حديقة الخريف", city = "Salalah", show = "oud", bar = false, x = 2618.3f, z = 1775, a = 0, wall = new Color(.18f, .3f, .2f), trim = new Color(.85f, .75f, .45f) },
-            new Venue { id = "abudhabi", n = "Qasr Al Layl Lounge", ar = "قصر الليل", city = "Abu Dhabi", show = "dance", bar = true, x = 2538.3f, z = 875, a = 0, wall = new Color(.3f, .12f, .1f), trim = new Color(.95f, .8f, .45f) },
-            new Venue { id = "muscat", n = "Muttrah Moon Lounge", ar = "قمر مطرح", city = "Muscat", show = "oud", bar = true, x = 3575, z = 821.7f, a = -1.5708f, wall = new Color(.12f, .18f, .3f), trim = new Color(.85f, .8f, .65f) },
+            new Venue { id = "jeddah", n = "Corniche Nights Café", ar = "مقهى ليالي الكورنيش", city = "Jeddah", show = "oud", bar = false, x = 785, z = 2055, a = -1.5708f, wall = new Color(.2f, .27f, .3f), trim = new Color(.85f, .7f, .35f) },
+            new Venue { id = "riyadh", n = "Najd Majlis Lounge", ar = "مجلس نجد", city = "Riyadh", show = "oud", bar = false, x = 2035, z = 1485, a = 1.5708f, wall = new Color(.42f, .25f, .15f), trim = new Color(.9f, .75f, .4f) },
+            new Venue { id = "kuwait", n = "Al Diwaniya Sports Café", ar = "مقهى الديوانية", city = "Kuwait City", show = "football", bar = false, x = 2807.1f, z = 446.8f, a = 0, wall = new Color(.14f, .22f, .32f), trim = new Color(.3f, .75f, .45f) },
+            new Venue { id = "manama", n = "Adliya Nights", ar = "ليالي العدلية", city = "Manama", show = "dance", bar = true, x = 3555, z = 1091.7f, a = -1.5708f, wall = new Color(.32f, .09f, .16f), trim = new Color(.95f, .72f, .3f) },
+            new Venue { id = "doha", n = "Pearl Lantern Lounge", ar = "فانوس اللؤلؤ", city = "Doha", show = "dance", bar = true, x = 4275, z = 1121.7f, a = -1.5708f, wall = new Color(.36f, .1f, .22f), trim = new Color(.92f, .85f, .7f) },
+            new Venue { id = "dubai", n = "Layali Dubai", ar = "ليالي دبي", city = "Dubai", show = "dance", bar = true, x = 4845, z = 1235, a = -1.5708f, wall = new Color(.25f, .08f, .3f), trim = new Color(1f, .78f, .3f) },
+            new Venue { id = "salalah", n = "Khareef Shisha Garden", ar = "حديقة الخريف", city = "Salalah", show = "oud", bar = false, x = 3666.6f, z = 2885.9f, a = 0, wall = new Color(.18f, .3f, .2f), trim = new Color(.85f, .75f, .45f) },
+            new Venue { id = "abudhabi", n = "Qasr Al Layl Lounge", ar = "قصر الليل", city = "Abu Dhabi", show = "dance", bar = true, x = 4027.1f, z = 1964.2f, a = 0, wall = new Color(.3f, .12f, .1f), trim = new Color(.95f, .8f, .45f) },
+            new Venue { id = "muscat", n = "Muttrah Moon Lounge", ar = "قمر مطرح", city = "Muscat", show = "oud", bar = true, x = 5295, z = 2215, a = -1.5708f, wall = new Color(.12f, .18f, .3f), trim = new Color(.85f, .8f, .65f) },
         };
 
         public static Venue At(float x, float z) { Venue b = null; float bd = 12; foreach (var v in All) { float d = Rng.Dist(v.x, v.z, x, z); if (d < bd) { bd = d; b = v; } } return b; }

@@ -52,6 +52,9 @@ namespace Khaleej
                 if (RectOnRoad(w.rects[i], w.rects[i + 1], w.rects[i + 2], w.rects[i + 3]) || ghostR.Contains(GKey(w.rects[i], w.rects[i + 1], w.rects[i + 2] * 7 + w.rects[i + 3]))) { dropped++; continue; }
                 Add(new Shape { a = w.rects[i], b = w.rects[i + 1], c = w.rects[i + 2], d = w.rects[i + 3] }, (w.rects[i] + w.rects[i + 2]) * .5f, (w.rects[i + 1] + w.rects[i + 3]) * .5f);
             }
+            // circles the map audit moved onto landmark models that are smaller than the shapes they replaced (Editor/MapAudit.cs)
+            var ea = Resources.Load<TextAsset>("Data/extracoll");
+            if (ea != null) { var ef = JsonUtility.FromJson<GhostFile>(ea.text); if (ef != null && ef.c != null) for (int i = 0; i + 2 < ef.c.Length; i += 3) if (!CircleOnRoad(ef.c[i], ef.c[i + 1], ef.c[i + 2])) Add(new Shape { circle = true, a = ef.c[i], b = ef.c[i + 1], c = ef.c[i + 2] }, ef.c[i], ef.c[i + 1]); }
             decks = w.decks ?? new DeckData[0];
             if (ghostD.Count > 0) { var keep = new List<DeckData>(); foreach (var d in decks) if (!ghostD.Contains(d.n)) keep.Add(d); else dropped++; decks = keep.ToArray(); }
             // landmark terraces: the walkable surface of the real model, sampled on a 1 m grid (Data/terraces.json),

@@ -22,12 +22,13 @@ namespace Khaleej
                 var go = Object.Instantiate(pf, root, false); go.name = "WaterTower · " + c.n;
                 foreach (var col in go.GetComponentsInChildren<Collider>()) Object.Destroy(col);
                 go.transform.position = Coords.U(p.x, World.WalkY(p.x, p.y) - .05f, p.y);
-                go.transform.rotation = Quaternion.Euler(0, (Mathf.Abs(c.n.GetHashCode()) % 360), 0);
+                go.transform.rotation = Quaternion.Euler(0, StableHash(c.n) % 360, 0);
                 World.AddCircle(p.x, p.y, Radius);
                 Spots.Add(p);
             }
         }
 
+        static int StableHash(string s) { int h = 17; foreach (char ch in s) h = (h * 31 + ch) & 0x7fffffff; return h; }   // string.GetHashCode can differ between runs
         static bool Open(int x, int y) { int t = World.Tile(x, y); return t == World.SAND || t == World.GRASS; }
 
         static bool Find(CityData c, WorldFile w, out Vector2 p)

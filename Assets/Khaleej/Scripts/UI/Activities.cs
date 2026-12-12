@@ -68,17 +68,17 @@ namespace Khaleej
             D = ActsFile.Load(); DUNE = D.dune;
             if (D.acts != null) acts.AddRange(D.acts);
             // desert shooting range in the sand south-west of Dubai
-            if (!acts.Exists(q => q.k == "range")) acts.Add(new ActPoint { k = "range", x = 2885, z = 955, n = "Desert shooting range", ar = "ميدان الرماية", col = 0xc0392b });
+            if (!acts.Exists(q => q.k == "range")) acts.Add(new ActPoint { k = "range", x = 4885, z = 1785, n = "Desert shooting range", ar = "ميدان الرماية", col = 0xc0392b });
             var rp = acts.Find(q => q.k == "range"); ShootingRange.Scenery(rp.x, rp.z);
             // camel track east of Abu Dhabi, dhow jetty on the Doha corniche, the Liwa-style dune field, the drag strip
-            CamelRace.Scenery(2960, 1280); DhowPearl.Scenery(2125, 790); DuneField.Build(2450, 1475); DragRace.Scenery(2050, 1300);
+            CamelRace.Scenery(4900, 2580); DhowPearl.Scenery(3802, 1515); DuneField.Build(2350, 2650); DragRace.Scenery(2890, 2050);
             HeliFlight.Scenery(); Lounges.Scenery(); SandDrags.Scenery();
             var top = DuneField.Top(out _);
-            acts.Add(new ActPoint { k = "camel", x = 2960, z = 1256, n = "Camel race track", ar = "سباق الهجن", col = 0xc8913a });
-            acts.Add(new ActPoint { k = "dhow", x = 2125, z = 790, n = "Dhow fishing & pearl diving", ar = "الغوص على اللؤلؤ", col = 0x2a7ab8 });
-            acts.Add(new ActPoint { k = "dunebash", x = 2236, z = 1475, n = "Dune bashing tours", ar = "تطعيس", col = 0xe07b39 });
+            acts.Add(new ActPoint { k = "camel", x = 4905, z = 2505, n = "Camel race track", ar = "سباق الهجن", col = 0xc8913a });
+            acts.Add(new ActPoint { k = "dhow", x = 3855, z = 1515, n = "Dhow fishing & pearl diving", ar = "الغوص على اللؤلؤ", col = 0x2a7ab8 });
+            acts.Add(new ActPoint { k = "dunebash", x = 2575, z = 2655, n = "Dune bashing tours", ar = "تطعيس", col = 0xe07b39 });
             acts.Add(new ActPoint { k = "sandboard", x = top.x - 4, z = top.y, n = "Sandboarding", ar = "التزلج على الرمال", col = 0xf2a541 });
-            acts.Add(new ActPoint { k = "drag", x = 2040, z = 1296, n = "Desert drag strip", ar = "سباق التسارع", col = 0x9b2335 });
+            acts.Add(new ActPoint { k = "drag", x = 3155, z = 2085, n = "Desert drag strip", ar = "سباق التسارع", col = 0x9b2335 });
             // Oman: paragliding off the Jebel Shams ridge, and the VIP helicopter transfer from Muscat to the Burj Al Arab
             acts.Add(new ActPoint { k = "paraglide", x = Paraglide.Base.x, z = Paraglide.Base.y, n = "Jebel Shams paragliding", ar = "الطيران الشراعي", col = 0x3fa7d6 });
             acts.Add(new ActPoint { k = "heli", x = HeliFlight.Pad0.x - 12, z = HeliFlight.Pad0.y, n = "Muscat heliport", ar = "مهبط المروحيات", col = 0x34495e });
@@ -111,8 +111,8 @@ namespace Khaleej
         /// the two ends of the reserve boat: where you board (p), where a boat from the other end puts you ashore (land), the way you face
         public static readonly (string n, string ar, string dest, Vector2 p, Vector2 land, float face)[] Ferry =
         {
-            ("Ad Dimaniyat Islands boat", "جزر الديمانيات", "Port Sultan Qaboos · Mutrah", new Vector2(3446, 444), new Vector2(3446, 449), Mathf.PI / 2),
-            ("Boat back to Mutrah", "العودة إلى مطرح", "Ad Dimaniyat Islands", new Vector2(3530, 346), new Vector2(3542, 335.6f), -Mathf.PI * .23f),
+            ("Ad Dimaniyat Islands boat", "جزر الديمانيات", "Port Sultan Qaboos · Mutrah", new Vector2(5426, 2254), new Vector2(5426, 2259), Mathf.PI / 2),
+            ("Boat back to Mutrah", "العودة إلى مطرح", "Ad Dimaniyat Islands", new Vector2(5460, 1996), new Vector2(5472, 1985.6f), -Mathf.PI * .23f),
         };
         static void StripColliders(GameObject g) { foreach (var c in g.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c); }
         static Transform MakeRing(Color c)

@@ -512,7 +512,7 @@ namespace Khaleej
         public void OpenMenu() { hud.ShowMenu(true); paused = true; Save(false); }
         public void CloseMenu() { hud.ShowMenu(false); paused = false; }
         public void Toast(string t, string s) { if (hud != null) hud.Toast(t, s); gulf?.OnToast(t); }
-        public void BigMsg(string t, string s, float secs) { hud.Big(t, s); lockT = secs; }
+        public void BigMsg(string t, string s, float secs) { hud.Big(t, s); lockT = secs; gulf?.OnToast(t); }   // "Race won" arrives as a big message
         public void Shake(float s) { rig.Shake(s); }
         public void Later(float secs, Action a) { later.Add((tSec + secs, a)); }
 

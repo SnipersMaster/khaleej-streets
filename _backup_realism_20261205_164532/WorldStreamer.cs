@@ -1,0 +1,417 @@
+// Streams the exported 160 m world chunks and the landmark models around the camera, and places the sea,
+// the far ground, the coast and the flyovers.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Khaleej
+{
+    public class WorldStreamer
+    {
+        class Chunk { public GameObject go; public int cx, cz; }
+        readonly Dictionary<int, Chunk> chunks = new Dictionary<int, Chunk>();
+        readonly HashSet<int> missing = new HashSet<int>();
+        // Landmarks stream like the chunks: a model is loaded when you come within LoadNear and destroyed (and its
+        // textures freed) once you are LoadNear + LoadSlack away. Loading all 131 at the start needed 26 GB.
+        class Lm { public LandmarkData l; public GameObject go; public ResourceRequest req; public bool none; public float reqT, reqWorst; }
+        readonly List<Lm> landmarks = new List<Lm>();
+        // The map is only 3.6 x 2.1 km and the landmarks are dense: at 1000 m up to 94 were loaded at once, at 450 m at most ~40.
+        static float LoadNear => DeviceProfile.Touch ? 350f : 450f;
+        const float LoadSlack = 150f;
+        bool unloadPending; float nextUnload, lastUnload;
+        /// The placed model of a landmark (loaded now if it isn't yet; null when it has none).
+        public GameObject LandmarkObject(string name)
+        {
+            foreach (var e in landmarks) if (e.l.n == name) { if (e.go == null && !e.none) LoadNow(e); return e.go; }
+            return null;
+        }
+        static string LmPath(LandmarkData l) => l.proc >= 0 ? $"Landmarks/lmp_{l.proc:00}" : !string.IsNullOrEmpty(l.glb) ? "Landmarks/" + l.glb : null;
+        GameObject Spawn(Lm e, GameObject pf)
+        {
+            if (pf == null) { e.none = true; return null; }
+            var sw = System.Diagnostics.Stopwatch.StartNew(); long t0, t1, t2, t3, t4;
+            var go = e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf); t0 = sw.ElapsedMilliseconds;
+            if (go != null)       // sample while the meshes are still readable
+            {
+                World.SampleTerraces(e.l.n, go); t1 = sw.ElapsedMilliseconds; World.SampleWater(e.l.n, go); t2 = sw.ElapsedMilliseconds;
+                LandmarkFloors.Build(go); t3 = sw.ElapsedMilliseconds; LandmarkWalls.Build(go); t4 = sw.ElapsedMilliseconds; FreeMeshCopies(go);
+                if (sw.ElapsedMilliseconds > 150 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"{e.l.n}: place {t0} terraces {t1 - t0} water {t2 - t1} floors {t3 - t2} walls {t4 - t3} free {sw.ElapsedMilliseconds - t4} ms\n");
+            }
+            return go;
+        }
+
+        /// Landmark meshes are only drawn, never read by the game: once they are on the GPU, drop the CPU copy the
+        /// importer keeps (it doubled their memory). They come back fresh from the asset the next time the landmark loads.
+        static void FreeMeshCopies(GameObject go)
+        {
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var m = mf.sharedMesh;
+                if (m != null && m.isReadable) m.UploadMeshData(true);
+            }
+        }
+        void LoadNow(Lm e)
+        {
+            var p = LmPath(e.l); if (p == null) { e.none = true; return; }
+            e.go = Spawn(e, e.req != null && e.req.isDone ? e.req.asset as GameObject : Resources.Load<GameObject>(p)); e.req = null;
+        }
+        readonly Transform root;
+
+        public WorldStreamer()
+        {
+            root = new GameObject("World").transform;
+        }
+
+        static int Key(int cx, int cz) => cx + cz * 64;
+
+        GameObject LoadChunk(int cx, int cz)
+        {
+            int k = Key(cx, cz);
+            if (missing.Contains(k)) return null;
+            var pf = Resources.Load<GameObject>($"World/chunk_{cx}_{cz}");
+            if (pf == null) { missing.Add(k); return null; }
+            var go = Object.Instantiate(pf, root, false);
+            go.name = $"chunk_{cx}_{cz}";
+            go.transform.localPosition = Vector3.zero;
+            foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            GroundDetail(go);
+            onChunkLoaded?.Invoke(go, cx, cz);
+            return go;
+        }
+        /// The chunk's ground plane is one baked map (roads, pavements, sand) at ~3 px per metre: close up that reads as
+        /// flat paint. Draw it with the Ground material instead, which keeps the baked map and adds a tiling 3 m asphalt
+        /// aggregate (colour and bump) on top, so roads and paving have grain, stones and wear when you are near them.
+        static void GroundDetail(GameObject go)
+        {
+            float span = World.CHM * .9f;
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>())
+            {
+                var b = r.bounds; if (b.size.x < span || b.size.z < span || b.size.y > .5f) continue;
+                var src = r.sharedMaterial; if (src == null) continue;
+                var m = Mats.Ground(src); if (m == null) continue;
+                var mf = r.GetComponent<MeshFilter>(); var mesh = mf != null ? mf.sharedMesh : null;
+                if (mesh != null && mesh.isReadable && (mesh.tangents == null || mesh.tangents.Length == 0)) mesh.RecalculateTangents();   // the bump needs them
+                r.sharedMaterial = m;
+            }
+        }
+        public System.Action<GameObject, int, int> onChunkLoaded;
+        public Renderer SeaRenderer;
+        public GameObject ChunkAt(float x, float z)
+        {
+            int cx = Mathf.FloorToInt(x / World.CHM), cz = Mathf.FloorToInt(z / World.CHM);
+            return chunks.TryGetValue(Key(cx, cz), out var c) ? c.go : null;
+        }
+
+        /// Detects the importer's axis mapping from a chunk near the start position.
+        public void DetectAxes(float x, float z)
+        {
+            int pcx = Mathf.FloorToInt(x / World.CHM), pcz = Mathf.FloorToInt(z / World.CHM);
+            for (int r = 0; r < 4 && !Coords.Detected; r++)
+                for (int dz = -r; dz <= r && !Coords.Detected; dz++)
+                    for (int dx = -r; dx <= r && !Coords.Detected; dx++)
+                    {
+                        var pf = Resources.Load<GameObject>($"World/chunk_{pcx + dx}_{pcz + dz}");
+                        if (pf == null) continue;
+                        var go = Object.Instantiate(pf);
+                        Coords.Detect(go, pcx + dx, pcz + dz, World.CHM);
+                        Object.Destroy(go);
+                    }
+        }
+
+        public void BuildStatic()
+        {
+            var w = GameData.W;
+            float W = World.MW * World.TS, H = World.MH * World.TS;
+            // sea
+            var sea = GameObject.CreatePrimitive(PrimitiveType.Plane); Object.Destroy(sea.GetComponent<Collider>());
+            sea.name = "Sea"; sea.transform.SetParent(root, false);
+            sea.transform.position = Coords.U(W / 2, World.SEAY - .3f, H / 2);
+            sea.transform.localScale = new Vector3(900, 1, 900);
+            sea.GetComponent<Renderer>().sharedMaterial = Mats.Sea; SeaRenderer = sea.GetComponent<Renderer>();
+            sea.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // far ground: the whole map at low detail, seen beyond the streamed chunks
+            var far = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(far.GetComponent<Collider>());
+            far.name = "FarGround"; far.transform.SetParent(root, false);
+            far.transform.position = Coords.U(W / 2, -.25f, H / 2);
+            // the quad faces -Z; lay it flat and orient the texture so north (game -z) is the top of the image
+            far.transform.rotation = Quaternion.LookRotation(Vector3.down, Coords.Dir(-Mathf.PI / 2));
+            far.transform.localScale = new Vector3(W, H, 1);
+            var fr = far.GetComponent<Renderer>(); fr.sharedMaterial = Mats.FarGround; fr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // with the usual glTF mirror (SX = -SZ) the quad's +x already points east; otherwise mirror the texture
+            if (Coords.SX != -Coords.SZ) { fr.material.mainTextureScale = new Vector2(-1, 1); fr.material.mainTextureOffset = new Vector2(1, 0); }
+            // coast walls and flyovers
+            Place("World/coast"); for (int i = 0; i < 4; i++) Place("World/deck_" + i);
+            // landmarks: listed now, loaded by Stream when you get near
+            foreach (var l in w.landmarks) landmarks.Add(new Lm { l = l, none = LmPath(l) == null });
+            WaterTowers.Place(root);
+            PolyProps.Place(root);
+        }
+
+        GameObject Place(string path) => PlaceProc(Resources.Load<GameObject>(path), path);
+        GameObject PlaceProc(GameObject pf, string path)
+        {
+            if (pf == null) return null;
+            var go = Object.Instantiate(pf, root, false);
+            go.name = path.Substring(path.LastIndexOf('/') + 1);
+            foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            return go;
+        }
+
+        // heritage forts and palaces: same placement as the web build (offset, scale, ground plate hidden)
+        GameObject PlaceGlb(LandmarkData l, GameObject pf)
+        {
+            if (pf == null) return null;
+            var g = new GameObject(l.n).transform; g.SetParent(root, false);
+            var inst = Object.Instantiate(pf, g, false).transform;
+            inst.localPosition = Coords.U(-l.ox, -l.y0, -l.oz);
+            g.localScale = Vector3.one * (l.sc > 0 ? l.sc : 1);
+            g.position = Coords.U(l.x, World.WalkY(l.x, l.z) - .02f, l.z);
+            var rs = inst.GetComponentsInChildren<Renderer>();
+            Bounds all = new Bounds(); bool any = false;
+            foreach (var r in rs) { if (!any) { all = r.bounds; any = true; } else all.Encapsulate(r.bounds); }
+            float aw = Mathf.Max(all.size.x, all.size.z);
+            // hide only the model's own ground slab (the map draws the ground). Wide flat meshes higher up are floors the
+            // player walks on (mall upper floors, fort platforms, causeway decks): hiding them left the hero floating.
+            float baseY = g.position.y;
+            foreach (var r in rs)
+            {
+                if (r.name.StartsWith("Interior_")) continue; var b = r.bounds;
+                if (b.size.y < .6f * g.localScale.x && Mathf.Max(b.size.x, b.size.z) > aw * .5f && b.max.y - baseY < .3f) r.enabled = false;
+            }
+            foreach (var c in inst.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            Mats.FoliageFix(inst);
+            var sw =System.Diagnostics.Stopwatch.StartNew();
+            DoorOpenings.Cut(inst.transform);     // open up the walls behind the door leaves while the meshes are readable
+            long tCut = sw.ElapsedMilliseconds; inst.gameObject.AddComponent<LandmarkDoors>();
+            if (sw.ElapsedMilliseconds > 100 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"  {l.n}: door cut {tCut} doors {sw.ElapsedMilliseconds - tCut} ms (renderers {rs.Length})\n");
+            return g.gameObject;
+        }
+
+        public void Stream(float x, float z, bool force)
+        {
+            int rad = DeviceProfile.StreamRadius, pcx = Mathf.FloorToInt(x / World.CHM), pcz = Mathf.FloorToInt(z / World.CHM);
+            int built = 0;
+            for (int r = 0; r <= rad; r++)
+                for (int dz = -r; dz <= r; dz++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != r) continue;
+                        int cx = pcx + dx, cz = pcz + dz;
+                        if (cx < 0 || cz < 0 || cx >= World.NCX || cz >= World.NCZ || dx * dx + dz * dz > rad * rad + 1) continue;
+                        int k = Key(cx, cz);
+                        if (chunks.TryGetValue(k, out var c)) { if (!c.go.activeSelf) c.go.SetActive(true); continue; }
+                        if (!force && built >= 1) continue;
+                        var go = LoadChunk(cx, cz);
+                        if (go == null) continue;
+                        chunks[k] = new Chunk { go = go, cx = cx, cz = cz }; built++;
+                    }
+            int lim = (rad + 1) * (rad + 1) + 1;
+            var drop = new List<int>();
+            foreach (var kv in chunks)
+            {
+                int dx = kv.Value.cx - pcx, dz = kv.Value.cz - pcz, d2 = dx * dx + dz * dz;
+                if (d2 > lim + 6) drop.Add(kv.Key);            // far away: free it
+                else if (d2 > lim) kv.Value.go.SetActive(false);  // just outside: keep it ready
+            }
+            foreach (var k in drop) { Object.Destroy(chunks[k].go); chunks.Remove(k); }
+            // landmarks: load the near ones (in the background, one started per frame; all at once when forced,
+            // e.g. at the start or after a teleport), destroy the far ones and free their textures
+            float near = LoadNear, far = near + LoadSlack; int started = 0;
+            foreach (var e in landmarks)
+            {
+                if (e.none) continue;
+                float dx = e.l.x - x, dz = e.l.z - z, d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (e.go != null)
+                {
+                    if (d > far) { Object.Destroy(e.go); e.go = null; unloadPending = true; }
+                    continue;
+                }
+                if (d > near) { e.req = null; continue; }                       // drove away before it finished loading
+                if (force) { LoadNow(e); continue; }
+                if (e.req == null) { if (started < 1) { e.req = Resources.LoadAsync<GameObject>(LmPath(e.l)); e.reqT = Time.realtimeSinceStartup; e.reqWorst = 0; started++; } }
+                else if (e.req.isDone)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew(); e.go = Spawn(e, e.req.asset as GameObject); e.req = null;
+                    LogLoad(e.l.n, Time.realtimeSinceStartup - e.reqT, e.reqWorst, sw.ElapsedMilliseconds);
+                }
+                else e.reqWorst = Mathf.Max(e.reqWorst, Time.unscaledDeltaTime);
+            }
+            // Freeing the textures of destroyed landmarks (UnloadUnusedAssets) stops the game while it scans every object:
+            // a few seconds in the editor. Do it only when memory is actually getting full, or at most every 90 s.
+            if (unloadPending && Time.unscaledTime >= nextUnload)
+            {
+                long budget = (DeviceProfile.Touch ? 900L : 1600L) * 1048576;
+                bool full = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() > budget;
+                if (full || Time.unscaledTime >= lastUnload + 90f)
+                {
+                    unloadPending = false; lastUnload = Time.unscaledTime; nextUnload = Time.unscaledTime + 8f;
+                    Resources.UnloadUnusedAssets();
+                }
+                else nextUnload = Time.unscaledTime + 4f;
+            }
+        }
+
+        // one line per streamed landmark: seconds from request to ready, the worst frame while it loaded, ms to set it up
+        static void LogLoad(string n, float secs, float worst, long spawnMs)
+        {
+            if (!Application.isEditor) return;
+            var p = System.IO.Path.Combine(Application.dataPath, "..", "Logs", "stream.csv");
+            if (!System.IO.File.Exists(p)) System.IO.File.WriteAllText(p, "time,landmark,load_s,worst_frame_ms,spawn_ms\n");
+            System.IO.File.AppendAllText(p, $"{Time.realtimeSinceStartup:0},{n.Replace(",", " ")},{secs:0.00},{worst * 1000:0},{spawnMs}\n");
+        }
+
+        /// How many landmark models are in memory now (for the stats overlay / debugging).
+        public int LandmarksLoaded { get { int n = 0; foreach (var e in landmarks) if (e.go != null) n++; return n; } }
+    }
+
+    /// Materials created by the editor setup (Resources/Materials), with run-time fallbacks.
+    public static class Mats
+    {
+        static Material sea, far, nav;
+        static readonly Dictionary<int, Material> solids = new Dictionary<int, Material>();
+        static Shader Unlit => Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+        /// Foliage cards (alpha-tested leaf textures, mostly transparent): mipmaps average their alpha down, so at the glTF
+        /// cutoff of 0.5 whole canopies vanish a few metres away. Returns a copy with a low cutoff (cached); other
+        /// materials come back unchanged.
+        static readonly Dictionary<Material, Material> foliage = new Dictionary<Material, Material>();
+        public static Material Foliage(Material m)
+        {
+            if (m == null || !m.IsKeywordEnabled("_ALPHATEST_ON")) return m;
+            if (foliage.TryGetValue(m, out var f) && f) return f;
+            f = new Material(m) { name = m.name + " (foliage)" };
+            if (f.HasProperty("alphaCutoff")) f.SetFloat("alphaCutoff", .12f);
+            if (f.HasProperty("_Cutoff")) f.SetFloat("_Cutoff", .12f);
+            if (f.HasProperty("_AlphaClipThreshold")) f.SetFloat("_AlphaClipThreshold", .12f);
+            foliage[m] = f; return f;
+        }
+        public static void FoliageFix(Transform root)
+        {
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var ms = r.sharedMaterials; bool ch = false;
+                for (int i = 0; i < ms.Length; i++) { var f = Foliage(ms[i]); if (f != ms[i]) { ms[i] = f; ch = true; } }
+                if (ch) r.sharedMaterials = ms;
+            }
+        }
+        /// Plain lit colour (cached per colour).
+        public static Material Solid(Color c)
+        {
+            int k = (Mathf.RoundToInt(c.r * 255) << 16) | (Mathf.RoundToInt(c.g * 255) << 8) | Mathf.RoundToInt(c.b * 255);
+            if (solids.TryGetValue(k, out var m) && m) return m;
+            var bas = Resources.Load<Material>("Materials/Solid");
+            m = bas ? new Material(bas) : new Material(Lit);
+            VehicleFactory.SetColour(m, c); if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", .35f);
+            solids[k] = m; return m;
+        }
+        static Material groundBase; static bool groundTried;
+        static readonly Dictionary<Texture, Material> grounds = new Dictionary<Texture, Material>();
+        /// Ground material (Resources/Materials/Ground: URP Lit with the asphalt detail maps) showing `src`'s baked map.
+        public static Material Ground(Material src)
+        {
+            Texture t = src.HasProperty("baseColorTexture") ? src.GetTexture("baseColorTexture") : src.HasProperty("_BaseMap") ? src.GetTexture("_BaseMap") : null;
+            if (t == null) return null;
+            if (grounds.TryGetValue(t, out var m) && m) return m;
+            if (!groundTried)
+            {
+                groundTried = true; var asset = Resources.Load<Material>("Materials/Ground");
+                if (asset != null)
+                {
+                    groundBase = new Material(asset);          // a copy: changing the asset in the editor would save it
+                    var da = Resources.Load<Texture2D>("World/ground_detail"); var dn = Resources.Load<Texture2D>("World/ground_detail_n");
+                    if (da != null) { groundBase.SetTexture("_DetailAlbedoMap", da); groundBase.EnableKeyword("_DETAIL_MULX2"); }
+                    if (dn != null) { groundBase.SetTexture("_DetailNormalMap", dn); groundBase.EnableKeyword("_NORMALMAP"); }
+                    groundBase.SetTextureScale("_DetailAlbedoMap", new Vector2(53.3f, 53.3f));
+                    groundBase.SetFloat("_DetailAlbedoMapScale", 1f); groundBase.SetFloat("_DetailNormalMapScale", .9f);
+                    Debug.Log("[Khaleej] ground detail: albedo " + (da != null) + ", normal " + (dn != null) + ", shader " + groundBase.shader.name);
+                }
+            }
+            if (groundBase == null) return null;
+            m = new Material(groundBase) { name = "Ground " + t.name };
+            m.SetTexture("_BaseMap", t);
+            if (src.HasProperty("baseColorTexture_ST")) { var st = src.GetVector("baseColorTexture_ST"); m.SetTextureScale("_BaseMap", new Vector2(st.x, st.y)); m.SetTextureOffset("_BaseMap", new Vector2(st.z, st.w)); }
+            t.anisoLevel = 8;                       // the ground is seen at a grazing angle
+            grounds[t] = m; return m;
+        }
+        /// Unlit colour that can be changed at run time (strobes, lamps).
+        /// Shared unlit colour, one per colour (activities asked for a fresh one per marker and never freed them).
+        /// Never recolour what this returns: use EmitNew for a material you change (police strobes).
+        static readonly Dictionary<int, Material> emits = new Dictionary<int, Material>();
+        public static Material Emit(Color c)
+        {
+            int k = (Mathf.RoundToInt(c.r * 255) << 16) | (Mathf.RoundToInt(c.g * 255) << 8) | Mathf.RoundToInt(c.b * 255);
+            if (emits.TryGetValue(k, out var m) && m) return m;
+            return emits[k] = EmitNew(c);
+        }
+        public static Material EmitNew(Color c)
+        {
+            var bas = Resources.Load<Material>("Materials/Emit");
+            var m = bas ? new Material(bas) : new Material(Unlit);
+            VehicleFactory.SetColour(m, c); return m;
+        }
+        /// Additive glow (neon underglow, light pools).
+        public static Material Glow(Color c)
+        {
+            var bas = Resources.Load<Material>("Materials/Glow");
+            Material m;
+            if (bas) m = new Material(bas);
+            else
+            {
+                m = new Material(Unlit);
+                if (m.HasProperty("_Surface")) { m.SetFloat("_Surface", 1); m.SetFloat("_Blend", 2); m.SetFloat("_SrcBlend", 1); m.SetFloat("_DstBlend", 1); m.SetFloat("_ZWrite", 0); m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.renderQueue = 3000; m.SetOverrideTag("RenderType", "Transparent"); }
+            }
+            VehicleFactory.SetColour(m, c * .75f); return m;
+        }
+        /// Unlit alpha-blended colour (dust, smoke, clouds, contrails). Alpha comes from the colour or the texture.
+        public static Material Fade(Color c, Texture tex = null)
+        {
+            var bas = Resources.Load<Material>("Materials/Fade");
+            Material m;
+            if (bas) m = new Material(bas);
+            else
+            {
+                m = new Material(Unlit);
+                if (m.HasProperty("_Surface")) { m.SetFloat("_Surface", 1); m.SetFloat("_Blend", 0); m.SetFloat("_SrcBlend", 5); m.SetFloat("_DstBlend", 10); m.SetFloat("_ZWrite", 0); m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.renderQueue = 3000; m.SetOverrideTag("RenderType", "Transparent"); }
+            }
+            if (tex) { if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex); else m.mainTexture = tex; }
+            VehicleFactory.SetColour(m, c); if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c); else m.color = c;
+            return m;
+        }
+        public static Material NavRoute
+        {
+            get
+            {
+                if (nav) return nav;
+                nav = Resources.Load<Material>("Materials/NavRoute");
+                if (!nav) { var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color"); nav = new Material(sh); VehicleFactory.SetColour(nav, GameData.Hex(0x4285f4)); }
+                return nav;
+            }
+        }
+        static Shader Lit => Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        public static Material Sea
+        {
+            get
+            {
+                if (sea) return sea;
+                sea = Resources.Load<Material>("Materials/Sea");
+                if (!sea) { sea = new Material(Lit); VehicleFactory.SetColour(sea, GameData.Hex(0x165f88)); if (sea.HasProperty("_Smoothness")) sea.SetFloat("_Smoothness", .85f); }
+                return sea;
+            }
+        }
+        public static Material FarGround
+        {
+            get
+            {
+                if (far) return far;
+                far = Resources.Load<Material>("Materials/FarGround");
+                if (!far)
+                {
+                    far = new Material(Lit);
+                    var t = Resources.Load<Texture2D>("World/farground");
+                    if (far.HasProperty("_BaseMap")) far.SetTexture("_BaseMap", t); else far.mainTexture = t;
+                    if (far.HasProperty("_AlphaClip")) { far.SetFloat("_AlphaClip", 1); far.SetFloat("_Cutoff", .5f); far.EnableKeyword("_ALPHATEST_ON"); }
+                    if (far.HasProperty("_Smoothness")) far.SetFloat("_Smoothness", 0);
+                }
+                return far;
+            }
+        }
+    }
+}

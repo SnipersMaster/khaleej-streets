@@ -8,7 +8,7 @@ namespace Khaleej
 {
     public class HeliFlight : MiniGame
     {
-        public static readonly Vector2 Pad0 = new Vector2(3400, 700);       // Muscat heliport
+        public static readonly Vector2 Pad0 = new Vector2(4845, 2125);       // Muscat heliport
         public override bool OwnCamera => true; public override bool HidePlayer => true;
         public override string ActLabel => "Down"; public override string BrakeLabel => "Up"; public override string LeaveLabel => "Quit";
 
@@ -44,7 +44,7 @@ namespace Khaleej
             r = 6;
             if (padRoot != null) return padCache;
             var lm = System.Array.Find(GameData.W.landmarks, l => l.n == "Burj Al Arab");
-            Vector2 c = lm != null ? new Vector2(lm.x, lm.z) : new Vector2(2775, 705);
+            Vector2 c = lm != null ? new Vector2(lm.x, lm.z) : new Vector2(5075, 775);
             float top = 60, half = 12;
             var go = GameManager.I.world.LandmarkObject("Burj Al Arab");
             if (go != null)

@@ -1,4 +1,4 @@
-﻿// Muttrah Cable Car (Muttrah Teleferik): the gondola cabins running on the two lines of the Mutrah cable car model
+// Muttrah Cable Car (Muttrah Teleferik): the gondola cabins running on the two lines of the Mutrah cable car model
 // (Gulf_Landmarks/scripts/mut_cablecar.py builds the stations, pylons and ropes; the rope lines below must match its
 // LINES, GAUGE, SAG and STEP). Line 1: Port Station -> Mountain Station, 10 cabins. Line 2: Mountain Station ->
 // Hay Al Ward over Riyam, 6 cabins. CableRide is the ride itself, started from the stations (Activities, "cable").
@@ -13,18 +13,18 @@ namespace Khaleej
         public const float Hang = 5.4f, Deck = 42f;
         public static readonly Vector3[][] Lines =
         {
-            new[] { new Vector3(3447, 5.6f, 618), new Vector3(3490, 26, 638), new Vector3(3544, 38, 649), new Vector3(3591, Deck + 5.6f, 657) },
-            new[] { new Vector3(3594, Deck + 5.6f, 647), new Vector3(3594, 30, 572), new Vector3(3591, 5.6f, 488) },
+            new[] { new Vector3(5427, 5.6f, 2428), new Vector3(5470, 26, 2448), new Vector3(5524, 38, 2459), new Vector3(5571, Deck + 5.6f, 2467) },
+            new[] { new Vector3(5574, Deck + 5.6f, 2457), new Vector3(5574, 30, 2382), new Vector3(5571, 5.6f, 2298) },
         };
         static readonly int[] Cabins = { 10, 6 };
-        public static readonly Vector2 Centre = new Vector2(3520, 590);
+        public static readonly Vector2 Centre = new Vector2(5500, 2400);
 
         /// Where you stand to board at each station, and the floor height there: Port, Mountain, Hay Al Ward.
         public static readonly (string n, string ar, Vector2 p, float y)[] Stations =
         {
-            ("Muttrah Cable Car · Port Station", "تلفريك مطرح", new Vector2(3446, 613), .15f),
-            ("Muttrah Cable Car · Mountain Station", "تلفريك مطرح", new Vector2(3590, 650), Deck),
-            ("Muttrah Cable Car · Hay Al Ward", "تلفريك مطرح", new Vector2(3586, 490), .15f),
+            ("Muttrah Cable Car · Port Station", "تلفريك مطرح", new Vector2(5426, 2423), .15f),
+            ("Muttrah Cable Car · Mountain Station", "تلفريك مطرح", new Vector2(5570, 2460), Deck),
+            ("Muttrah Cable Car · Hay Al Ward", "تلفريك مطرح", new Vector2(5566, 2300), .15f),
         };
 
         /// One side of a line: rope samples offset `off` to the left of travel (game coords: x, height, z).

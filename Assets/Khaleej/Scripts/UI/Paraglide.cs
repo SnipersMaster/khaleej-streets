@@ -1,4 +1,4 @@
-﻿// Paragliding off Jebel Shams (جبل شمس): a shuttle takes you up to the launch ramp on the rim, then
+// Paragliding off Jebel Shams (جبل شمس): a shuttle takes you up to the launch ramp on the rim, then
 // you fly the wing down towards Muscat. Steer left/right, pull the brakes (Brake / Space) to slow
 // down and sink less, push the speed bar (Shift / Speed) to go faster but sink more. Circle in the
 // thermals (look for the birds) to climb, fly through the rings, and land on the target on the beach.
@@ -9,7 +9,7 @@ namespace Khaleej
 {
     public class Paraglide : MiniGame
     {
-        public static readonly Vector2 Launch = new Vector2(3215, 965), Base = new Vector2(3215, 1018), Target = new Vector2(3415, 690);
+        public static readonly Vector2 Launch = new Vector2(5065, 1605), Base = new Vector2(5065, 1658), Target = new Vector2(5265, 1330);
         public const float LaunchY = 46;
         public override bool OwnCamera => true; public override bool HidePlayer => true;
         public override string ActLabel => null; public override string BrakeLabel => "Brakes"; public override string LeaveLabel => "Quit";
@@ -25,7 +25,7 @@ namespace Khaleej
             // launch ramp on the rim
             Box(root, Coords.U(Launch.x, LaunchY - .5f, Launch.y), Quaternion.LookRotation(Coords.U(1, 0, -1.3f).normalized), new Vector3(5, .3f, 12), new Color(.55f, .42f, .28f));
             // thermals between the mountain and the coast, each with circling birds
-            Vector2[] tp = { new Vector2(3260, 900), new Vector2(3310, 820), new Vector2(3355, 760), new Vector2(3285, 760) };
+            Vector2[] tp = { new Vector2(5110, 1540), new Vector2(5160, 1460), new Vector2(5205, 1400), new Vector2(5135, 1400) };
             foreach (var p in tp)
             {
                 var th = new Thermal { p = p, r = 13, lift = Rng.MR(2.6f, 3.6f) };
@@ -33,7 +33,7 @@ namespace Khaleej
                 thermals.Add(th);
             }
             // rings on the way down
-            (Vector2 p, float y)[] rp = { (new Vector2(3250, 925), 40), (new Vector2(3300, 860), 34), (new Vector2(3345, 800), 30), (new Vector2(3375, 745), 20), (new Vector2(3400, 712), 10) };
+            (Vector2 p, float y)[] rp = { (new Vector2(5100, 1565), 40), (new Vector2(5150, 1500), 34), (new Vector2(5195, 1440), 30), (new Vector2(5225, 1385), 20), (new Vector2(5250, 1352), 10) };
             foreach (var r in rp)
             {
                 var ring = Box(root, Coords.U(r.p.x, r.y, r.p.y), Quaternion.identity, new Vector3(9, .25f, 9), new Color(1, .8f, .2f), PrimitiveType.Cylinder);

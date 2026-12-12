@@ -33,8 +33,8 @@ namespace Khaleej
 
         static bool KhareefSeason { get { int m = DateTime.Now.Month; return m >= 6 && m <= 9; } }
         static bool WinterSeason { get { int m = DateTime.Now.Month; return m >= 11 || m <= 3; } }
-        static bool InDhofar(float x, float z) => Rng.Dist(x, z, 2680, 1640) < 330;
-        static bool InDesert(float x, float z) => World.CityAt(x, z) < 0 && (Rng.Dist(x, z, 1900, 1500) < 520 || Rng.Dist(x, z, 1300, 600) < 300);
+        static bool InDhofar(float x, float z) => Rng.Dist(x, z, 3800, 2870) < 420;
+        static bool InDesert(float x, float z) => World.CityAt(x, z) < 0 && (Rng.Dist(x, z, 2550, 2450) < 700 || Rng.Dist(x, z, 1700, 1000) < 420);
 
         static Kind Roll(GameManager g)
         {

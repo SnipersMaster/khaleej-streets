@@ -1,4 +1,4 @@
-﻿// Living world extras (port of initBirds / initPlanes / initClouds / hdFoxes / hdHorses / hdAnimalHits / lampTick):
+// Living world extras (port of initBirds / initPlanes / initClouds / hdFoxes / hdHorses / hdAnimalHits / lampTick):
 // flamingo and stork flocks, airliners with nav lights and contrails, two drifting cloud decks, desert foxes,
 // Arabian horse herds at the oases, and street lamps that light up at night.
 using System.Collections.Generic;
@@ -35,7 +35,7 @@ namespace Khaleej
         class Bird { public Transform t; public Vector3 off; }
         class Flock { public List<Bird> birds = new List<Bird>(); public float u, spd, cx, cz; public Vector3[] path; public float len; }
         readonly List<Flock> flocks = new List<Flock>();
-        static readonly Vector2 Hikman = new Vector2(3470, 1400);      // the Barr Al Hikman mudflats: the first (flamingo) flock wheels low over them
+        static readonly Vector2 Hikman = new Vector2(5182.5f, 2952.5f);      // the Barr Al Hikman mudflats: the first (flamingo) flock wheels low over them
         void InitBirds()
         {
             var src = new Dictionary<string, GameObject> { { "flamingo", Resources.Load<GameObject>("Animals/flamingo") }, { "stork", Resources.Load<GameObject>("Animals/stork") } };
