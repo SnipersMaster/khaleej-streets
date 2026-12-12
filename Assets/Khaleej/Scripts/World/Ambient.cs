@@ -23,18 +23,19 @@ namespace Khaleej
         public Ambient()
         {
             root = new GameObject("Ambient").transform;
-            InitBirds(); InitPlanes(); InitClouds(); InitFoxes(); InitHorses(); InitGrazers(); InitLamps(); InitProps();
+            InitBirds(); InitPlanes(); InitClouds(); InitFoxes(); InitHorses(); InitGrazers(); InitLamps(); InitProps(); Blowholes.Init(root);
         }
 
         public void Tick(float dt)
         {
-            var d = G.day; BirdsTick(dt, d.NightK); PlanesTick(dt, d.DayK, d.NightK); CloudsTick(dt, d.DayK, d.Dusk); FoxesTick(dt); HorsesTick(dt); GrazersTick(dt); AnimalHits(); LampTick(d.NightK); PropsTick();
+            var d = G.day; BirdsTick(dt, d.NightK); PlanesTick(dt, d.DayK, d.NightK); CloudsTick(dt, d.DayK, d.Dusk); FoxesTick(dt); HorsesTick(dt); GrazersTick(dt); AnimalHits(); LampTick(d.NightK); PropsTick(); Blowholes.Tick(dt, G.Focus);
         }
 
         // ---------------- birds ----------------
         class Bird { public Transform t; public Vector3 off; }
         class Flock { public List<Bird> birds = new List<Bird>(); public float u, spd, cx, cz; public Vector3[] path; public float len; }
         readonly List<Flock> flocks = new List<Flock>();
+        static readonly Vector2 Hikman = new Vector2(3470, 1400);      // the Barr Al Hikman mudflats: the first (flamingo) flock wheels low over them
         void InitBirds()
         {
             var src = new Dictionary<string, GameObject> { { "flamingo", Resources.Load<GameObject>("Animals/flamingo") }, { "stork", Resources.Load<GameObject>("Animals/stork") } };
@@ -69,7 +70,9 @@ namespace Khaleej
             var T0 = G.Focus; bool vis = night < .65f;
             foreach (var fl in flocks)
             {
-                if (fl.path == null || Rng.Dist(fl.cx, fl.cz, T0.x, T0.y) > 620) { float a = Random.value * Mathf.PI * 2, r = 120 + Random.value * 260; FlockPath(fl, T0.x + Mathf.Cos(a) * r, T0.y + Mathf.Sin(a) * r); }
+                bool hik = fl == flocks[0] && Rng.Dist(Hikman.x, Hikman.y, T0.x, T0.y) < 400;
+                if (hik && (fl.path == null || Rng.Dist(fl.cx, fl.cz, Hikman.x, Hikman.y) > 1)) { FlockPath(fl, Hikman.x, Hikman.y); for (int i = 0; i < 7; i++) { fl.path[i].x = Hikman.x + (fl.path[i].x - Hikman.x) * .45f; fl.path[i].z = Hikman.y + (fl.path[i].z - Hikman.y) * .45f; fl.path[i].y = 4 + i % 3 * 2.5f; } }
+                else if (fl.path == null || (!hik && Rng.Dist(fl.cx, fl.cz, T0.x, T0.y) > 620)) { float a = Random.value * Mathf.PI * 2, r = 120 + Random.value * 260; FlockPath(fl, T0.x + Mathf.Cos(a) * r, T0.y + Mathf.Sin(a) * r); }
                 fl.u = (fl.u + dt * fl.spd / fl.len) % 1;
                 var p = Cat(fl.path, fl.u); var tg = (Cat(fl.path, fl.u + .002f) - p).normalized; var ah = (Cat(fl.path, fl.u + .012f) - Cat(fl.path, fl.u + .01f)).normalized;
                 float turn = Mathf.Atan2(tg.x * ah.z - tg.z * ah.x, tg.x * ah.x + tg.z * ah.z);

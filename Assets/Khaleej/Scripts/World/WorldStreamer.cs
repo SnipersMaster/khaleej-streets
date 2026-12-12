@@ -1,4 +1,4 @@
-﻿// Streams the exported 160 m world chunks and the landmark models around the camera, and places the sea,
+// Streams the exported 160 m world chunks and the landmark models around the camera, and places the sea,
 // the far ground, the coast and the flyovers.
 using System.Collections.Generic;
 using UnityEngine;
@@ -178,7 +178,8 @@ namespace Khaleej
                 if (b.size.y < .6f * g.localScale.x && Mathf.Max(b.size.x, b.size.z) > aw * .5f && b.max.y - baseY < .3f) r.enabled = false;
             }
             foreach (var c in inst.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Mats.FoliageFix(inst);
+            var sw =System.Diagnostics.Stopwatch.StartNew();
             DoorOpenings.Cut(inst.transform);     // open up the walls behind the door leaves while the meshes are readable
             long tCut = sw.ElapsedMilliseconds; inst.gameObject.AddComponent<LandmarkDoors>();
             if (sw.ElapsedMilliseconds > 100 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"  {l.n}: door cut {tCut} doors {sw.ElapsedMilliseconds - tCut} ms (renderers {rs.Length})\n");
@@ -268,6 +269,29 @@ namespace Khaleej
         static Material sea, far, nav;
         static readonly Dictionary<int, Material> solids = new Dictionary<int, Material>();
         static Shader Unlit => Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+        /// Foliage cards (alpha-tested leaf textures, mostly transparent): mipmaps average their alpha down, so at the glTF
+        /// cutoff of 0.5 whole canopies vanish a few metres away. Returns a copy with a low cutoff (cached); other
+        /// materials come back unchanged.
+        static readonly Dictionary<Material, Material> foliage = new Dictionary<Material, Material>();
+        public static Material Foliage(Material m)
+        {
+            if (m == null || !m.IsKeywordEnabled("_ALPHATEST_ON")) return m;
+            if (foliage.TryGetValue(m, out var f) && f) return f;
+            f = new Material(m) { name = m.name + " (foliage)" };
+            if (f.HasProperty("alphaCutoff")) f.SetFloat("alphaCutoff", .12f);
+            if (f.HasProperty("_Cutoff")) f.SetFloat("_Cutoff", .12f);
+            if (f.HasProperty("_AlphaClipThreshold")) f.SetFloat("_AlphaClipThreshold", .12f);
+            foliage[m] = f; return f;
+        }
+        public static void FoliageFix(Transform root)
+        {
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var ms = r.sharedMaterials; bool ch = false;
+                for (int i = 0; i < ms.Length; i++) { var f = Foliage(ms[i]); if (f != ms[i]) { ms[i] = f; ch = true; } }
+                if (ch) r.sharedMaterials = ms;
+            }
+        }
         /// Plain lit colour (cached per colour).
         public static Material Solid(Color c)
         {

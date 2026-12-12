@@ -1,4 +1,4 @@
-﻿// Khaleej Streets for Unity.
+// Khaleej Streets for Unity.
 // Put this on one GameObject in the scene (the editor setup does it for you: Khaleej > Open game scene).
 using System;
 using System.Collections.Generic;
@@ -77,7 +77,7 @@ namespace Khaleej
             var st = GameData.W.start;
 
             world = new WorldStreamer();
-            sf = new StreetFurniture(); world.onChunkLoaded = (go, cx, cz) => sf.OnChunkLoaded(go, cx, cz);
+            sf = new StreetFurniture(); world.onChunkLoaded = (go, cx, cz) => { CityRestyle.OnChunk(go, cx, cz); sf.OnChunkLoaded(go, cx, cz); };
             world.DetectAxes(st.x, st.z);
             world.BuildStatic();
             skyWater = new SkyWater(world.SeaRenderer);
@@ -189,6 +189,7 @@ namespace Khaleej
             if (!frozen && Time.frameCount % 10 == 0) PickLitCars(night);
             foreach (var c in traffic.cars) { c.Sync(frozen ? 0 : dt); c.Lights(night && !c.dead && (c == playerCar || litCars.Contains(c))); }
             LandmarkInterior.Tick();
+            Flora.Draw(Focus);
             LandmarkFloors.Tick(this, Time.deltaTime);
             signals?.Tick();
             peds.SyncAll(frozen ? 0 : dt);

@@ -1,4 +1,4 @@
-﻿// Benchmark: every 2 s a line in Logs/bench.csv (builds: persistentDataPath/bench.csv) with frame times and memory,
+// Benchmark: every 2 s a line in Logs/bench.csv (builds: persistentDataPath/bench.csv) with frame times and memory,
 // and F9 starts a tour that drops the hero in every city in turn (25 s each), so streaming is stressed the same way
 // every run. Written to find what froze the whole PC: compare the "reserved" column with the RAM the PC has.
 using System.Globalization;
@@ -14,7 +14,7 @@ namespace Khaleej
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot() { var g = new GameObject("Bench") { hideFlags = HideFlags.HideAndDontSave }; DontDestroyOnLoad(g); g.AddComponent<Bench>(); }
 
-        string path; float t, win; int frames; float worst; long lastReserved; int stage = -1; float stageT; float rbT; int benchFuel, benchRoom, benchLm, benchDoor, benchTower, benchAct, benchMut;
+        string path; float t, win; int frames; float worst; long lastReserved; int stage = -1; float stageT; float rbT; int benchFuel, benchRoom, benchLm, benchDoor, benchTower, benchAct, benchMut, benchOm;
         readonly StringBuilder sb = new StringBuilder();
 
         void Start()
@@ -97,10 +97,20 @@ namespace Khaleej
                 }
             }
             // F1 (editor only, on foot): the next Mutrah viewpoint (cable car Port Station, corniche, souq, fort steps, roundabout, Riyam, the port pier)
-            if (GameInput.KeyDown(KeyCode.F1) && g != null && g.playerCar == null)
+            bool shiftDown = GameInput.KeyHeld(KeyCode.LeftShift) || GameInput.KeyHeld(KeyCode.RightShift);
+            // Shift+F1 (editor only, on foot): the next of the new Oman sites (Harat Al Aqar gate, Sohar corniche, Jabal Al
+            // Akhdar village, Diana's Point, Barr Al Hikman camp, Ad Dimaniyat cove, Al Mughsail beach, Mughsail blowholes, Mutrah ferry pier); stands on the real surface
+            if (shiftDown && GameInput.KeyDown(KeyCode.F1) && g != null && g.playerCar == null)
+            {
+                Vector2[] op = { new Vector2(3395, 1160), new Vector2(3338, 425), new Vector2(3260, 1290), new Vector2(3318, 1377.5f), new Vector2(3388, 1365), new Vector2(3554, 324), new Vector2(2445, 1873), new Vector2(2397, 1889), new Vector2(3446, 452), new Vector2(3470, 738), new Vector2(3583, 902), new Vector2(3312, 1221), new Vector2(3091, 1300), new Vector2(3172, 1498), new Vector2(2900, 1232) };
+                float[] oa = { 0, 0, Mathf.PI / 2, Mathf.PI * .9f, Mathf.PI / 4, -Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, -Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2 };
+                int k = benchOm++ % op.Length; g.player.x = op[k].x; g.player.z = op[k].y; g.player.ey = World.ElevAt(op[k].x, op[k].y); g.player.a = oa[k]; g.rig.camYaw = oa[k];
+                Debug.Log("[Khaleej] bench: Oman site " + k + " ey " + g.player.ey.ToString("0.00"));
+            }
+            else if (GameInput.KeyDown(KeyCode.F1) && g != null && g.playerCar == null)
             {
                 Vector3[] mp = { new Vector3(3450, 0, 614), new Vector3(3528, 0, 572), new Vector3(3534.5f, 0, 600), new Vector3(3540, 0, 718), new Vector3(3470, 0, 626), new Vector3(3570, 0, 556), new Vector3(3446, 0, 450) };
-                float[] ma = { 0, Mathf.PI, Mathf.PI / 2, -Mathf.PI / 2, -Mathf.PI / 2, -Mathf.PI / 2, -Mathf.PI / 2 };
+                float[] ma = { 0, Mathf.PI, Mathf.PI / 2, -Mathf.PI / 2, -Mathf.PI / 2, -Mathf.PI / 2, -Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2, Mathf.PI / 2 };
                 int k = benchMut++ % mp.Length; g.player.x = mp[k].x; g.player.z = mp[k].z; g.player.ey = World.WalkY(mp[k].x, mp[k].z); g.player.a = ma[k]; g.rig.camYaw = ma[k];
                 Debug.Log("[Khaleej] bench: Mutrah viewpoint " + k);
             }

@@ -1,0 +1,145 @@
+fileFormatVersion: 2
+guid: 0052d927622c6f94dac2d6d3f3adf0b3
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: 715df9372183c47e389bb6e19fbc3b52, type: 3}
+  editorImportSettings:
+    generateSecondaryUVSet: 0
+  importSettings:
+    nodeNameMethod: 1
+    animationMethod: 2
+    generateMipMaps: 1
+    texturesReadable: 0
+    defaultMinFilterMode: 9729
+    defaultMagFilterMode: 9729
+    anisotropicFilterLevel: 1
+  instantiationSettings:
+    mask: -1
+    layer: 0
+    skinUpdateWhenOffscreen: 1
+    lightIntensityFactor: 1
+    sceneObjectCreation: 2
+  assetDependencies:
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\0e4558eec68724d0.jpg
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\0e4558eec68724d0.jpg
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\28948561f86f5e90.jpg
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\28948561f86f5e90.jpg
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\7c6955f34afd0229.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\7c6955f34afd0229.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\e390b41a643d0f5d.jpg
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\e390b41a643d0f5d.jpg
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\6372a1410008b3ba.jpg
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\6372a1410008b3ba.jpg
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\da8283d7ca8648a9.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\da8283d7ca8648a9.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\6541501d4031f959.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\6541501d4031f959.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\408ef61194fd6372.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\408ef61194fd6372.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\b1e52632dd27fff7.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\b1e52632dd27fff7.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\6f1ed0b8419823e5.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\6f1ed0b8419823e5.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\17b856e152f3b0c6.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\17b856e152f3b0c6.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\d2b7c9a19509487c.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\d2b7c9a19509487c.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\7c1d201c47f3ff7c.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\7c1d201c47f3ff7c.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\adb4acdfc18afb51.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\adb4acdfc18afb51.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\aa87585dd5bbf815.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\aa87585dd5bbf815.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\759dc1cc05e35127.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\759dc1cc05e35127.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\8a9174164c7b0181.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\8a9174164c7b0181.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\3740815392a23e33.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\3740815392a23e33.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\5807f7044dc5d078.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\5807f7044dc5d078.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\4195cf509db3d020.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\4195cf509db3d020.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\b6c0bb62fee3f3f4.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\b6c0bb62fee3f3f4.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\af01fc41e7d61add.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\af01fc41e7d61add.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\8e1dda78f8347d7a.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\8e1dda78f8347d7a.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\93f24a26ef19a37e.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\93f24a26ef19a37e.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\e28eb9ce9f00365f.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\e28eb9ce9f00365f.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\cb4ec00ae6693081.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\cb4ec00ae6693081.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\e7a1439f0c4b927e.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\e7a1439f0c4b927e.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\e27f29e0af2dedb9.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\e27f29e0af2dedb9.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\874fcdb0bf8cdbab.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\874fcdb0bf8cdbab.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\a1a1f0047c93e33e.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\a1a1f0047c93e33e.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\e27f29e0af2dedb9.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\e27f29e0af2dedb9.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\b663c05cb36859e3.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\b663c05cb36859e3.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\27de2a9233b472e1.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\27de2a9233b472e1.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\f20829361e961a61.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\f20829361e961a61.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\6e2a5d4be9b176e2.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\6e2a5d4be9b176e2.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\a4f0f835ae7fe019.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\a4f0f835ae7fe019.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\fb41ec00bf0a4913.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\fb41ec00bf0a4913.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\88ed0b25dc9ab052.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\88ed0b25dc9ab052.png
+  - type: 0
+    originalUri: Assets\Khaleej\Resources\Landmarks\tex\016d5af139d1e9f9.png
+    assetPath: Assets\Khaleej\Resources\Landmarks\tex\016d5af139d1e9f9.png
+  reportItems: []

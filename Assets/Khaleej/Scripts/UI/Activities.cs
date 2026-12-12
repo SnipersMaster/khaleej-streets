@@ -1,4 +1,4 @@
-﻿// Side missions & open-world activities (port of the web build's ACTS: Tal'ah dune climb, Tafheet drift trial,
+// Side missions & open-world activities (port of the web build's ACTS: Tal'ah dune climb, Tafheet drift trial,
 // late-night karak runs, the Sanayia chop-shop + 350 km/h speed trap, Wadi rescue and the falconry camp).
 using System;
 using System.Collections.Generic;
@@ -84,6 +84,8 @@ namespace Khaleej
             acts.Add(new ActPoint { k = "heli", x = HeliFlight.Pad0.x - 12, z = HeliFlight.Pad0.y, n = "Muscat heliport", ar = "مهبط المروحيات", col = 0x34495e });
             // the Muttrah cable car: board at any of its three stations
             foreach (var st in CableCar.Stations) acts.Add(new ActPoint { k = "cable", x = st.p.x, z = st.p.y, n = st.n, ar = st.ar, col = 0xc0392b });
+            // the boat to the Ad Dimaniyat Islands reserve: from the pier at Port Sultan Qaboos, and back from the island jetty
+            foreach (var fp in Ferry) acts.Add(new ActPoint { k = "ferry", x = fp.p.x, z = fp.p.y, n = fp.n, ar = fp.ar, col = 0x1abc9c });
             // a shisha lounge in every city
             foreach (var lv in Lounges.All) acts.Add(new ActPoint { k = "lounge", x = lv.x, z = lv.z, n = lv.n, ar = lv.ar, col = 0x8e3b6e });
             // ATV and buggy sand drags in the big sand deserts
@@ -106,6 +108,12 @@ namespace Khaleej
                     q.rotation = Coords.Heading(Mathf.Atan2(DUNE.z - z, DUNE.x - x)); crowd.Add(q);
                 }
         }
+        /// the two ends of the reserve boat: where you board (p), where a boat from the other end puts you ashore (land), the way you face
+        public static readonly (string n, string ar, string dest, Vector2 p, Vector2 land, float face)[] Ferry =
+        {
+            ("Ad Dimaniyat Islands boat", "جزر الديمانيات", "Port Sultan Qaboos · Mutrah", new Vector2(3446, 444), new Vector2(3446, 449), Mathf.PI / 2),
+            ("Boat back to Mutrah", "العودة إلى مطرح", "Ad Dimaniyat Islands", new Vector2(3530, 346), new Vector2(3542, 335.6f), -Mathf.PI * .23f),
+        };
         static void StripColliders(GameObject g) { foreach (var c in g.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c); }
         static Transform MakeRing(Color c)
         {
@@ -148,7 +156,7 @@ namespace Khaleej
         public string Label()
         {
             if (near == null) return null;
-            switch (near.k) { case "talah": return "Tal'ah"; case "tafheet": return "Tafheet"; case "chop": return "Chop-shop"; case "wadi": return "Wadi"; case "falcon": return "Falcons"; case "karak": return "Karak run"; case "range": return "Range $50"; case "camel": return "Race $100"; case "dhow": return "Dhow $50"; case "dunebash": return "Dune tour"; case "sandboard": return "Board $20"; case "drag": return "Drag race"; case "paraglide": return "Fly $80"; case "heli": return "VIP flight"; case "cable": return "Ride $15";case "lounge": return "Go in"; case "sanddrag": return "Sand drag"; }
+            switch (near.k) { case "talah": return "Tal'ah"; case "tafheet": return "Tafheet"; case "chop": return "Chop-shop"; case "wadi": return "Wadi"; case "falcon": return "Falcons"; case "karak": return "Karak run"; case "range": return "Range $50"; case "camel": return "Race $100"; case "dhow": return "Dhow $50"; case "dunebash": return "Dune tour"; case "sandboard": return "Board $20"; case "drag": return "Drag race"; case "paraglide": return "Fly $80"; case "heli": return "VIP flight"; case "cable": return "Ride $15"; case "ferry": return "Boat $30";case "lounge": return "Go in"; case "sanddrag": return "Sand drag"; }
             return null;
         }
         public string Hint(GameManager g)
@@ -169,6 +177,7 @@ namespace Khaleej
                 case "paraglide": return "Jebel Shams paragliding · الطيران الشراعي · shuttle to the ridge, ride thermals through 5 rings, land on the Muscat beach target · $80" + f;
                 case "heli": return "Muscat heliport · fly a VIP from Oman to the helipad on the Burj Al Arab · land slow and level · $3,000+" + f;
                 case "cable": return near.n + " · " + near.ar + " · ride over old Mutrah · $15 a ride" + f;
+                case "ferry": return near.n + " · " + near.ar + " · reserve boat · under an hour · $30" + f;
                 case "sanddrag":
                     {
                         var sv = SandDrags.At(near.x, near.z); if (sv == null) return null;
@@ -264,6 +273,14 @@ namespace Khaleej
                     if (c == null || c.s.heavy == 1 || c.type == "bus" || c.type.StartsWith("truck")) { G.Toast("Bring a car to the strip", "No trucks or buses"); return; }
                     if (G.police.wanted > 0) { G.Toast("Not with the police on your tail", null); return; }
                     Play(new DragRace(), "drag"); return;
+                case "ferry":
+                    {
+                        if (c != null) { G.Toast("Park up and walk down to the boat", null); return; }
+                        int fi = Rng.Dist(Ferry[0].p.x, Ferry[0].p.y, A.x, A.z) < 20 ? 1 : 0; var to = Ferry[fi];
+                        if (!Pay(30, "Boat to " + to.dest)) return;
+                        G.player.x = to.land.x; G.player.z = to.land.y; G.player.ey = World.ElevAt(to.land.x, to.land.y); G.player.a = to.face; G.rig.camYaw = to.face;
+                        G.BigMsg("⛴ " + to.dest, "45 minutes over the open sea · " + to.ar, 3f); return;
+                    }
                 case "cable":
                     {
                         if (c != null) { G.Toast("Park up and walk into the station", null); return; }

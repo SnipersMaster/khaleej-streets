@@ -1,4 +1,4 @@
-﻿// Gulf life: the things that make the world feel like the Gulf beyond the jobs and the map.
+// Gulf life: the things that make the world feel like the Gulf beyond the jobs and the map.
 // - Holidays from the real calendar: Ramadan (cafés open from iftar until late, the iftar cannon at Maghrib),
 //   Eid al-Fitr and Eid al-Adha (Eidiya gifts from your contacts, fireworks at night) and each country's National
 //   Day (fireworks, and the car meets pay double). Islamic dates are astronomical estimates and can be a day off.
@@ -32,6 +32,16 @@ namespace Khaleej
 
         public static readonly string[] Countries = { "UAE", "KSA", "QAT", "BHR", "KWT", "OMN" };
         static readonly string[] CountryName = { "United Arab Emirates", "Saudi Arabia", "Qatar", "Bahrain", "Kuwait", "Oman" };
+        // Oman's inland regions sit closer to Dubai's centre than Muscat's, so the nearest city alone would call them the UAE
+        static readonly string[] OmanRegions = { "Oman interior", "Jabal Al Akhdar", "Harat Al Aqar", "Barr Al Hikman", "Wahiba Sands", "Dhofar Mountains", "Wadi Sidr", "Qaryat Al Seef", "Al Rimal Bedouin Camp" };
+        public static string CountryAt(float x, float z)
+        {
+            var w = GameData.W;
+            if (w != null && w.regions != null)
+                foreach (var r in w.regions)
+                    if (Array.IndexOf(OmanRegions, r.n) >= 0 && Rng.Dist(x, z, r.x * World.TS, r.y * World.TS) < r.r * World.TS) return "OMN";
+            return CountryOfCity(World.NearestCity(x, z));
+        }
         public static string CountryOfCity(string city)
         {
             switch (city)
@@ -137,7 +147,7 @@ namespace Khaleej
             var g = G; if (g == null) return;
             var f = g.Focus;
             // borders and currency
-            string c = CountryOfCity(World.NearestCity(f.x, f.y));
+            string c = CountryAt(f.x, f.y);
             if (c != Country)
             {
                 bool first = Country == "";
