@@ -15,7 +15,7 @@ namespace Khaleej
 
         string src;                    // what the game wrote (English)
         int ver;
-        bool rtl, applied; TextAnchor baseAlign, appliedAlign; Font baseFont;
+        bool rtl, arF, applied; TextAnchor baseAlign, appliedAlign; Font baseFont;
 
         protected override void OnEnable() { base.OnEnable(); All.Add(this); }
         protected override void OnDisable() { All.Remove(this); base.OnDisable(); }
@@ -33,7 +33,9 @@ namespace Khaleej
                 string shown = Loc.Money(Loc.Tr(value));   // translated, prices in the local currency
                 bool ar = Loc.HasArabic(shown);
                 if (ar) shown = Loc.Shape(shown);
-                Layout(ar);
+                bool rtlLine = ar && (Loc.Arabic || Loc.RtlBase(shown));   // in the Arabic game every line reads right to left
+                if (ar && !rtlLine) shown = Loc.VisualLtr(shown);   // English with an Arabic phrase: left to right, the phrase turned round
+                Layout(rtlLine, ar);
                 base.text = shown;
                 if (rtl) SetVerticesDirty();
             }
@@ -42,21 +44,23 @@ namespace Khaleej
         /// Re-translate after the language changes.
         public void Refresh() { var s = src; src = null; if (s != null) text = s; }
 
-        void Layout(bool ar)
+        void Layout(bool ar) => Layout(ar, ar);
+        void Layout(bool ar, bool arFont)
         {
+            arF = arFont;
             // an alignment set by the game since we last mirrored it becomes the new base
             if (!applied || alignment != appliedAlign) baseAlign = alignment;
-            if (ar && baseFont == null) baseFont = font;
+            if (arFont && baseFont == null) baseFont = font;
             rtl = ar;
             var want = ar ? Mirror(baseAlign) : baseAlign;
             if (alignment != want) alignment = want;
             appliedAlign = want; applied = true;
-            var f = ar && Loc.ArabicFont != null ? Loc.ArabicFont : baseFont != null ? baseFont : font;
+            var f = arFont && Loc.ArabicFont != null ? Loc.ArabicFont : baseFont != null ? baseFont : font;
             if (f != null && font != f) font = f;
         }
 
         /// Code that changes the alignment after the text is set should still be mirrored for Arabic.
-        public void SetAlignment(TextAnchor a) { alignment = a; applied = false; Layout(rtl); }
+        public void SetAlignment(TextAnchor a) { alignment = a; applied = false; Layout(rtl, arF); }
 
         static TextAnchor Mirror(TextAnchor a)
         {

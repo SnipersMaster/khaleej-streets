@@ -63,7 +63,7 @@ namespace Khaleej
         public readonly HashSet<string> found = new HashSet<string>();
         public Vector2? waypoint;
         public float tSec, lockT, knockT;
-        Vector2 knockV;
+        public Vector2 knockV;
         bool paused;
         float autosave = 60f, discoverT;
         readonly List<(float t, Action a)> later = new List<(float, Action)>();
@@ -108,6 +108,7 @@ namespace Khaleej
         {
             if (hud == null || traffic == null) return;          // scripts recompiled while playing: nothing is set up any more
             float dt = Mathf.Min(Time.deltaTime, .05f);
+            Solid.Pump(Focus);                                    // walls of newly loaded chunks, a few ms a frame
             // ---- keys that work on every screen (same rules as the web build) ----
             if (GameInput.Down(Btn.Menu) && camp.open && !hud.MenuOpen) camp.Close();
             else if (GameInput.Down(Btn.Menu) && activities.FalconPanelOpen && !hud.MenuOpen) activities.CloseFalconPanel();
@@ -182,7 +183,7 @@ namespace Khaleej
                 sf.Tick(dt);
                 Fx.Tick(dt);
                 police.Tick(dt, this);
-                PoliceOps.Tick(dt, this); ArmyOps.Tick(dt, this); Weapons.Tick(this);                       // sirens, roadblocks, helicopter, officers on foot
+                PoliceOps.Tick(dt, this); ArmyOps.Tick(dt, this); Weapons.Tick(this); HitArcs.Tick(dt, this); Hide.Tick(dt, this);                       // sirens, roadblocks, helicopter, officers on foot
                 Relief.Tick(dt);                                 // waterfalls, and cars feel mountain and dune slopes
                 SeaLife.Tick(dt, this);                          // moored boats rock, dolphins swim
                 if (lockT <= 0) jobs.Run(dt);
@@ -261,6 +262,8 @@ namespace Khaleej
                 if (c.fuel <= 0 || c.stallT > 0) { thr = 0; c.boost = false; }      // empty tank or a stalled engine
                 c.Physics(thr, steer, hb && !(DeviceProfile.Touch && jm > .12f && GameInput.Joystick.y < 0), dt);
             }
+            else if (PoliceOps.Cuffing) { player.moving = false; player.running = false; }      // held by an officer
+            else if (Sitting.On) Sitting.Hold(this, dt);                                          // on a bench
             else if (lockT <= 0 && !LandmarkFloors.Climbing) player.Control(dt, rig.camYaw, rig.mode == ViewMode.Bird, traffic, life);
             Combat.Tick(dt, this);                       // weapons on foot (draw, aim, fire)
         }
@@ -413,7 +416,7 @@ namespace Khaleej
             playerCar = null; lastCar = c;
         }
 
-        public void Knock(float vx, float vz) { knockT = 1.5f; knockV = new Vector2(vx, vz); }
+        public void Knock(float vx, float vz) { knockT = 1.5f; knockV = new Vector2(vx, vz); Sitting.Stand(this); var l = Mathf.Max(.01f, Mathf.Sqrt(vx * vx + vz * vz)); HitArcs.From(new Vector2(player.x - vx / l * 4, player.z - vz / l * 4)); }
 
         public void OnPlayerCarDestroyed(Car c)
         {
@@ -431,7 +434,7 @@ namespace Khaleej
             if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; return playerCar != null ? F.item.Split(' ')[0] + " $" + F.price : "Enter " + F.n.Split(' ')[0]; }
             if (life.nearHosp != null) return "Heal $" + life.HealCost;
             if (activities.ActLabelOverride(out var rel)) return rel;
-            return shops.Label() ?? camp.Label() ?? activities.Label();
+            return shops.Label() ?? camp.Label() ?? activities.Label() ?? Sitting.Label(this);
         }
         public string GarageLabel() => garage.near != null && !garage.open ? (DeviceProfile.Touch ? "Garage" : "Garage (G)") : null;
 
@@ -448,6 +451,7 @@ namespace Khaleej
             if (shops.near != null) { if (Closed(shops.nearKind, shops.near.city)) return; shops.Open(); return; }
             if (camp.near != null) { camp.Open(); return; }
             if (activities.TryAct(this)) return;
+            Sitting.Act(this);
         }
 
         public string Hint()
@@ -542,6 +546,8 @@ namespace Khaleej
         bool shifted;
         /// Drop timed callbacks from the game being left (a pending hospital trip or police report must not hit the loaded game).
         void ClearPending() { later.Clear(); hud.Fade(0); }
+        /// Stand the hero up straight with nothing going on: not seated, ducked, crouched or lying down.
+        void HeroReset() { Sitting.Clear(this); Hide.Reset(); Combat.Stance = 0; Combat.KneelK = Combat.ProneK = 0; }
 
         public void NewGame()
         {
@@ -553,7 +559,7 @@ namespace Khaleej
             if (jobs.mission != null) jobs.FinishJob(false, "");
             foreach (var c in new List<Car>(traffic.cars)) traffic.Remove(c);
             shops.Close(); camp.Close(); activities.rep = 0; activities.falcon = false; activities.chopStage = 0; activities.chopGot.Clear();
-            playerCar = lastCar = null; found.Clear(); waypoint = null; police.Clear(this); PoliceOps.Reset(this); ArmyOps.Reset(this); Combat.Holster(this); Radio.idx = 1; gulf.Reset(); outfit = new Outfit(); homes.Clear(); arsenal = new Arsenal();
+            playerCar = lastCar = null; found.Clear(); waypoint = null; police.Clear(this); PoliceOps.Reset(this); ArmyOps.Reset(this); Combat.Holster(this); Brawl.Reset(this); HeroReset(); Radio.idx = 1; gulf.Reset(); outfit = new Outfit(); homes.Clear(); arsenal = new Arsenal();
             wardrobe.Clear(); wardrobe.Add("cut:saudi"); wardrobe.Add("col:f7f6f1"); wardrobe.Add("head:shemagh");
             life.hp = 100; life.hunger = 80; life.weight = 0;
             var st = GameData.W.start; player.x = st.x; player.z = st.z; player.a = st.a; money = 500; day.tod = .62f; phone.SyncClock();
@@ -615,7 +621,7 @@ namespace Khaleej
             if (jobs.mission != null) jobs.FinishJob(false, "");
             if (playerCar != null) { var old = playerCar; playerCar = null; traffic.Remove(old); }
             lastCar = null;
-            police.Clear(this); PoliceOps.Reset(this); ArmyOps.Reset(this); Combat.Holster(this); nightlife.Clear(); fuel.Clear();   // a loaded game starts with no wanted level and sober, like the save
+            police.Clear(this); PoliceOps.Reset(this); ArmyOps.Reset(this); Combat.Holster(this); Brawl.Reset(this); HeroReset(); nightlife.Clear(); fuel.Clear();   // a loaded game starts with no wanted level and sober, like the save
             player.x = s.x; player.z = s.z; player.a = s.a; money = s.money; day.tod = s.tod;
             life.hunger = s.hunger > 0 ? s.hunger : 80; life.hp = s.hp > 0 ? s.hp : 100; life.weight = s.weight; life.fit = s.fit;
             phone.dayN = Mathf.Max(1, s.dayN); phone.SyncClock(); phone.txns.Clear(); if (s.txns != null) phone.txns.AddRange(s.txns);

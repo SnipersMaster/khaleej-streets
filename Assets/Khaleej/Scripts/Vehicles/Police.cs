@@ -39,6 +39,8 @@ namespace Khaleej
             {
                 bool near = false, close = false; float sight = new[] { 0, 110, 130, 150, 170, 190 }[wanted];
                 foreach (var c in g.traffic.cars) if (c.chase && !c.dead) { float d = Rng.Dist(c.x, c.z, tg.x, tg.y); if (d < sight) near = true; if (d < 8.5f) close = true; }
+                if (!near && PoliceOps.OfficerNear(g, 70)) near = true;          // officers on foot see you too
+                if (near && Hide.Concealed(g)) near = false;                       // ducked in a car or keeping low: out of sight unless they are close
                 seen = near;
                 if (!near)
                 {
@@ -52,8 +54,9 @@ namespace Khaleej
                 }
                 else calm = Mathf.Max(0, calm - dt * .5f);
                 float sp = g.playerCar != null ? g.playerCar.Speed : (g.player.moving && g.player.running ? 6.5f : 0);
-                if (close && sp < 3 && g.lockT <= 0) bustT += dt; else bustT = Mathf.Max(0, bustT - dt * .5f);
-                if (bustT > 1.8f) Busted(g);
+                // arrests are made by hand: an officer on foot reaches you and cuffs you (PoliceOps); a patrol car stopping
+                // close by only gets its officers out sooner
+                bustT = 0;
             }
             else seen = false;
         }
@@ -150,7 +153,7 @@ namespace Khaleej
             c.Physics(thr, steer, false, dt);
         }
 
-        void Busted(GameManager g)
+        public void Busted(GameManager g)
         {
             int fine = Mathf.Min(g.money, 200 + wanted * 120);
             g.owner.OnArrest(g.playerCar);

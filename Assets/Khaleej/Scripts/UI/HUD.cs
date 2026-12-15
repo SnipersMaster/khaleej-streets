@@ -225,6 +225,9 @@ namespace Khaleej
             Round("wpn", Btn.Weapon, new Vector2(-222, 74));
             Round("aim", Btn.Aim, new Vector2(-222, 0));
             Round("fire", Btn.Fire, new Vector2(-296, 37));
+            Round("reload", Btn.Radio, new Vector2(-296, 111));
+            Round("kneel", Btn.Kneel, new Vector2(-370, 0));
+            Round("prone", Btn.Prone, new Vector2(-370, 74));
         }
 
         void Round(string key, Btn b, Vector2 pos)
@@ -236,6 +239,8 @@ namespace Khaleej
             var t = UIKit.Label(rt, key, 13, TextAnchor.MiddleCenter, null, FontStyle.Bold);
             buttons[key] = (rt.gameObject, t);
         }
+
+        static bool PedNear(GameManager g) { foreach (var p in g.peds.list) if (p.down <= 0 && p.kind != "camel" && Rng.Dist(p.x, p.z, g.player.x, g.player.z) < 3) return true; return false; }
 
         void SetBtn(string key, string label)
         {
@@ -496,7 +501,7 @@ namespace Khaleej
             int badge = g.phone.Unread + g.phone.MissedUnseen;
             SetBtn("phone", g.phone.open ? "Put away" : (badge > 0 ? "Phone (" + badge + ")" : "Phone") + (touch ? "" : " (P)"));
             SetBtn("view", touch ? "View" : "View (V)");
-            { var wl = Combat.Label(g); SetBtn("wpn", wl == null ? null : touch ? wl.Split(' ')[0] : wl + " (T)"); SetBtn("aim", touch && Combat.Held != null ? "Aim" : null); SetBtn("fire", touch && Combat.Held != null ? "Fire" : null); }
+            { var wl = Combat.Label(g); SetBtn("wpn", wl == null ? null : touch ? wl.Split(' ')[0] : wl + " (T)"); SetBtn("aim", touch && Combat.Held != null ? "Aim" : null); SetBtn("fire", !touch ? null : Combat.Held != null ? "Fire" : g.playerCar == null && PedNear(g) ? "Punch" : null); SetBtn("kneel", !touch ? null : g.playerCar != null ? (Hide.Ducked ? "Sit up" : g.playerCar.Speed < 3 ? "Duck" : null) : Combat.Stance == 1 ? "Stand" : Combat.Held != null ? "Kneel" : "Crouch"); SetBtn("prone", touch && g.playerCar == null ? (Combat.Stance == 2 ? "Stand" : "Prone") : null); SetBtn("reload", touch && Combat.Held != null ? "Reload" : null); }
             SetBtn("map", "Map");
             SetBtn("brake", g.activities.Flying ? "Boost" : g.activities.Ranging ? "Steady" : g.activities.Gaming && g.activities.game.BrakeLabel != null ? g.activities.game.BrakeLabel : c != null ? "Brake" : "Run");
             SetBtn("garage", g.GarageLabel());

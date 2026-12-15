@@ -38,10 +38,12 @@ namespace Khaleej
             if (d.sqrMagnitude > .01f)
             {
                 idleLook = 0;
-                if (mode == ViewMode.First) { lookOff += d.x * k; fpPitch = Mathf.Clamp(fpPitch - d.y * k, -.5f, .7f); lookOff = Mathf.Clamp(lookOff, -2.4f, 2.4f); }
-                else { camYaw += d.x * k; camPitch = Mathf.Clamp(camPitch - d.y * k, .05f, 1.0f); }
+                if (mode == ViewMode.First && inCar) { lookOff += d.x * k; fpPitch = Mathf.Clamp(fpPitch - d.y * k, -.5f, .7f); lookOff = Mathf.Clamp(lookOff, -2.4f, 2.4f); }
+                else if (mode == ViewMode.First) { camYaw += d.x * k; fpPitch = Mathf.Clamp(fpPitch - d.y * k, -.7f, .8f); }     // on foot the head turns the body
+                else { camYaw += d.x * k; camPitch = Mathf.Clamp(camPitch - d.y * k, Combat.Held != null && !inCar ? -.45f : .05f, 1.0f); }   // armed: you can aim higher
             }
             else idleLook += dt;
+            if ((Combat.Held == null || inCar) && camPitch < .05f) camPitch = Mathf.MoveTowards(camPitch, .05f, dt * 2);
             // driving: swing back behind the car after a moment without looking around
             if (inCar && idleLook > 1.2f && Mathf.Abs(carFwdSpeed) > 2f)
             {
@@ -88,19 +90,32 @@ namespace Khaleej
             // stepping through an open room door: come down behind the hero and look through the doorway into the room
             if (!inCar && mode == ViewMode.Third && Doorway(dt, p, tx, tz, ty, portrait)) return;
             doorK = 0;
-            if (!inCar && Combat.Aiming && mode != ViewMode.Bird)
+            cam.nearClipPlane = !inCar && mode == ViewMode.First && Combat.Held != null ? .03f : .3f;   // first person with a weapon: your own arms are close
+            if (!inCar && Combat.Held != null && mode == ViewMode.Third)
             {
-                // aiming: over the right shoulder, the aim follows the camera; a scope zooms in
-                float yaw = camYaw, pit = Combat.AimPitch(GameManager.I);
-                var fw = Coords.Dir(yaw); var rt = Vector3.Cross(Vector3.up, fw).normalized;
-                var head = Coords.U(tx, ty + 1.55f, tz);
-                pos = head - fw * 1.9f + rt * .78f + Vector3.up * .1f;
+                // armed: a camera over the right shoulder that looks where you aim (the hero to the left of the crosshair);
+                // aiming brings it in close; a 4x or 8x scope puts you behind the scope
+                float aimK = Combat.AimK, zoom = Weapons.Stats(Combat.Held).zoom, pit = Combat.AimPitch(GameManager.I);
+                var fw = Coords.Dir(camYaw); var rt = Vector3.Cross(Vector3.up, fw).normalized;
                 var dir = Quaternion.AngleAxis(-pit * Mathf.Rad2Deg, rt) * fw;
+                var head = Coords.U(tx, ty + Combat.EyeH, tz);
+                if (Combat.Scoped)
+                {
+                    pos = head + fw * .1f + Vector3.up * .04f;
+                    cam.transform.position = pos; cam.transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
+                    fov = 58f / zoom; cam.fieldOfView += (fov - cam.fieldOfView) * Mathf.Min(1, dt * 10);
+                    shake = Mathf.Max(0, shake - dt * 2.5f); return;
+                }
+                float back = Mathf.Lerp(3.4f, 1.9f, aimK), side = Mathf.Lerp(.62f, .72f, aimK), lift = Mathf.Lerp(.42f, .22f, aimK);
+                // a wall behind you: come in rather than sit inside it
+                for (float d0 = .6f; d0 <= back; d0 += .3f) { var gq = Coords.G(head - dir * d0 + rt * side * (d0 / back)); if (World.PointBlocked(gq.x, gq.y, .2f)) { back = Mathf.Max(.8f, d0 - .35f); break; } }
+                pos = head - dir * back + rt * side + Vector3.up * lift;
+                var gp = Coords.G(pos); float gy = World.ElevAt(gp.x, gp.y) + .3f; if (pos.y < gy) pos.y = gy;
                 cam.transform.position = pos + Shk(); cam.transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
-                float zoom = Combat.Held != null ? Weapons.Stats(Combat.Held).zoom : 1;
-                fov = (portrait ? 70 : 56) / Mathf.Max(1, zoom * .8f);
+                fov = Mathf.Lerp(60, 54f / Mathf.Max(1, zoom * .8f), aimK) + (portrait ? 12 : 0);
                 cam.fieldOfView += (fov - cam.fieldOfView) * Mathf.Min(1, dt * 8);
                 shake = Mathf.Max(0, shake - dt * 2.5f);
+                TooClose(p, tx, tz, ty);
                 return;
             }
             if (mode == ViewMode.Bird)
@@ -117,7 +132,7 @@ namespace Khaleej
                 {
                     var s = car.s; var root = car.view.root;
                     float eyeX = s.eyeX > -900 ? s.eyeX : -.06f * s.L;
-                    pos = root.TransformPoint(new Vector3(-s.W * .22f, s.eye + .1f, eyeX - .14f));
+                    pos = root.TransformPoint(new Vector3(-s.W * .22f + Hide.DuckK * .3f, s.eye + .1f - Hide.DuckK * .42f, eyeX - .14f));
                     var dir = Quaternion.AngleAxis(lookOff * Mathf.Rad2Deg, Vector3.up) * Quaternion.AngleAxis(fpPitch * Mathf.Rad2Deg, Vector3.right) * Vector3.forward;
                     cam.transform.position = pos + Shk();
                     cam.transform.rotation = Quaternion.LookRotation(root.TransformDirection(dir), Vector3.up);
@@ -126,11 +141,13 @@ namespace Khaleej
                 else
                 {
                     float yaw = camYaw;
-                    pos = Coords.U(p.x + Mathf.Cos(yaw) * .18f, p.ey + 1.62f + (p.moving ? Mathf.Abs(Mathf.Sin(Time.time * 7)) * .04f : 0), p.z + Mathf.Sin(yaw) * .18f);
+                    float eye = Combat.Held != null || Combat.Stance != 0 ? Combat.EyeH + .04f : 1.62f, ahead = .18f + Combat.ProneK * .25f;
+                    pos = Coords.U(p.x + Mathf.Cos(yaw) * ahead, p.ey + eye + (p.moving ? Mathf.Abs(Mathf.Sin(Time.time * 7)) * .04f * (1 - Combat.ProneK) : 0), p.z + Mathf.Sin(yaw) * ahead);
                     var f = Coords.Dir(yaw); f.y = -Mathf.Sin(fpPitch); f.x *= Mathf.Cos(fpPitch); f.z *= Mathf.Cos(fpPitch);
-                    cam.transform.position = pos;
+                    cam.transform.position = pos + Shk() * .4f;
                     cam.transform.rotation = Quaternion.LookRotation(f, Vector3.up);
                     fov = 70;
+                    if (Combat.Held != null) { float zoom = Weapons.Stats(Combat.Held).zoom; fov = Combat.Scoped ? 58f / zoom : Mathf.Lerp(70, 55f / Mathf.Max(1, zoom * .8f), Combat.AimK); }
                     p.a = yaw;   // the body turns with the view
                 }
             }

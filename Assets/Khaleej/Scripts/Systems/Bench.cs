@@ -262,6 +262,50 @@ namespace Khaleej
                     else if (txt.StartsWith("wdraw ") && g != null) { Combat.BenchDraw(txt.Substring(6)); g.Later(.3f, () => Debug.Log("[Khaleej] bench: weapon " + Combat.BenchState(g))); }
                     else if (txt.StartsWith("waim ")) Combat.ForceAim = txt.EndsWith("1");
                     else if (txt.StartsWith("wfire") && g != null) { Combat.ForceFire = txt.Length > 6 ? int.Parse(txt.Substring(6)) : 1; g.Later(1.5f, () => Debug.Log("[Khaleej] bench: weapon " + Combat.BenchState(g))); }
+                    else if (txt.StartsWith("cop ") && g != null) { PoliceOps.BenchOfficer(g, float.Parse(txt.Substring(4))); Debug.Log("[Khaleej] bench: police " + PoliceOps.State(g)); }
+                    else if (txt == "lethal" && g != null) { g.police.wanted = Mathf.Max(3, g.police.wanted); PoliceOps.Lethal(g, "bench"); Debug.Log("[Khaleej] bench: police " + PoliceOps.State(g)); }
+                    else if (txt == "copstate" && g != null) Debug.Log("[Khaleej] bench: police " + PoliceOps.State(g) + " | " + Combat.BenchState(g));
+                    else if (txt.StartsWith("struggle ") && g != null) { PoliceOps.FreeK += .16f * int.Parse(txt.Substring(9)); Debug.Log("[Khaleej] bench: police " + PoliceOps.State(g)); }
+                    else if (txt == "wnext" && g != null) { Combat.BenchNext(); g.Later(.5f, () => Debug.Log("[Khaleej] bench: weapon " + Combat.BenchState(g))); }
+                    else if (txt == "wreload" && g != null) { Combat.BenchReload(); g.Later(.6f, () => Debug.Log("[Khaleej] bench: weapon " + Combat.BenchState(g))); }
+                    else if (txt.StartsWith("fp ") && g != null) g.rig.mode = (ViewMode)int.Parse(txt.Substring(3));
+                    else if (txt == "wholster" && g != null) Combat.Holster(g);
+                    else if (txt.StartsWith("stance ") && g != null) Combat.Stance = int.Parse(txt.Substring(7));
+                    else if (txt.StartsWith("target ") && g != null)
+                    {
+                        // a person standing in front of you, d metres away, facing you
+                        var pa = txt.Substring(7).Split(' '); float dd = float.Parse(pa[0], System.Globalization.CultureInfo.InvariantCulture); string kind = pa.Length > 1 ? pa[1] : "worker";
+                        float a0 = g.rig.camYaw; var tp = g.peds.Make(g.player.x + Mathf.Cos(a0) * dd, g.player.z + Mathf.Sin(a0) * dd, kind); tp.a = a0 + Mathf.PI; tp.idle = 60; tp.keep = true; tp.pickT = 60;
+                        Debug.Log($"[Khaleej] bench: target {kind} at {dd} m");
+                    }
+                    else if (txt == "pedanim" && g != null)
+                    {
+                        Ped best = null; float bd = 1e9f; foreach (var q in g.peds.list) { float dq = Rng.Dist(q.x, q.z, g.player.x, g.player.z); if (dq < bd && q.kind != "camel") { bd = dq; best = q; } }
+                        if (best != null)
+                        {
+                            var an = best.anim; string s = an == null ? "no Animation" : $"enabled {an.enabled} playing {an.isPlaying} culling {an.cullingType} clips:";
+                            if (an != null) foreach (AnimationState st in an) s += $" {st.name}(w{st.weight:0.0} en{st.enabled} t{st.time:0.0})";
+                            var rr = best.root.GetComponentInChildren<SkinnedMeshRenderer>(); s += rr ? $" visible {rr.isVisible} bounds {rr.bounds.center} {rr.bounds.size}" : " no skin";
+                            Debug.Log($"[Khaleej] bench: pedanim {best.kind} d {bd:0.0} idle {best.idle:0.0} moving {best.moving} goal {best.goal} {s}");
+                        }
+                    }
+                    else if (txt == "seats" && g != null)
+                    {
+                        int n = 0; foreach (var s in Solid.AllSeats()) n++;
+                        var ns = Solid.NearestSeat(g.player.x, g.player.z, 400); string near = ns == null ? "none" : $"{ns.x:0.0},{ns.z:0.0} h {ns.y - World.WalkY(ns.x, ns.z):0.00} len {ns.len:0.0} d {Rng.Dist(ns.x, ns.z, g.player.x, g.player.z):0.0}";
+                        Debug.Log($"[Khaleej] bench: seats {n} nearest {near} | sitting {Sitting.On} label {Sitting.Label(g)} | hide ducked {Hide.Ducked} low {Hide.Low(g)} concealed {Hide.Concealed(g)} arcs {HitArcs.Shown}");
+                    }
+                    else if (txt == "toseat" && g != null) { var ns = Solid.NearestSeat(g.player.x, g.player.z, 400); if (ns != null) { g.player.x = ns.x - ns.az * .8f; g.player.z = ns.z + ns.ax * .8f; g.player.a = Mathf.Atan2(ns.z - g.player.z, ns.x - g.player.x); g.rig.camYaw = g.player.a; Debug.Log("[Khaleej] bench: walked to a seat"); } }
+                    else if (txt == "sit" && g != null) Debug.Log("[Khaleej] bench: sit " + Sitting.Act(g) + " on " + Sitting.On);
+                    else if (txt == "duck" && g != null) Hide.Ducked = !Hide.Ducked;
+                    else if (txt.StartsWith("hitarc ") && g != null) { float an = float.Parse(txt.Substring(7)) * Mathf.Deg2Rad + g.rig.camYaw; HitArcs.From(new Vector2(g.player.x + Mathf.Cos(an) * 10, g.player.z + Mathf.Sin(an) * 10)); }
+                    else if (txt == "punch" && g != null) { Brawl.BenchPunch = true; g.Later(.5f, () => Debug.Log("[Khaleej] bench: punch " + Brawl.Last + " hp " + g.life.hp.ToString("0") + " wanted " + g.police.wanted)); }
+                    else if (txt == "pedstate" && g != null)
+                    {
+                        Routines.Count(g); int hurt = 0, down = 0, fight = 0, still = 0; foreach (var q in g.peds.list) { if (q.hurt > 0) hurt++; if (q.down > 0) down++; if (q.fight > 0) fight++; if (q.anim == null && q.kind != "camel") still++; }
+                        Debug.Log($"[Khaleej] bench: peds {g.peds.list.Count} no-animation {still} sit {Routines.Sitting} shop {Routines.Shopping} chat {Routines.Chatting} phone {Routines.OnPhone} mosque {Routines.Praying} home {Routines.Home} hurt {hurt} down {down} fighting {fight} marks {Marks.Count} last {Combat.LastHit} / {Brawl.Last}");
+                    }
+                    else if (txt.StartsWith("tod ") && g != null) g.day.tod = float.Parse(txt.Substring(4), System.Globalization.CultureInfo.InvariantCulture);
                     else if (txt == "wstate" && g != null) Debug.Log("[Khaleej] bench: weapon " + Combat.BenchState(g));
                     else if (txt.StartsWith("wface ") && g != null) { var pa = txt.Substring(6).Split(' '); g.rig.camYaw = float.Parse(pa[0]) * Mathf.Deg2Rad; if (pa.Length > 1) g.rig.camPitch = float.Parse(pa[1]); }
                     else if (txt == "god") { benchGod = !benchGod; Debug.Log("[Khaleej] bench: god car " + benchGod); }

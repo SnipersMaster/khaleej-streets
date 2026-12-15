@@ -17,7 +17,10 @@ namespace Khaleej
     {
         const float C = .25f;                      // cell size, metres (fine enough that a 1.2 m doorway stays a doorway)
         struct Band { public float a0, a1, b0, b1; public bool two; }
+        /// A bench or chair seat read from the models: centre (game x, z), height, the long direction and length.
+        public class Seat { public float x, z, y, ax, az, len; public bool taken; public int back; }   // back: +1/-1 = backrest on the +normal/-normal side, 0 = none
         class Set { public Transform root; public float x0, z0, x1, z1; public Dictionary<long, Band> cells = new Dictionary<long, Band>();
+            public bool furn; public List<Vector4> seatTris = new List<Vector4>(); public List<Seat> seats = new List<Seat>();
 #if UNITY_EDITOR
             public Dictionary<long, string> who = new Dictionary<long, string>();   // debug: the mesh that made each cell
 #endif
@@ -38,12 +41,32 @@ namespace Khaleej
         static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
 
         /// Read the walls of a freshly loaded chunk or landmark. `skipGround`: ignore the chunk's flat ground plane.
-        public static void Build(GameObject go)
+        public static void Build(GameObject go) { var it = Work(go, null); while (it.MoveNext()) { } }
+
+        // A map chunk is read over several frames (a few ms each) instead of all at once: reading a busy chunk took
+        // 60-250 ms in one frame, a visible hitch while driving. Chunks load well ahead of you, so they are ready in time.
+        class Job { public IEnumerator<bool> it; public int cx, cz; public System.Action done; }
+        static readonly Queue<Job> jobs = new Queue<Job>();
+        static readonly System.Diagnostics.Stopwatch budget = new System.Diagnostics.Stopwatch();
+        public static int Pending => jobs.Count;
+        public static void BuildLater(GameObject go, int cx, int cz, System.Action done = null) { if (go != null) jobs.Enqueue(new Job { it = Work(go, budget), cx = cx, cz = cz, done = done }); }
+        /// Each frame: up to `ms` milliseconds of queued chunk reading. The chunk you are standing in (after a
+        /// teleport, a load or a fast drive) is finished at once, so its walls are never missing under you.
+        public static void Pump(Vector2 focus, float ms = 4)
         {
-            if (go == null) return;
+            if (jobs.Count == 0) return;
+            int fx = Mathf.FloorToInt(focus.x / World.CHM), fz = Mathf.FloorToInt(focus.y / World.CHM);
+            foreach (var j in jobs) if (j.cx == fx && j.cz == fz) { while (j.it.MoveNext()) { } }
+            budget.Restart();
+            while (jobs.Count > 0 && budget.Elapsed.TotalMilliseconds < ms) { var j = jobs.Peek(); if (!j.it.MoveNext()) { jobs.Dequeue(); try { j.done?.Invoke(); } catch (System.Exception e) { Debug.LogException(e); } } }
+        }
+
+        static IEnumerator<bool> Work(GameObject go, System.Diagnostics.Stopwatch slice)
+        {
+            if (go == null) yield break;
             sets.RemoveAll(s => s.root == null);
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var S = new Set { root = go.transform, x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue };
+            var S = new Set { root = go.transform, x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue, furn = !go.name.StartsWith("lm_") };
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {
                 var m = mf.sharedMesh; if (m == null || !m.isReadable || m.vertexCount > 400000) continue;
@@ -59,11 +82,13 @@ namespace Khaleej
                     var ix = m.GetTriangles(sm);
                     for (int i = 0; i + 2 < ix.Length; i += 3) Tri(S, w[ix[i]], w[ix[i + 1]], w[ix[i + 2]]);
                 }
+                if (slice != null && slice.Elapsed.TotalMilliseconds > 4) { yield return true; if (go == null) yield break; }   // the rest next frame
             }
-            if (S.cells.Count == 0) return;
-            sets.Add(S); Cells += S.cells.Count;
+            if (S.furn) Seats(S);
+            if (S.cells.Count == 0) yield break;
+            sets.Add(S); Cells += S.cells.Count; SeatCount += S.seats.Count;
 #if UNITY_EDITOR
-            if (!logged || sw.ElapsedMilliseconds > 60) { logged = true; Debug.Log($"[Khaleej] solid walls: {S.cells.Count} wall cells read from {go.name} in {sw.ElapsedMilliseconds} ms (the hero and cars no longer pass through drawn walls)"); }
+            if (!logged || (slice == null && sw.ElapsedMilliseconds > 60)) { logged = true; Debug.Log($"[Khaleej] solid walls: {S.cells.Count} wall cells read from {go.name} in {sw.ElapsedMilliseconds} ms (the hero and cars no longer pass through drawn walls)"); }
 #endif
         }
         static bool logged;
@@ -71,7 +96,8 @@ namespace Khaleej
         static void Tri(Set S, Vector3 a, Vector3 b, Vector3 c)
         {
             var n = Vector3.Cross(b - a, c - a); float nl = n.magnitude;
-            if (nl < 1e-6f || Mathf.Abs(n.y) / nl > .35f) return;                         // walls only (steep faces)
+            if (nl < 1e-6f) return;
+            if (Mathf.Abs(n.y) / nl > .35f) { if (S.furn && Mathf.Abs(n.y) / nl > .9f) Flat(S, a, b, c, nl * .5f); return; }   // walls only (steep faces); furniture tops below
             float ymin = Mathf.Min(a.y, Mathf.Min(b.y, c.y)), ymax = Mathf.Max(a.y, Mathf.Max(b.y, c.y));
             if (ymax - ymin < .2f) return;                                                  // kerbs, steps, trims
             // the face seen from above is (nearly) a line: walk along its longest horizontal direction
@@ -119,6 +145,71 @@ namespace Khaleej
             float wx = cx * C, wz = cz * C;
             if (wx < S.x0) S.x0 = wx; if (wx + C > S.x1) S.x1 = wx + C; if (wz < S.z0) S.z0 = wz; if (wz + C > S.z1) S.z1 = wz + C;
         }
+
+        // ---------------- furniture: benches, chairs, tables ----------------
+        // Their parts are too thin to count as walls (slats, legs), so a small level surface 0.3-0.95 m above the
+        // pavement (a seat, a table top) makes the ground under it solid. Seat-height ones (0.36-0.58 m) are gathered
+        // into seats you can sit on. Chunks only: inside landmarks, stairs and decks have their own rules.
+        public static int SeatCount;
+        static void Flat(Set S, Vector3 a, Vector3 b, Vector3 c, float area)
+        {
+            if (area > 2.5f) return;
+            if ((a - b).sqrMagnitude > 10 || (b - c).sqrMagnitude > 10 || (c - a).sqrMagnitude > 10) return;
+            Vector2 A = Coords.G(a), B = Coords.G(b), Cc = Coords.G(c), m = (A + B + Cc) / 3;
+            float y = (a.y + b.y + c.y) / 3, ground = World.WalkY(m.x, m.y), h = y - ground;
+            if (h < .3f || h > .95f) return;
+            // fill the triangle (seen from above) with solid cells from the ground up to the surface
+            float step = C * .45f; float la = Mathf.Max((B - A).magnitude, Mathf.Max((Cc - B).magnitude, (A - Cc).magnitude)); int n = Mathf.Clamp(Mathf.CeilToInt(la / step), 1, 40);
+            for (int i = 0; i <= n; i++) for (int j = 0; i + j <= n; j++) { float u = i / (float)n, v = j / (float)n; Mark(S, A + (B - A) * u + (Cc - A) * v, ground, y); }
+            if (h >= .36f && h <= .58f) S.seatTris.Add(new Vector4(m.x, m.y, y, area));
+        }
+        static void Seats(Set S)
+        {
+            // group the seat surfaces that touch into seats
+            var used = new bool[S.seatTris.Count];
+            for (int i = 0; i < S.seatTris.Count; i++)
+            {
+                if (used[i]) continue; var grp = new List<Vector4> { S.seatTris[i] }; used[i] = true;
+                for (int k = 0; k < grp.Count; k++) for (int j = 0; j < S.seatTris.Count; j++)
+                        if (!used[j] && (new Vector2(grp[k].x - S.seatTris[j].x, grp[k].y - S.seatTris[j].y)).sqrMagnitude < .35f * .35f && Mathf.Abs(grp[k].z - S.seatTris[j].z) < .12f) { used[j] = true; grp.Add(S.seatTris[j]); }
+                float area = 0, cx = 0, cz = 0, cy = 0; foreach (var q in grp) { area += q.w; cx += q.x * q.w; cz += q.y * q.w; cy += q.z * q.w; }
+                if (area < .12f) continue; cx /= area; cz /= area; cy /= area;
+                // the long direction: the spread of the pieces
+                float sxx = 0, sxz = 0, szz = 0; foreach (var q in grp) { float dx = q.x - cx, dz = q.y - cz; sxx += dx * dx * q.w; sxz += dx * dz * q.w; szz += dz * dz * q.w; }
+                float ang = .5f * Mathf.Atan2(2 * sxz, sxx - szz); float ax = Mathf.Cos(ang), az = Mathf.Sin(ang);
+                float lo = 0, hi = 0, wlo = 0, whi = 0; foreach (var q in grp) { float s = (q.x - cx) * ax + (q.y - cz) * az, w = -(q.x - cx) * az + (q.y - cz) * ax; lo = Mathf.Min(lo, s); hi = Mathf.Max(hi, s); wlo = Mathf.Min(wlo, w); whi = Mathf.Max(whi, w); }
+                float len = hi - lo + .3f, wid = whi - wlo + .15f;
+                // a bench: long and narrow (not a lamp-post base, a bollard top or a planter), with nothing tall rising from its middle
+                if (len < 1f || len > 4.5f || wid < .25f || wid > .85f) continue;
+                if (S.cells.TryGetValue(Key(Mathf.FloorToInt(cx / C), Mathf.FloorToInt(cz / C)), out var bd) && Mathf.Max(bd.a1, bd.two ? bd.b1 : 0) > cy + .6f) continue;
+                // which side has a backrest: something rising .3 m+ above the seat just behind it
+                int back = 0; float best = 0;
+                for (int sd = -1; sd <= 1; sd += 2)
+                {
+                    float top = 0;
+                    for (float o = .3f; o <= .6f; o += .1f)
+                        if (S.cells.TryGetValue(Key(Mathf.FloorToInt((cx - az * o * sd) / C), Mathf.FloorToInt((cz + ax * o * sd) / C)), out var bb))
+                            top = Mathf.Max(top, Mathf.Max(bb.a1, bb.two ? bb.b1 : 0) - cy);
+                    if (top > .3f && top < 1.2f && top > best) { best = top; back = sd; }
+                }
+                S.seats.Add(new Seat { x = cx, z = cz, y = cy, ax = ax, az = az, len = len, back = back });
+            }
+            S.seatTris.Clear();
+        }
+        /// The nearest free seat within r metres of (x, z) (distance to its middle line).
+        public static Seat NearestSeat(float x, float z, float r)
+        {
+            Seat best = null; float bd = r;
+            foreach (var S in sets) { if (S.root == null || x < S.x0 - r - 3 || x > S.x1 + r + 3 || z < S.z0 - r - 3 || z > S.z1 + r + 3) continue;
+                foreach (var s in S.seats)
+                {
+                    float dx = x - s.x, dz = z - s.z, along = dx * s.ax + dz * s.az, across = Mathf.Abs(-dx * s.az + dz * s.ax);
+                    float over = Mathf.Max(0, Mathf.Abs(along) - s.len / 2); float d = Mathf.Sqrt(over * over + across * across);
+                    if (d < bd) { bd = d; best = s; }
+                } }
+            return best;
+        }
+        public static IEnumerable<Seat> AllSeats() { foreach (var S in sets) if (S.root != null) foreach (var s in S.seats) yield return s; }
 
         public static bool Blocked(float x, float z, float r, float feet)
         {

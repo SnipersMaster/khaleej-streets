@@ -13,6 +13,15 @@ namespace Khaleej
         public Transform root, holder;
         public readonly List<Transform> arms = new List<Transform>(), legs = new List<Transform>();
         public Animation anim;      // realistic models with baked clips (Walk / Run / Idle)
+        // their day (Routines): what they are doing, where, facing what, for how long
+        public string goal; public float gx, gz, fx, fz, stay, dwell, arrive, lastD, stuckT, pickT; public Ped mate; public bool goneHome;
+        // hurt: 1 wounded (limping, bleeding), 2 badly hurt (down until the paramedics come)
+        public float hurt, dripT;
+        // how the body moves: the heading you see (turns smoothly), the real walking speed (the clip plays to match it),
+        // a flinch when hit, the seat height when sitting, time since falling
+        public float va = float.NaN, spd, flinch, seatH, fallT; public Solid.Seat seat;
+        // fist fights (Brawl): fists = punches they can take, fight 1 = fighting you back
+        public int fists = 3, fight; public float fightT, punchT, punchK; public int hand;
     }
 
     public class Peds
@@ -63,34 +72,46 @@ namespace Khaleej
             var inst = Object.Instantiate(pf, holder, false); AnimalAnim.Idle(inst.transform); return root;
         }
 
-        public void Remove(Ped p) { if (p.root) Object.Destroy(p.root.gameObject); list.Remove(p); }
+        public void Remove(Ped p) { if (p.mate != null) Routines.Clear(p.mate); Routines.Clear(p); if (p.root) Object.Destroy(p.root.gameObject); list.Remove(p); }   // frees a seat they had taken
 
         public void Tick(float dt, GameManager g)
         {
             var tg = g.Focus;
             spawnT -= dt;
             if (spawnT <= 0) { spawnT = .33f; Spawn(tg); LandmarkCrowds(tg, g); }
-            for (int i = list.Count - 1; i >= 0; i--) { var p = list[i]; if (!p.keep && Rng.Dist(p.x, p.z, tg.x, tg.y) > 330) Remove(p); }
+            for (int i = list.Count - 1; i >= 0; i--) { var p = list[i]; if (!p.keep && (Rng.Dist(p.x, p.z, tg.x, tg.y) > 330 || p.goneHome)) Remove(p); }
 
             foreach (var p in list)
             {
                 if (p.cop && p.down <= 0) continue;
+                if (p.fight > 0 && p.down <= 0) continue;          // fighting you: Brawl moves them
                 if (p.down > 0)
                 {
+                    if (p.hurt > 1) { p.down -= dt; continue; }     // badly hurt: lying still
                     p.down -= dt; p.x += p.vx * dt; p.z += p.vz * dt; p.vx *= Mathf.Exp(-4 * dt); p.vz *= Mathf.Exp(-4 * dt);
                     float vx0 = 0, vz0 = 0; World.CollideB(ref p.x, ref p.z, ref vx0, ref vz0, false, .5f, 0);
-                    if (p.down <= 0 && p.kind != "camel") p.panic = 4;
+                    if (p.down <= 0 && p.kind != "camel") { p.panic = 4; p.fists = 3; }   // back on their feet, able to take punches again
                     continue;
                 }
                 var pc = g.playerCar;
                 if (p.kind != "camel" && pc != null && Rng.Dist(p.x, p.z, pc.x, pc.z) < 25 && pc.Speed > 14) p.panic = Mathf.Max(p.panic, 2.5f);
                 bool onRoad = p.kind != "camel" && World.TAt(p.x, p.z) == World.ROAD;
                 float sp = p.kind == "camel" ? 1 : onRoad ? 1.8f : 1.3f; p.moving = true;
-                if (p.panic > 0) { p.panic -= dt; sp = 4.6f; p.a = Mathf.Atan2(p.z - tg.y, p.x - tg.x) + Mathf.Sin(p.id + g.tSec) * .5f; }
+                if (p.panic > 0 && p.goal != null) { if (p.mate != null) Routines.Clear(p.mate); Routines.Clear(p); }
+                if (p.hurt > 0)
+                {
+                    // wounded: limping away, a drop of blood every metre or so
+                    p.dripT -= dt; if (p.dripT <= 0) { p.dripT = Rng.MR(.6f, 1.2f); Marks.Drip(p.x, p.z); }
+                    sp = .85f; if (p.panic > 0) p.panic -= dt;
+                    p.a += Mathf.Clamp(World.AngDiff(Mathf.Atan2(p.z - tg.y, p.x - tg.x), p.a), -2 * dt, 2 * dt);
+                }
+                else if (p.panic > 0) { p.panic -= dt; sp = 4.6f; p.a = Mathf.Atan2(p.z - tg.y, p.x - tg.x) + Mathf.Sin(p.id + g.tSec) * .5f; }
                 else
                 {
+                    bool led = Routines.Steer(p, dt, g);            // somewhere to be (shop, café, mosque, a friend, home)
                     p.tm -= dt;
-                    if (onRoad)
+                    if (led) { if (p.idle > 0) { p.idle -= dt; p.moving = false; continue; } }
+                    else if (onRoad)
                     {
                         p.tm = Mathf.Max(p.tm, .5f);           // crossing: no wandering about mid-road
                         // walking down the road lengthways (in from a road's end): make for the nearer kerb, or the car
@@ -103,7 +124,7 @@ namespace Khaleej
                                 if (World.TAt(p.x + sx * 6, p.z + sz * 6) != World.ROAD && World.TAt(p.x - sx * 6, p.z - sz * 6) == World.ROAD) { p.a = Mathf.Atan2(sz, sx); break; }
                             }
                     }
-                    if (p.tm <= 0)
+                    if (p.tm <= 0 && !led)
                     {
                         p.tm = Rng.MR(1.5f, 4.5f); p.a += Rng.MR(-1.1f, 1.1f); if (Random.value < .18f) p.idle = Rng.MR(1, 3.5f);
                         if (p.home >= 0)
@@ -116,6 +137,7 @@ namespace Khaleej
                     }
                     if (p.idle > 0) { p.idle -= dt; if (p.photo > 0) p.photo -= dt; p.moving = false; continue; }
                 }
+                p.spd = sp;
                 float nx = p.x + Mathf.Cos(p.a) * sp * dt, nz = p.z + Mathf.Sin(p.a) * sp * dt; int t = World.TAt(nx, nz);
                 if ((t == World.SEA && World.ElevAt(nx, nz, World.ElevAt(p.x, p.z)) <= .3f) || (p.kind == "camel" && World.CityAt(nx, nz) >= 0) || (p.panic <= 0 && p.kind != "camel" && t == World.ROAD && World.TAt(p.x, p.z) != World.ROAD && !CrossHere(p, g))) { p.a += Mathf.PI * Rng.MR(.6f, 1.4f); continue; }
                 p.x = nx; p.z = nz; p.walk += sp * dt * 1.6f;
@@ -234,14 +256,27 @@ namespace Khaleej
             if (!p.root) return;
             float y = World.ElevAt(p.x, p.z);
             p.root.position = Coords.U(p.x, y, p.z);
-            var rot = Coords.Heading(p.a);
-            if (p.down > 0) rot *= Quaternion.Euler(0, 0, 80f);   // knocked over
+            // the body turns towards where they are heading rather than snapping round
+            if (float.IsNaN(p.va) || dt <= 0) p.va = p.a; else p.va += Mathf.Clamp(World.AngDiff(p.a, p.va), -5.5f * dt, 5.5f * dt);
+            var rot = Coords.Heading(p.va);
+            bool human = p.kind != "camel" && p.anim != null;
+            if (p.down > 0 && !human) rot *= Quaternion.Euler(0, 0, 80f);   // knocked over (a rigid figure); people fall with PedPose
+            p.fallT = p.down > 0 ? p.fallT + dt : 0;
+            if (p.flinch > 0) p.flinch = Mathf.Max(0, p.flinch - dt * 3);
             p.root.rotation = rot;
+            if (human && (!p.cop || p.down > 0))
+            {
+                int want = p.down > 0 ? 8 : p.fight > 0 ? (p.punchK > 0 ? 4 : 3) : p.hurt > 0 ? 6 : p.goal == "phone" && p.dwell > 0 ? 5 : p.goal == "sit" && p.dwell > 0 ? 7 : p.goal == "chat" && p.dwell > 0 ? 9 : 0;
+                if (want == 0 && p.flinch > 0) want = -1;
+                var pp = p.root.GetComponent<PedPose>();
+                if (want != 0 && pp == null) pp = p.root.gameObject.AddComponent<PedPose>();
+                if (pp) { pp.mode = want; pp.punchK = p.punchK; pp.hand = p.hand; pp.flinch = p.flinch; pp.seatH = p.seatH; pp.fallT = p.fallT; pp.id = p.id; pp.target = GameManager.I != null ? Coords.U(GameManager.I.player.x, GameManager.I.player.ey + 1.4f, GameManager.I.player.z) : Vector3.zero; }
+            }
             float s = p.moving && p.down <= 0 ? Mathf.Sin(p.walk * (p.kind == "camel" ? 2.2f : 3f)) : 0f;
             if (p.anim != null)
             {
-                float spd = p.panic > 0 ? 4.6f : p.kind == "camel" ? 1 : 1.4f;
-                if (p.down > 0 || !p.moving || p.idle > 0) AnimalAnim.Play(p.anim, "Idle"); else if (p.panic > 0 && AnimalAnim.Has(p.anim, "Run")) AnimalAnim.Play(p.anim, "Run", spd / (p.kind == "camel" ? 4.2f : 3.45f)); else AnimalAnim.Play(p.anim, "Walk", spd / (p.kind == "camel" ? .95f : 1.6f));   // measured ground speed of each baked cycle, so feet do not skate
+                float spd = p.spd > .05f ? p.spd : p.hurt > 0 ? .85f : p.panic > 0 ? 4.6f : p.kind == "camel" ? 1 : 1.4f;
+                if (p.down > 0 || !p.moving || p.idle > 0) AnimalAnim.Play(p.anim, "Idle"); else if ((p.panic > 0 && p.hurt <= 0 || p.fight > 0 && p.fightT > 0 && p.moving) && AnimalAnim.Has(p.anim, "Run")) AnimalAnim.Play(p.anim, "Run", spd / (p.kind == "camel" ? 4.2f : 3.45f)); else AnimalAnim.Play(p.anim, "Walk", spd / (p.kind == "camel" ? .95f : 1.6f));   // measured ground speed of each baked cycle, so feet do not skate
             }
             for (int i = 0; i < p.legs.Count; i++) p.legs[i].localRotation = Quaternion.Euler(0, 0, s * (i % 2 == 0 ? 28f : -28f) * (p.kind == "camel" && i >= 2 ? -1 : 1));
             for (int i = 0; i < p.arms.Count; i++) p.arms[i].localRotation = Quaternion.Euler((i == 0 ? -1 : 1) * 6f, 0, s * (i == 0 ? -22f : 22f) + (p.panic > 0 ? 40f : 0f) + (p.photo > 0 && p.down <= 0 ? 75f : 0f));

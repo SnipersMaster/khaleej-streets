@@ -35,7 +35,9 @@ namespace Khaleej
             if (go != null)       // sample while the meshes are still readable
             {
                 World.SampleTerraces(e.l.n, go); t1 = sw.ElapsedMilliseconds; World.SampleWater(e.l.n, go); t2 = sw.ElapsedMilliseconds;
-                LandmarkFloors.Build(go); t3 = sw.ElapsedMilliseconds; LandmarkWalls.Build(go); World.SampleWallTops(go); Solid.Build(go); t4 = sw.ElapsedMilliseconds; FreeMeshCopies(go);
+                LandmarkFloors.Build(go); t3 = sw.ElapsedMilliseconds; LandmarkWalls.Build(go); World.SampleWallTops(go); t4 = sw.ElapsedMilliseconds;
+                // its solid walls are read over the next frames; the CPU mesh copies are dropped once that is done
+                var keep = go; Solid.BuildLater(go, Mathf.FloorToInt(e.l.x / World.CHM), Mathf.FloorToInt(e.l.z / World.CHM), () => { if (keep != null) FreeMeshCopies(keep); });
                 if (sw.ElapsedMilliseconds > 150 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"{e.l.n}: place {t0} terraces {t1 - t0} water {t2 - t1} floors {t3 - t2} walls {t4 - t3} free {sw.ElapsedMilliseconds - t4} ms\n");
             }
             return go;
@@ -80,7 +82,7 @@ namespace Khaleej
             World.SampleWallTops(go);                       // wall heights for climbing
             RoofClutter.Build(go);                          // water tanks, AC units and dishes on the roofs
             onChunkLoaded?.Invoke(go, cx, cz);
-            Solid.Build(go);                                // walls drawn in the chunk are solid (after the restyle has flattened hidden blocks)
+            Solid.BuildLater(go, cx, cz);                   // walls drawn in the chunk are solid (after the restyle has flattened hidden blocks); read over a few frames
             return go;
         }
         /// The chunk's ground plane is one baked map (roads, pavements, sand) at ~3 px per metre: close up that reads as

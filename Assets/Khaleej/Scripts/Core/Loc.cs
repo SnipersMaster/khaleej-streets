@@ -258,6 +258,36 @@ namespace Khaleej
         // ------------------------------------------------------------------ Arabic shaping
 
         public static bool IsArabic(char c) => (c >= '\u0600' && c <= '\u06FF') || (c >= '\uFB50' && c <= '\uFDFF') || (c >= '\uFE70' && c <= '\uFEFF');
+        /// Whether a paragraph reads right to left: its first letter (outside rich-text tags) is Arabic.
+        /// "Wadi rescue · إنقاذ الوادي · ..." is an English line with an Arabic phrase in it, laid out left to right.
+        public static bool RtlBase(string s)
+        {
+            if (s == null) return false; bool tag = false;
+            foreach (char c in s)
+            {
+                if (c == '<') tag = true; else if (c == '>') { tag = false; continue; }
+                if (tag) continue;
+                if (IsArabic(c)) return true;
+                if (char.IsLetter(c)) return false;
+            }
+            return false;
+        }
+        /// A left-to-right line in display order: each run of Arabic (with the spaces and marks inside it) is reversed in
+        /// place, everything else keeps its order.
+        public static string VisualLtr(string s)
+        {
+            if (!HasArabic(s)) return s;
+            var sb = new StringBuilder(s.Length); int i = 0;
+            while (i < s.Length)
+            {
+                if (!IsArabic(s[i])) { sb.Append(s[i]); i++; continue; }
+                int j = i, last = i;
+                while (j < s.Length && (IsArabic(s[j]) || s[j] == ' ' || s[j] == '\u0640')) { if (IsArabic(s[j])) last = j; j++; }
+                for (int k = last; k >= i; k--) sb.Append(Mirror(s[k]));
+                i = last + 1;
+            }
+            return sb.ToString();
+        }
         public static bool HasArabic(string s) { if (s == null) return false; foreach (char c in s) if (IsArabic(c)) return true; return false; }
 
         // isolated, final, initial, medial (0 = the letter has no such form)

@@ -22,6 +22,7 @@ namespace Khaleej
         void PassOut(string why)
         {
             hp = 0; if (G.playerCar != null) G.ExitCar(true);
+            if (why == "shot") { Fail("Shot down by the police", "Hospital bill $600", 600, "hospital"); return; }
             Fail(why == "accident" ? "Badly hurt in an accident" : "You passed out", "Hospital bill $300", 300, "hospital");
         }
 

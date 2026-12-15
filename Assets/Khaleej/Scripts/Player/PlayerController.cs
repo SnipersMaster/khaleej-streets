@@ -218,9 +218,9 @@ namespace Khaleej
             }
             else if (m > .05f)
             {
-                running = (GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Joystick.magnitude > .92f) && life.hp > 20 && life.weight < 85;
+                running = (GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Joystick.magnitude > .92f) && life.hp > 20 && life.weight < 85 && !Combat.Aiming && Combat.Stance == 0;
                 float yr = bird ? -Mathf.PI / 2 : camYaw;
-                float sp = (running ? 6.5f * (1 + life.fit * .0012f) : life.hp < 20 ? 2.4f : 3.4f) * (1 - life.weight * .0035f) * m;
+                float sp = (running ? 6.5f * (1 + life.fit * .0012f) : life.hp < 20 ? 2.4f : 3.4f) * (1 - life.weight * .0035f) * m * Combat.SpeedMul;
                 float fx = Mathf.Cos(yr), fz = Mathf.Sin(yr), rx = -fz, rz = fx;
                 // game space keeps the web build's handedness: (-fz, fx) is the camera's right
                 float dx = fx * mv.y + rx * mv.x, dz = fz * mv.y + rz * mv.x, l = Mathf.Sqrt(dx * dx + dz * dz);
@@ -420,6 +420,8 @@ namespace Khaleej
                 foreach (var sk in skins) sk.updateWhenOffscreen = true;
             }
             view.position = root.TransformPoint(seatLocal); view.rotation = root.rotation;
+            // ducked down: slid across towards the passenger seat, below the windows
+            float dk = Hide.DuckK; if (dk > 0) { view.position += root.right * .3f * dk - root.up * .4f * dk; view.rotation = Quaternion.AngleAxis(-40 * dk, root.forward) * view.rotation; }
             // in first person the camera is inside the head: hide the body then
             bool first = GameManager.I.rig != null && GameManager.I.rig.mode == ViewMode.First;
             if (rends != null) foreach (var r in rends) if (r) r.enabled = !first;

@@ -6,7 +6,7 @@
 // - a helicopter from 4 stars that follows overhead with a searchlight on you; while it has you in its light the
 //   police calm down more slowly, but it cannot keep up with a fast car and loses you under cover;
 // - officers on foot: when a chasing car crashes or is stopped near you, its two officers get out and run at you;
-//   on foot they can arrest you, in a car they stand back and point.
+//   they arrest you by hand (cuffing), pull you out of a stopped car, and only shoot when you are a deadly threat.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -227,20 +227,52 @@ namespace Khaleej
         }
 
         // ---------------- officers on foot ----------------
+        // An arrest is made by an officer, by hand: he reaches you, takes your wrists behind your back and cuffs you
+        // (about 3 s; tap SPACE to struggle free, which costs a star). In a car, stopped, they come to the door and pull
+        // you out first. They only shoot when you are a deadly threat (LethalForce): you shot at people or police, pointed
+        // a weapon at an officer, or kept a weapon in your hands when told to drop it. Put it away and stand still to
+        // give yourself up; then they come and cuff you.
+        public static bool LethalForce; static float surrenderT, lethalToastT;
+        public static Ped CuffBy; public static float CuffK, FreeK;
+        public static bool Cuffing => CuffBy != null;
+        class FootState { public float fireT = Rng.MR(1.5f, 2.5f), warnT, doorT, tackleT; public bool warned; public float stand; }
+        static readonly Dictionary<Ped, FootState> fs = new Dictionary<Ped, FootState>();
+
+        public static void Lethal(GameManager g, string why)
+        {
+            if (g.police.wanted <= 0) return;
+            if (!LethalForce && g.tSec > lethalToastT) { lethalToastT = g.tSec + 20; g.Toast("Police will shoot", why + " · put your weapon away (hold T) and stand still to give yourself up"); }
+            LethalForce = true; surrenderT = 0;
+        }
+        public static bool OfficerNear(GameManager g, float r)
+        {
+            var f = g.Focus; foreach (var o in foot) if (o.p != null && o.p.down <= 0 && Rng.Dist(o.p.x, o.p.z, f.x, f.y) < r) return true;
+            foreach (var c in g.traffic.cars) if (c.chase && !c.dead && Rng.Dist(c.x, c.z, f.x, f.y) < r) return true;
+            return false;
+        }
+
+        static OfficerPose Pose(Ped p) { if (p.root == null) return null; var o = p.root.GetComponent<OfficerPose>(); if (o == null) o = p.root.gameObject.AddComponent<OfficerPose>(); return o; }
+
         static void OnFoot(float dt, GameManager g, int w, Vector2 tg)
         {
             if (g.peds == null) return;
-            // a chase car that crashed hard, or stopped close to you: its two officers get out
+            var pc = g.playerCar; bool heroOnFoot = pc == null;
+            if (w == 0) { LethalForce = false; if (Cuffing) EndCuff(g, false); }
+            // giving up: no weapon in your hands, standing still, for a few seconds
+            if (LethalForce && Combat.Held == null && heroOnFoot && !g.player.moving) { surrenderT += dt; if (surrenderT > 3.5f) { LethalForce = false; surrenderT = 0; g.Toast("You gave yourself up", "Officers move in to arrest you"); } }
+            else surrenderT = 0;
+            // a chase car that crashed hard, or stopped close to you: its two officers get out (sooner if you are on foot)
             foreach (var c in g.traffic.cars)
             {
-                if (!c.chase || emptied.Contains(c)) continue;
+                if (!c.chase || emptied.Contains(c) || ArmyOps.IsArmy(c)) continue;
                 float hp0 = lastHp.TryGetValue(c, out var h) ? h : c.hp; lastHp[c] = c.hp;
                 float d = Rng.Dist(c.x, c.z, tg.x, tg.y);
                 stopT[c] = d < 45 && c.Speed < 1.2f ? (stopT.TryGetValue(c, out var st) ? st + dt : dt) : 0;
                 bool crash = hp0 - c.hp >= 10 || (c.dead && hp0 > 0);
-                if ((crash && d < 120) || stopT[c] > 2.5f)
+                if ((crash && d < 120) || stopT[c] > (heroOnFoot || LethalForce ? 1f : 2.5f))
                 {
                     emptied.Add(c);
+                    if (foot.Count >= 4) continue;           // enough officers on foot already: the crew stays with the car
                     for (int k = 0; k < 2; k++)
                     {
                         float side = k == 0 ? 1 : -1, sx = -Mathf.Sin(c.a) * side, sz = Mathf.Cos(c.a) * side;
@@ -254,31 +286,117 @@ namespace Khaleej
 #endif
                 }
             }
-            var pc = g.playerCar;
+            int idx = 0, shooters = 0;
             for (int i = foot.Count - 1; i >= 0; i--)
             {
                 var f = foot[i]; var p = f.p; f.t += dt;
                 if (p == null || !g.peds.list.Contains(p)) { foot.RemoveAt(i); continue; }
+                if (!fs.TryGetValue(p, out var S)) { S = new FootState { stand = Rng.MR(9, 13) }; fs[p] = S; }
+                var op = Pose(p);
                 float d = Rng.Dist(p.x, p.z, tg.x, tg.y);
-                if (w == 0 || d > 180 || f.t > 90) { if (d > 60 || f.t > 120 || w == 0 && f.t > 8) { g.peds.Remove(p); foot.RemoveAt(i); } else { p.moving = false; p.panic = 0; } continue; }
-                if (p.down > 0) continue;
+                if (w == 0 || d > 180 || f.t > 120) { if (op) op.mode = 0; if (d > 60 || f.t > 150 || w == 0 && f.t > 8) { g.peds.Remove(p); fs.Remove(p); foot.RemoveAt(i); } else { p.moving = false; p.panic = 0; } continue; }
+                if (p.down > 0) { if (op) op.mode = 0; if (CuffBy == p) EndCuff(g, false); continue; }
+                if (CuffBy == p) continue;                       // the cuffing officer is moved by Cuff()
+                idx++;
                 p.a = Mathf.Atan2(tg.y - p.z, tg.x - p.x);
-                bool chaseOnFoot = pc == null;
-                float stopAt = chaseOnFoot ? 1.1f : 6.5f;
+                Vector3 chest = Coords.U(tg.x, (pc != null ? pc.ey : g.player.ey) + 1.3f, tg.y);
+                bool armed = heroOnFoot && Combat.Held != null;
+                float stopAt; int pose = 0;
+                if (LethalForce) { stopAt = S.stand; pose = 1; }
+                else if (armed) { stopAt = 7; pose = 1; }           // "Drop the weapon!"
+                else if (heroOnFoot) stopAt = Cuffing ? 3 : .95f;
+                else stopAt = pc.Speed < 1 ? pc.s.W / 2 + .9f : 6.5f;   // to the driver's door when you have stopped
+                if (op) { op.mode = pose; op.target = chest; }
                 if (d > stopAt)
                 {
-                    float sp = chaseOnFoot ? 5.4f : 3.2f;
+                    bool hurry = heroOnFoot && !LethalForce;
+                    float sp = pose == 1 ? 2.2f : hurry ? 5.4f : 3.2f;
                     float nx = p.x + Mathf.Cos(p.a) * sp * dt, nz = p.z + Mathf.Sin(p.a) * sp * dt;
                     if (World.TAt(nx, nz) != World.SEA) { p.x = nx; p.z = nz; float vx = 0, vz = 0; World.CollideB(ref p.x, ref p.z, ref vx, ref vz, false, .45f, World.ElevAt(p.x, p.z)); }
-                    p.moving = true; p.panic = chaseOnFoot ? 1 : 0; p.walk += sp * dt * 1.6f;
+                    p.moving = true; p.panic = hurry ? 1 : 0; p.walk += sp * dt * 1.6f;
+                    // a running suspect within reach can be tackled
+                    if (hurry && d < 1.6f && g.player.running && g.player.moving && g.knockT <= 0) { S.tackleT += dt; if (S.tackleT > .5f && Random.value < dt * 1.5f) { S.tackleT = 0; g.knockT = 1.1f; g.knockV = new Vector2(Mathf.Cos(p.a), Mathf.Sin(p.a)) * 3; g.Shake(.4f); g.Toast("Tackled", "The officer brought you down"); } }
                 }
-                else
+                else { p.moving = false; p.panic = 0; }
+                if (pose == 1 && d < 45)
                 {
-                    p.moving = false; p.panic = 0;
-                    if (chaseOnFoot && g.lockT <= 0) g.police.bustT += dt * 1.2f;       // hands on you: the arrest timer runs faster
+                    if (LethalForce) { if (++shooters <= 3) Shoot(dt, g, p, S, op, d); }        // at most three firing at once
+                    else if (armed)
+                    {
+                        if (!S.warned) { S.warned = true; g.Toast("Police: \"Drop the weapon!\"", "Hold T to put it away, or they will shoot"); }
+                        S.warnT += dt; if (S.warnT > 7) Lethal(g, "You kept your weapon drawn");
+                    }
+                }
+                else S.warnT = Mathf.Max(0, S.warnT - dt);
+                // reaching you: in a car, pulled out; on foot, cuffed
+                if (!LethalForce && !armed && d <= stopAt + .15f && !Cuffing && g.lockT <= 0)
+                {
+                    if (pc != null) { if (pc.Speed < 1) { S.doorT += dt; if (S.doorT > 1.2f) { S.doorT = 0; g.ExitCar(true); g.Toast("Pulled out of the car", "Hands behind your back"); } } else S.doorT = 0; }
+                    else if (!(g.player.running && g.player.moving) && g.knockT <= 0) StartCuff(g, p);
                 }
             }
+            if (Cuffing) Cuff(dt, g);
             if (w == 0 && emptied.Count > 0) { emptied.Clear(); lastHp.Clear(); stopT.Clear(); }
+        }
+
+        static void Shoot(float dt, GameManager g, Ped p, FootState S, OfficerPose op, float d)
+        {
+            S.fireT -= dt; if (S.fireT > 0) return;
+            S.fireT = Rng.MR(1.5f, 2.6f);
+            var from = op ? op.Muzzle : Coords.U(p.x, World.ElevAt(p.x, p.z) + 1.4f, p.z);
+            var mg = Coords.G(from); Fx.Puff(mg.x, from.y, mg.y, new Color(1, .85f, .5f), .05f, .2f, .1f);
+            AudioFx.Shot(false);
+            // cover: a wall between him and you stops the shot
+            var tg = g.Focus; float hy = g.player.ey + 1.2f; bool clear = true;
+            for (float s = 1; s < d - .6f; s += .5f)
+            {
+                float k = s / d, x = p.x + (tg.x - p.x) * k, z = p.z + (tg.y - p.z) * k, y = from.y + (hy - from.y) * k;
+                if (Solid.Blocked(x, z, .05f, y - .4f) || World.PointBlocked(x, z, .05f)) { clear = false; Fx.Puff(x, y, z, new Color(.7f, .7f, .68f), .06f, .3f, .4f); break; }
+            }
+            if (!clear) return;
+            float hit = Mathf.Clamp(.45f - d * .015f, .12f, .4f) * (g.player.running && g.player.moving ? .5f : 1) * (g.playerCar != null ? .6f : 1);
+            if (Random.value < hit)
+            {
+                float dmg = Rng.MR(6, 11); g.life.Hurt(dmg, "shot"); g.Shake(.3f); HitArcs.From(new Vector2(p.x, p.z));
+                if (g.playerCar != null) g.playerCar.Damage(dmg * .5f);
+            }
+            else Fx.Puff(tg.x + Rng.MR(-1.5f, 1.5f), g.player.ey + Rng.MR(.1f, 1.8f), tg.y + Rng.MR(-1.5f, 1.5f), new Color(.8f, .68f, .48f), .05f, .25f, .35f);
+        }
+
+        static void StartCuff(GameManager g, Ped p)
+        {
+            CuffBy = p; CuffK = 0; FreeK = 0; Combat.Holster(g);
+            g.Toast("An officer is cuffing you", DeviceProfile.Touch ? "Tap Jump fast to break free" : "Tap SPACE fast to break free");
+#if UNITY_EDITOR
+            Debug.Log("[Khaleej] police: cuffing started");
+#endif
+        }
+        static void EndCuff(GameManager g, bool broke)
+        {
+            var p = CuffBy; CuffBy = null; CuffK = FreeK = 0;
+            if (p != null) { var op = Pose(p); if (op) op.mode = 0; if (broke) { p.down = 2.4f; p.vx = -Mathf.Cos(p.a) * 2; p.vz = -Mathf.Sin(p.a) * 2; } }
+        }
+        /// The officer stands behind you, holding your wrists; struggle (Jump) to break free before the cuffs close.
+        static void Cuff(float dt, GameManager g)
+        {
+            var p = CuffBy; if (p == null) return;
+            var hero = g.player; float fx = Mathf.Cos(hero.a), fz = Mathf.Sin(hero.a);
+            p.x = hero.x - fx * .55f; p.z = hero.z - fz * .55f; p.a = hero.a; p.moving = false; p.panic = 0;
+            var op = Pose(p); if (op) { op.mode = 2; op.target = Coords.U(hero.x, hero.ey + 1, hero.z); }
+            CuffK += dt / 3.2f;
+            if (GameInput.Down(Btn.Jump)) FreeK += .16f;
+            FreeK = Mathf.Max(0, FreeK - dt * .3f);
+            if (FreeK >= 1) { EndCuff(g, true); g.police.AddWanted(1, "Resisting arrest", 5, true); g.Toast("You broke free!", "Run"); return; }
+            if (CuffK >= 1) { EndCuff(g, false); g.police.Busted(g); }
+        }
+        public static string State(GameManager g) => $"wanted {g.police.wanted} lethal {LethalForce} cuffing {(Cuffing ? CuffK.ToString("0.00") + " free " + FreeK.ToString("0.00") : "no")} officers {foot.Count} hp {g.life.hp:0} surrender {surrenderT:0.0}";
+
+        /// Bench: an officer on foot a few metres away.
+        public static void BenchOfficer(GameManager g, float dist)
+        {
+            var f = g.Focus; float a = g.player.a + Mathf.PI;
+            var p = g.peds.Make(f.x + Mathf.Cos(a) * dist, f.y + Mathf.Sin(a) * dist, "officer"); p.keep = true; p.cop = true; foot.Add(new Foot { p = p });
+            if (g.police.wanted == 0) { g.police.wanted = 1; g.police.calm = 0; }
         }
 
         /// Debug/bench: everything gone (also used when a save loads).
@@ -286,7 +404,8 @@ namespace Khaleej
         {
             ClearBlock(g);
             if (g.peds != null) foreach (var f in foot) if (f.p != null && g.peds.list.Contains(f.p)) g.peds.Remove(f.p);
-            foot.Clear(); emptied.Clear(); lastHp.Clear(); stopT.Clear();
+            foot.Clear(); emptied.Clear(); lastHp.Clear(); stopT.Clear(); fs.Clear();
+            CuffBy = null; CuffK = FreeK = 0; LethalForce = false;
             if (heli) Object.Destroy(heli.gameObject); heli = null; AudioFx.heli = 0; AudioFx.siren = 0;
         }
     }

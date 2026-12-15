@@ -9,6 +9,8 @@ namespace Khaleej
         public Transform root; public string pose; public float drop;
         /// Aiming a weapon: how far up (+) or down (-) the arms point, degrees (Combat).
         public float aimPitch;
+        /// How far the body sinks when seated (hips from standing height to the seat): 0.44 for a chair.
+        public float sitDrop = .44f;
         /// Keep the soles on the floor (root.position.y) whatever the clip does with the hips. Off in a car.
         public bool ground;
         /// Jumping: in the air (legs tuck on the way up, reach down on the way down), jumpK = rise speed -1..1,
@@ -79,7 +81,7 @@ namespace Khaleej
             {
                 // thighs forward, shins back down: a seated pose
                 Rot(lUp, right, -88); Rot(rUp, right, -88); Rot(lLeg, right, 92); Rot(rLeg, right, 92);
-                drop = .44f * w;
+                drop = sitDrop * w;
             }
             else drop = 0;
             float k = Mathf.Sin(t * 4);
@@ -96,6 +98,9 @@ namespace Khaleej
                     Rot(rArm, right, -82 - aimPitch * .9f); Rot(rFore, right, -6); Rot(lArm, right, -76 - aimPitch * .9f); Rot(lFore, right, -18); break;
                 case "carry_pistol":
                     Rot(rArm, right, -8); Rot(rFore, right, -25); break;
+                case "sit_rest":
+                    // on a bench: hands resting on the thighs, leaning back a little
+                    Rot(rArm, right, -28); Rot(rFore, right, -58); Rot(lArm, right, -28); Rot(lFore, right, -58); Rot(spine, right, -6); break;
                 case "sit_drink":
                     Rot(rArm, right, -60); Rot(rFore, right, -95); Rot(lArm, right, -25); Rot(lFore, right, -40); break;
                 case "lift":

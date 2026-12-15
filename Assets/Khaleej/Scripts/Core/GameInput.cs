@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 namespace Khaleej
 {
-    public enum Btn { Enter, Handbrake, Sprint, View, Map, Menu, Action, Nitro, Horn, Gas, Brake, Work, Phone, Mirsal, Flash, Strobe, Radio, Garage, Open, Jump, Weapon, Fire, Aim }
+    public enum Btn { Enter, Handbrake, Sprint, View, Map, Menu, Action, Nitro, Horn, Gas, Brake, Work, Phone, Mirsal, Flash, Strobe, Radio, Garage, Open, Jump, Weapon, Fire, Aim, Kneel, Prone }
 
     public static class GameInput
     {
@@ -73,6 +73,8 @@ namespace Khaleej
                 case Btn.Horn: return K(KeyCode.H, held);
                 case Btn.Open: return K(KeyCode.O, held);
                 case Btn.Weapon: return K(KeyCode.T, held);
+                case Btn.Kneel: return K(KeyCode.X, held);
+                case Btn.Prone: return K(KeyCode.Z, held);
                 case Btn.Fire: return !OverUi && (held ? MouseHeld(0) : MouseClick);
                 case Btn.Aim: return !OverUi && MouseHeld(1);
             }
@@ -181,6 +183,10 @@ namespace Khaleej
 #if ENABLE_INPUT_SYSTEM
         static Key Map(KeyCode k)
         {
+            // number row, keypad digits and F1-F12 (choice lists pick with 1-9; the test bench uses the F keys)
+            if (k == KeyCode.Alpha0) return Key.Digit0; if (k >= KeyCode.Alpha1 && k <= KeyCode.Alpha9) return Key.Digit1 + (k - KeyCode.Alpha1);   // Input System puts Digit0 after Digit9
+            if (k >= KeyCode.Keypad0 && k <= KeyCode.Keypad9) return Key.Numpad0 + (k - KeyCode.Keypad0);
+            if (k >= KeyCode.F1 && k <= KeyCode.F12) return Key.F1 + (k - KeyCode.F1);
             switch (k)
             {
                 case KeyCode.W: return Key.W; case KeyCode.A: return Key.A; case KeyCode.S: return Key.S; case KeyCode.D: return Key.D;
@@ -188,7 +194,10 @@ namespace Khaleej
                 case KeyCode.N: return Key.N; case KeyCode.H: return Key.H; case KeyCode.P: return Key.P; case KeyCode.B: return Key.B;
                 case KeyCode.C: return Key.C; case KeyCode.Q: return Key.Q; case KeyCode.J: return Key.J; case KeyCode.L: return Key.L;
                 case KeyCode.K: return Key.K; case KeyCode.R: return Key.R; case KeyCode.G: return Key.G; case KeyCode.Tab: return Key.Tab;
+                case KeyCode.T: return Key.T; case KeyCode.X: return Key.X; case KeyCode.Z: return Key.Z; case KeyCode.I: return Key.I;
                 case KeyCode.Backspace: return Key.Backspace; case KeyCode.Insert: return Key.Insert;
+                case KeyCode.KeypadEnter: return Key.NumpadEnter; case KeyCode.Backslash: return Key.Backslash;
+                case KeyCode.Home: return Key.Home; case KeyCode.End: return Key.End; case KeyCode.PageUp: return Key.PageUp; case KeyCode.PageDown: return Key.PageDown;
                 case KeyCode.UpArrow: return Key.UpArrow; case KeyCode.DownArrow: return Key.DownArrow;
                 case KeyCode.LeftArrow: return Key.LeftArrow; case KeyCode.RightArrow: return Key.RightArrow;
                 case KeyCode.Space: return Key.Space; case KeyCode.Return: return Key.Enter; case KeyCode.Escape: return Key.Escape;
