@@ -1,0 +1,240 @@
+﻿// The landmark models were built with solid walls behind their door leaves: a door swings open onto plaster, so you
+// cannot see into a room until you are through it. When a landmark loads (while its meshes are still readable) this
+// cuts a real opening behind every door leaf: the wall faces inside the closed leaf's outline are removed on both
+// sides of the wall (triangles crossing the outline are clipped to it) and the opening is lined with jambs and a
+// head in the wall's own material, so it reads as a doorway.
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using UnityEngine;
+
+namespace Khaleej
+{
+    public static class DoorOpenings
+    {
+        static readonly Regex DoorName = new Regex(@"^(.+_Door_\d+|Gate_(?!Wicket).+?)(\.\d+)?$");
+        const float Band = .8f;        // how far either side of the door plane a wall face may be and still be cut (wall thickness)
+        const float DeepBand = 1.9f;   // a thick wall (towers): its far face, if it is part of the same wall mesh already cut
+        const float GateBand = 3.2f;   // a fort gate sits inside a deep gatehouse: cut right through its passage
+
+        struct V
+        {
+            public Vector3 p, n; public Vector2 uv, uv2; public Color c;
+            public static V Lerp(V a, V b, float t) => new V { p = Vector3.Lerp(a.p, b.p, t), n = Vector3.Lerp(a.n, b.n, t), uv = Vector2.Lerp(a.uv, b.uv, t), uv2 = Vector2.Lerp(a.uv2, b.uv2, t), c = Color.Lerp(a.c, b.c, t) };
+        }
+        class Door { public Transform f; public int thin, wide; public float a0, a1, y0, y1, t0, band = Band; public Bounds world; public float tMin = 1e9f, tMax = -1e9f; public MeshFilter hitMf; public int hitSub = -1; }
+
+        /// Owns the edited mesh copies so they are freed with the landmark.
+        public class Owned : MonoBehaviour
+        {
+            public readonly List<Mesh> meshes = new List<Mesh>();
+            void OnDestroy() { foreach (var m in meshes) if (m) Destroy(m); }
+        }
+
+        public static void Cut(Transform inst)
+        {
+            var doors = new List<Door>(); var leafMfs = new HashSet<MeshFilter>();
+            foreach (var t in inst.GetComponentsInChildren<Transform>(true))
+            {
+                if (!DoorName.IsMatch(t.name)) continue;
+                if (t.parent != null && DoorName.IsMatch(t.parent.name)) continue;      // the mesh node under a hinge
+                var mfs = t.GetComponentsInChildren<MeshFilter>(true); if (mfs.Length == 0) continue;
+                Vector3 mn = Vector3.one * 1e9f, mx = -mn; var wb = new Bounds(); bool first = true;
+                foreach (var mf in mfs)
+                {
+                    leafMfs.Add(mf); if (mf.sharedMesh == null) continue; var b = mf.sharedMesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var w = mf.transform.TransformPoint(new Vector3(i % 2 == 0 ? b.min.x : b.max.x, (i / 2) % 2 == 0 ? b.min.y : b.max.y, i / 4 == 0 ? b.min.z : b.max.z));
+                        var l = t.InverseTransformPoint(w); mn = Vector3.Min(mn, l); mx = Vector3.Max(mx, l);
+                        if (first) { wb = new Bounds(w, Vector3.zero); first = false; } else wb.Encapsulate(w);
+                    }
+                }
+                var size = mx - mn; if (size.y < .5f) continue;
+                int thin = size.x < size.z ? 0 : 2, wide = 2 - thin;
+                if (size[wide] < .4f || size[thin] > .6f) continue;                        // not a door leaf shape
+                bool gate = t.name.StartsWith("Gate_"); wb.Expand((gate ? GateBand : Band) * 2 * Mathf.Max(1, t.lossyScale.x));
+                doors.Add(new Door { f = t, thin = thin, wide = wide, a0 = mn[wide], a1 = mx[wide], y0 = mn.y, y1 = mx.y, t0 = (mn[thin] + mx[thin]) / 2, world = wb, band = gate ? GateBand : Band });
+            }
+            if (doors.Count == 0) return;
+            Owned own = null; int cutTris = 0;
+            // first pass: how far behind each door each wall mesh starts
+            var work = new List<(MeshFilter mf, List<Door> mine, float[] near)>(); var baseHit = new HashSet<Door>();
+            foreach (var mf in inst.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (leafMfs.Contains(mf) || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                var r = mf.GetComponent<Renderer>(); if (r == null) continue;
+                var mine = doors.FindAll(d => d.world.Intersects(Grow(r.bounds, DeepBand))); if (mine.Count == 0) continue;
+                var near = new float[mine.Count]; var vs = mf.sharedMesh.vertices; var all = mf.sharedMesh.triangles;
+                for (int k = 0; k < mine.Count; k++)
+                {
+                    var d = mine[k]; var fv = ToFrame(d.f.worldToLocalMatrix * mf.transform.localToWorldMatrix, vs); near[k] = float.MaxValue;
+                    for (int i = 0; i + 2 < all.Length; i += 3)
+                    {
+                        Vector3 A = fv[all[i]], B = fv[all[i + 1]], C = fv[all[i + 2]];
+                        if (!TouchesF(d, A, B, C, DeepBand)) continue;
+                        near[k] = Mathf.Min(near[k], Mathf.Abs((A[d.thin] + B[d.thin] + C[d.thin]) / 3 - d.t0));
+                    }
+                    if (near[k] <= d.band) baseHit.Add(d);
+                }
+                work.Add((mf, mine, near));
+            }
+            foreach (var (mf, mine0, near) in work)
+            {
+                // the band per door for this mesh: deeper through a thick wall already being cut, or through the
+                // first structural wall behind a door that stands clear in front of it (nothing else was cut)
+                var mine = new List<Door>(); var bands = new List<float>();
+                for (int k = 0; k < mine0.Count; k++)
+                {
+                    var d = mine0[k]; float b = d.band;
+                    if (d.band < DeepBand && near[k] <= DeepBand && (near[k] <= d.band || (!baseHit.Contains(d) && !mf.name.StartsWith("Interior")))) b = DeepBand;
+                    if (near[k] <= b) { mine.Add(d); bands.Add(b); }
+                }
+                if (mine.Count == 0) continue;
+                var copy = CutMesh(mf, mine, bands.ToArray(), ref cutTris); if (copy == null) continue;
+                if (own == null) own = inst.gameObject.AddComponent<Owned>();
+                own.meshes.Add(copy);
+            }
+            // line each opening: jambs and head across the wall thickness, in the cut wall's material
+            foreach (var d in doors)
+            {
+                if (d.hitMf == null || d.tMax - d.tMin < .04f) continue;
+                var copy = d.hitMf.sharedMesh; AddReveals(d, d.hitMf, copy);
+            }
+            if (cutTris > 0) Debug.Log("[Khaleej] door openings: " + inst.name + " " + doors.Count + " doors, " + cutTris + " wall triangles cut");
+        }
+
+        static Mesh CutMesh(MeshFilter mf, List<Door> mine, float[] band, ref int cutTris)
+        {
+            var src = mf.sharedMesh;
+            var vs = src.vertices; var ns = src.normals; var uv = src.uv; var uv2 = src.uv2; var cs = src.colors;
+            bool hasN = ns != null && ns.Length == vs.Length, hasUv = uv != null && uv.Length == vs.Length, hasUv2 = uv2 != null && uv2.Length == vs.Length, hasC = cs != null && cs.Length == vs.Length;
+            var toF = new Matrix4x4[mine.Count]; var toFn = new Matrix4x4[mine.Count];
+            for (int i = 0; i < mine.Count; i++) { toF[i] = mine[i].f.worldToLocalMatrix * mf.transform.localToWorldMatrix; toFn[i] = toF[i].inverse.transpose; }
+            var fvs = new Vector3[mine.Count][]; for (int i = 0; i < mine.Count; i++) fvs[i] = ToFrame(toF[i], vs);
+            V Get(int i) => new V { p = vs[i], n = hasN ? ns[i] : Vector3.up, uv = hasUv ? uv[i] : Vector2.zero, uv2 = hasUv2 ? uv2[i] : Vector2.zero, c = hasC ? cs[i] : Color.white };
+
+            int subs = src.subMeshCount; var keep = new List<int>[subs]; var loose = new List<V[]>[subs]; bool any = false;
+            for (int s = 0; s < subs; s++)
+            {
+                var tri = src.GetTriangles(s); keep[s] = new List<int>(tri.Length); loose[s] = new List<V[]>();
+                for (int i = 0; i + 2 < tri.Length; i += 3)
+                {
+                    int a = tri[i], b = tri[i + 1], c = tri[i + 2]; bool touched = false;
+                    for (int k = 0; k < mine.Count && !touched; k++) { var fv = fvs[k]; if (TouchesF(mine[k], fv[a], fv[b], fv[c], band[k])) touched = true; }
+                    if (!touched) { keep[s].Add(a); keep[s].Add(b); keep[s].Add(c); continue; }
+                    loose[s].Add(new[] { Get(a), Get(b), Get(c) });
+                }
+                if (loose[s].Count == 0) continue;
+                // subtract each door's outline from the loose triangles, one door after another
+                for (int k = 0; k < mine.Count; k++)
+                {
+                    var d = mine[k]; var outList = new List<V[]>();
+                    foreach (var t3 in loose[s])
+                    {
+                        if (!Touches(d, toF[k], t3[0].p, t3[1].p, t3[2].p, band[k])) { outList.Add(t3); continue; }
+                        any = true; cutTris++;
+                        float tc = 0; for (int j = 0; j < 3; j++) tc += toF[k].MultiplyPoint3x4(t3[j].p)[d.thin] / 3;
+                        d.tMin = Mathf.Min(d.tMin, tc); d.tMax = Mathf.Max(d.tMax, tc);
+                        if (d.hitMf == null) { d.hitMf = mf; d.hitSub = s; }
+                        var poly = new List<V>(t3);
+                        // left of the opening, right of it, then below and above it between the jambs
+                        Emit(outList, Clip(poly, toF[k], d.wide, d.a0, false));
+                        Emit(outList, Clip(poly, toF[k], d.wide, d.a1, true));
+                        var mid = Clip(Clip(poly, toF[k], d.wide, d.a0, true), toF[k], d.wide, d.a1, false);
+                        Emit(outList, Clip(mid, toF[k], 1, d.y0, false));
+                        Emit(outList, Clip(mid, toF[k], 1, d.y1, true));
+                    }
+                    loose[s] = outList;
+                }
+            }
+            if (!any) return null;
+            var copy = Object.Instantiate(src); copy.name = src.name + " (doors cut)";
+            var nv = new List<Vector3>(vs); var nn = hasN ? new List<Vector3>(ns) : null; var nuv = hasUv ? new List<Vector2>(uv) : null; var nuv2 = hasUv2 ? new List<Vector2>(uv2) : null; var nc = hasC ? new List<Color>(cs) : null;
+            for (int s = 0; s < subs; s++)
+                foreach (var t3 in loose[s])
+                    foreach (var v in t3) { keep[s].Add(nv.Count); nv.Add(v.p); nn?.Add(v.n.normalized); nuv?.Add(v.uv); nuv2?.Add(v.uv2); nc?.Add(v.c); }
+            bool hadTan = src.tangents != null && src.tangents.Length == vs.Length;
+            if (nv.Count > 65000) copy.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            copy.SetTriangles(new int[0], 0); copy.tangents = null;
+            copy.SetVertices(nv); if (nn != null) copy.SetNormals(nn); if (nuv != null) copy.SetUVs(0, nuv); if (nuv2 != null) copy.SetUVs(1, nuv2); if (nc != null) copy.SetColors(nc);
+            for (int s = 0; s < subs; s++) copy.SetTriangles(keep[s], s, false);
+            copy.RecalculateBounds(); if (hadTan && nn != null && nuv != null) copy.RecalculateTangents();
+            mf.sharedMesh = copy;
+            return copy;
+        }
+
+        /// The triangle lies in the door's wall plane band, faces along the door's normal and overlaps its outline.
+        static Bounds Grow(Bounds b, float by) { b.Expand(by); return b; }
+        static bool Touches(Door d, Matrix4x4 toF, Vector3 a, Vector3 b, Vector3 c, float band) => TouchesF(d, toF.MultiplyPoint3x4(a), toF.MultiplyPoint3x4(b), toF.MultiplyPoint3x4(c), band);
+        /// The same test on points already in the door frame; the cheap distance checks go first (most faces of a big
+        /// model are nowhere near the door), the normal last.
+        static bool TouchesF(Door d, Vector3 A, Vector3 B, Vector3 C, float band)
+        {
+            float tc = (A[d.thin] + B[d.thin] + C[d.thin]) / 3; if (Mathf.Abs(tc - d.t0) > band) return false;
+            float ymin = Mathf.Min(A.y, Mathf.Min(B.y, C.y)), ymax = Mathf.Max(A.y, Mathf.Max(B.y, C.y)); if (ymax <= d.y0 + .01f || ymin >= d.y1 - .01f) return false;
+            float amin = Mathf.Min(A[d.wide], Mathf.Min(B[d.wide], C[d.wide])), amax = Mathf.Max(A[d.wide], Mathf.Max(B[d.wide], C[d.wide])); if (amax <= d.a0 + .01f || amin >= d.a1 - .01f) return false;
+            var n = Vector3.Cross(B - A, C - A); float nl = n.magnitude; return nl >= 1e-8f && Mathf.Abs(n[d.thin]) / nl >= .8f;
+        }
+        static Vector3[] ToFrame(Matrix4x4 m, Vector3[] vs) { var o = new Vector3[vs.Length]; for (int i = 0; i < vs.Length; i++) o[i] = m.MultiplyPoint3x4(vs[i]); return o; }
+
+        /// Sutherland-Hodgman against one axis line in the door frame: keeps the side >= v (above) or <= v.
+        static List<V> Clip(List<V> poly, Matrix4x4 toF, int axis, float v, bool above)
+        {
+            var o = new List<V>(); int n = poly.Count; if (n == 0) return o;
+            for (int i = 0; i < n; i++)
+            {
+                V P = poly[i], Q = poly[(i + 1) % n];
+                float p = toF.MultiplyPoint3x4(P.p)[axis] - v, q = toF.MultiplyPoint3x4(Q.p)[axis] - v; if (!above) { p = -p; q = -q; }
+                if (p >= 0) o.Add(P);
+                if ((p >= 0) != (q >= 0)) o.Add(V.Lerp(P, Q, p / (p - q)));
+            }
+            return o;
+        }
+        static void Emit(List<V[]> outList, List<V> poly)
+        {
+            if (poly.Count < 3) return;
+            for (int i = 1; i + 1 < poly.Count; i++)
+            {
+                var a = poly[0].p; var b = poly[i].p; var c = poly[i + 1].p;
+                if (Vector3.Cross(b - a, c - a).sqrMagnitude < 1e-10f) continue;     // sliver
+                outList.Add(new[] { poly[0], poly[i], poly[i + 1] });
+            }
+        }
+
+        static void AddReveals(Door d, MeshFilter mf, Mesh m)
+        {
+            var toMesh = mf.transform.worldToLocalMatrix * d.f.localToWorldMatrix; var nrm = toMesh.inverse.transpose;
+            float t0 = d.tMin, t1 = d.tMax;
+            Vector3 P(float a, float y, float t) { var v = Vector3.zero; v[d.wide] = a; v.y = y; v[d.thin] = t; return v; }
+            Vector3 Ax(int axis, float s) { var v = Vector3.zero; v[axis] = s; return v; }
+            var quads = new List<(Vector3[] q, Vector3 n)>
+            {
+                (new[] { P(d.a0, d.y0, t0), P(d.a0, d.y0, t1), P(d.a0, d.y1, t1), P(d.a0, d.y1, t0) }, Ax(d.wide, 1)),     // left jamb faces into the opening
+                (new[] { P(d.a1, d.y0, t1), P(d.a1, d.y0, t0), P(d.a1, d.y1, t0), P(d.a1, d.y1, t1) }, Ax(d.wide, -1)),
+                (new[] { P(d.a0, d.y1, t0), P(d.a0, d.y1, t1), P(d.a1, d.y1, t1), P(d.a1, d.y1, t0) }, Vector3.down),
+            };
+            var vs = new List<Vector3>(); m.GetVertices(vs); var ns = new List<Vector3>(); m.GetNormals(ns); var uv = new List<Vector2>(); m.GetUVs(0, uv);
+            var uv2 = new List<Vector2>(); m.GetUVs(1, uv2); var cs = new List<Color>(); m.GetColors(cs);
+            bool hadTan = m.tangents != null && m.tangents.Length > 0; m.tangents = null;
+            var tris = new List<int>(); m.GetTriangles(tris, d.hitSub);
+            foreach (var (q, n) in quads)
+            {
+                var wn = nrm.MultiplyVector(n).normalized; int b0 = vs.Count;
+                for (int i = 0; i < 4; i++)
+                {
+                    vs.Add(toMesh.MultiplyPoint3x4(q[i]));
+                    if (ns.Count > 0) ns.Add(wn);
+                    if (uv.Count > 0) uv.Add(new Vector2(i == 1 || i == 2 ? .3f : 0, i >= 2 ? (d.y1 - d.y0) * .5f : 0));
+                    if (uv2.Count > 0) uv2.Add(Vector2.zero);
+                    if (cs.Count > 0) cs.Add(Color.white);
+                }
+                // both windings: the jamb is seen from either side of the wall
+                tris.AddRange(new[] { b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3, b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2 });
+            }
+            if (vs.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.SetVertices(vs); if (ns.Count == vs.Count) m.SetNormals(ns); if (uv.Count == vs.Count) m.SetUVs(0, uv); if (uv2.Count == vs.Count) m.SetUVs(1, uv2); if (cs.Count == vs.Count) m.SetColors(cs);
+            m.SetTriangles(tris, d.hitSub); m.RecalculateBounds();
+            if (hadTan && ns.Count == vs.Count && uv.Count == vs.Count) m.RecalculateTangents();
+        }
+    }
+}

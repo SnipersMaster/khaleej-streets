@@ -39,7 +39,7 @@ namespace Khaleej
         {
             bool cop = c.drv == Driver.Cop || c.type == "police" || c.type == "interceptor";
             int pick = Mathf.Abs(Mathf.FloorToInt(c.id * 7.31f)) % Civil.Length;
-            bool rider = c.type == "scooter";
+            bool rider = c.type == "scooter" || c.type == "quad" || c.type == "quad2";
             var pf = Load(rider ? "driver_rider_0" : cop ? "driver_officer_0" : Civil[pick]) ?? Load("driver_thobe_0");
             if (pf == null) return;
             var s = c.s; var root = c.view.root;

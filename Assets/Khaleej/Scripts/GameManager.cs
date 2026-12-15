@@ -13,9 +13,11 @@ namespace Khaleej
         public string[] found; public bool hasWp; public float wpx, wpz; public Mods mods;
         public Txn[] txns;
         public Outfit outfit; public string[] wardrobe; public HomeSave[] homes; public float fitness;
+        public Arsenal arsenal;                                // Al Qanas: weapons, parts, licence
         public string when, city;
         public float rep; public bool falcon; public int chopStage; public int[] chopGot; public int radio = 1;
         // realism
+        public int mapVer;                                     // 2 = the rebuilt 5.6 x 3.2 km map (Dec 2026)
         public string gulf; public OwnedCar[] owned; public int drivingId; public float carFuel, energy; public int carFlat, billDay, lawPts, lawSusp, lawClean; public string[] lawRec;
     }
 
@@ -23,10 +25,12 @@ namespace Khaleej
     public class GameManager : MonoBehaviour
     {
         public static GameManager I;
+        public const int MapVer = 2;
 
         public PlayerController player;
         public Car playerCar, lastCar;
         public Traffic traffic;
+        public ShipTraffic ships;
         public Peds peds;
         public Police police;
         public Jobs jobs;
@@ -50,6 +54,7 @@ namespace Khaleej
         public Outfit outfit = new Outfit();
         public readonly HashSet<string> wardrobe = new HashSet<string> { "cut:saudi", "col:f7f6f1", "head:shemagh" };
         public readonly List<HomeSave> homes = new List<HomeSave>();
+        public Arsenal arsenal = new Arsenal();
         public CameraRig rig;
         public DayNight day;
         public WorldStreamer world;
@@ -86,7 +91,7 @@ namespace Khaleej
             if (cam == null) { cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>(); cam.tag = "MainCamera"; }
             rig = new CameraRig(cam);
             day = new DayNight();
-            traffic = new Traffic(); peds = new Peds(); police = new Police(); jobs = new Jobs(); nav = new Nav(); life = new Life(); phone = new PhoneSystem(); garage = new Garage(); shops = new Shops(); activities = new Activities(); camp = new Camp(); ambient = new Ambient(); signals = new TrafficSignals(); interior = new Interior(); AudioFx.Ensure();
+            traffic = new Traffic(); ships = new ShipTraffic(); peds = new Peds(); police = new Police(); jobs = new Jobs(); nav = new Nav(); life = new Life(); phone = new PhoneSystem(); garage = new Garage(); shops = new Shops(); activities = new Activities(); camp = new Camp(); ambient = new Ambient(); signals = new TrafficSignals(); interior = new Interior(); AudioFx.Ensure();
             law = new TrafficLaw(); fuel = new Fuel(); owner = new Ownership(); emergency = new Emergency(); daily = new DailyLife();
             player = new PlayerController(st.x, st.z, st.a);
             money = st.money > 0 ? st.money : 500;
@@ -152,6 +157,7 @@ namespace Khaleej
                 RosterTick(dt);
                 TrafficLights.Tick(dt);
                 traffic.Tick(dt, this);
+                ships?.Tick(dt, this);
                 foreach (var c in traffic.cars)
                 {
                     if (c == playerCar) continue;
@@ -168,6 +174,7 @@ namespace Khaleej
                 peds.Tick(dt, this);
                 peds.CarHits(traffic.cars, this);
                 day.Tick(dt, Vector3.zero);
+                Cinematic.Tick(dt, day, Camera.main != null ? Camera.main.transform.position : Vector3.zero);
                 Weather.Tick(dt, this);
                 life.Tick(dt);
                 daily.Tick(dt); nightlife.Tick(dt); fuel.Tick(dt); law.Tick(dt, this); owner.Tick(dt); emergency.Tick(dt); CarWear.Tick(dt, this);
@@ -175,6 +182,9 @@ namespace Khaleej
                 sf.Tick(dt);
                 Fx.Tick(dt);
                 police.Tick(dt, this);
+                PoliceOps.Tick(dt, this); ArmyOps.Tick(dt, this); Weapons.Tick(this);                       // sirens, roadblocks, helicopter, officers on foot
+                Relief.Tick(dt);                                 // waterfalls, and cars feel mountain and dune slopes
+                SeaLife.Tick(dt, this);                          // moored boats rock, dolphins swim
                 if (lockT <= 0) jobs.Run(dt);
                 if (waypoint.HasValue && !tawseel.Riding && Vector2.Distance(waypoint.Value, Focus) < 30) { waypoint = null; Toast("You have arrived", "Navigation ended"); }
                 nav.Update(this, false, dt);
@@ -252,6 +262,7 @@ namespace Khaleej
                 c.Physics(thr, steer, hb && !(DeviceProfile.Touch && jm > .12f && GameInput.Joystick.y < 0), dt);
             }
             else if (lockT <= 0 && !LandmarkFloors.Climbing) player.Control(dt, rig.camYaw, rig.mode == ViewMode.Bird, traffic, life);
+            Combat.Tick(dt, this);                       // weapons on foot (draw, aim, fire)
         }
 
         // ---------------- headlights on the nearest traffic at night (spot lights are costly, so only a few) ----------------
@@ -542,7 +553,7 @@ namespace Khaleej
             if (jobs.mission != null) jobs.FinishJob(false, "");
             foreach (var c in new List<Car>(traffic.cars)) traffic.Remove(c);
             shops.Close(); camp.Close(); activities.rep = 0; activities.falcon = false; activities.chopStage = 0; activities.chopGot.Clear();
-            playerCar = lastCar = null; found.Clear(); waypoint = null; police.Clear(this); Radio.idx = 1; gulf.Reset(); outfit = new Outfit(); homes.Clear();
+            playerCar = lastCar = null; found.Clear(); waypoint = null; police.Clear(this); PoliceOps.Reset(this); ArmyOps.Reset(this); Combat.Holster(this); Radio.idx = 1; gulf.Reset(); outfit = new Outfit(); homes.Clear(); arsenal = new Arsenal();
             wardrobe.Clear(); wardrobe.Add("cut:saudi"); wardrobe.Add("col:f7f6f1"); wardrobe.Add("head:shemagh");
             life.hp = 100; life.hunger = 80; life.weight = 0;
             var st = GameData.W.start; player.x = st.x; player.z = st.z; player.a = st.a; money = 500; day.tod = .62f; phone.SyncClock();
@@ -552,7 +563,7 @@ namespace Khaleej
         // ---------------- save / load ----------------
         public void Save(bool announce)
         {
-            var s = new SaveData { x = player.x, z = player.z, a = player.a, tod = day.tod, money = money, found = new List<string>(found).ToArray(), inCar = playerCar != null,
+            var s = new SaveData { mapVer = MapVer, x = player.x, z = player.z, a = player.a, tod = day.tod, money = money, found = new List<string>(found).ToArray(), inCar = playerCar != null,
                 hunger = life.hunger, hp = Mathf.Max(1, life.hp), weight = life.weight, fit = life.fit, dayN = phone.dayN, txns = phone.txns.ToArray(),
                 outfit = outfit, wardrobe = new List<string>(wardrobe).ToArray(), homes = homes.ToArray(),
                 rep = activities.rep, falcon = activities.falcon, chopStage = activities.chopStage, chopGot = activities.chopGot.ToArray(), radio = Radio.idx };
@@ -561,7 +572,7 @@ namespace Khaleej
             s.energy = daily.energy; s.billDay = daily.billDay; s.lawPts = law.points; s.lawSusp = law.suspendTo; s.lawClean = law.cleanDay; s.lawRec = law.record.ToArray();
             if (waypoint.HasValue) { s.hasWp = true; s.wpx = waypoint.Value.x; s.wpz = waypoint.Value.y; }
             s.when = DateTime.Now.ToString("o"); s.city = World.NearestCity(s.x, s.z);
-            s.gulf = gulf.Save();
+            s.gulf = gulf.Save(); s.arsenal = arsenal;
             PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(s)); PlayerPrefs.Save();
             if (announce) Toast("Game saved", null);
         }
@@ -592,13 +603,19 @@ namespace Khaleej
             var js = PlayerPrefs.GetString(SaveKey, "");
             if (string.IsNullOrEmpty(js)) { if (announce) Toast("No saved game yet", null); return false; }
             var s = JsonUtility.FromJson<SaveData>(js);
+            bool oldMap = s.mapVer < MapVer;
+            if (oldMap)
+            {   // a save from before the map was rebuilt: its positions point at the old map, so start again in Dubai with everything else kept
+                var st0 = GameData.W.start; s.x = st0.x; s.z = st0.z; s.a = st0.a; s.hasWp = false;
+                if (s.owned != null) for (int i = 0; i < s.owned.Length; i++) if (s.owned[i] != null) { s.owned[i].x = st0.x + 7 * (i + 1); s.owned[i].z = st0.z - 3; s.owned[i].a = 0; }
+            }
             activities.Fail("", ""); hud.HideBig(); lockT = 0; knockT = 0;
             ClearPending();
             tawseel.Clear();
             if (jobs.mission != null) jobs.FinishJob(false, "");
             if (playerCar != null) { var old = playerCar; playerCar = null; traffic.Remove(old); }
             lastCar = null;
-            police.Clear(this); nightlife.Clear(); fuel.Clear();   // a loaded game starts with no wanted level and sober, like the save
+            police.Clear(this); PoliceOps.Reset(this); ArmyOps.Reset(this); Combat.Holster(this); nightlife.Clear(); fuel.Clear();   // a loaded game starts with no wanted level and sober, like the save
             player.x = s.x; player.z = s.z; player.a = s.a; money = s.money; day.tod = s.tod;
             life.hunger = s.hunger > 0 ? s.hunger : 80; life.hp = s.hp > 0 ? s.hp : 100; life.weight = s.weight; life.fit = s.fit;
             phone.dayN = Mathf.Max(1, s.dayN); phone.SyncClock(); phone.txns.Clear(); if (s.txns != null) phone.txns.AddRange(s.txns);
@@ -606,6 +623,7 @@ namespace Khaleej
             if (s.outfit != null) outfit = s.outfit;
             if (s.wardrobe != null && s.wardrobe.Length > 0) { wardrobe.Clear(); foreach (var w in s.wardrobe) wardrobe.Add(w); }   // the save's wardrobe, not this session's plus the save's
             homes.Clear(); if (s.homes != null) homes.AddRange(s.homes);
+            arsenal = s.arsenal ?? new Arsenal();
             activities.rep = s.rep; activities.falcon = s.falcon; activities.chopStage = s.chopStage == 2 ? 2 : s.chopStage; activities.chopGot.Clear(); if (s.chopGot != null) activities.chopGot.AddRange(s.chopGot); Radio.idx = s.radio; RadioPlayer.KeepNextCar(); gulf.Load(s.gulf);
             waypoint = s.hasWp ? new Vector2(s.wpx, s.wpz) : (Vector2?)null;
             emergency.Clear();
@@ -622,6 +640,7 @@ namespace Khaleej
             rig.camYaw = s.a;
             if (announce) { CloseMenu(); Toast("Game loaded", null); }
             else Toast("Welcome back", null);
+            if (oldMap) Toast("The Gulf map has been rebuilt", "Your save carries over: you start again in Dubai with your cars parked beside you");
             var f = Focus; world.Stream(f.x, f.y, true);
             return true;
         }

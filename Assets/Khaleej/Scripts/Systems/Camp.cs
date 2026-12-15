@@ -146,7 +146,7 @@ namespace Khaleej
             var hd = UIKit.R(panel, "hd", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), Vector2.zero, new Vector2(0, 50)); UIKit.Img(hd, GameData.Hex(0xa04a1e), UIKit.Round);
             var ht = UIB.T(hd, "<b>Camp</b>\n<size=11>" + c.s.name + " · " + (World.Offroad(c.x, c.z) ? "Desert camp" : "Roadside stop") + "</size>", 16, Color.white, FontStyle.Normal, TextAnchor.MiddleLeft); ((RectTransform)ht.transform).offsetMin = new Vector2(12, 0);
             var cl = UIKit.MakeButton(hd, "Leave", Close, new Vector2(80, 32), new Color(0, 0, 0, .3f), 13); var cr = (RectTransform)cl.transform; cr.anchorMin = cr.anchorMax = new Vector2(1, .5f); cr.pivot = new Vector2(1, .5f); cr.anchoredPosition = new Vector2(-8, 0);
-            var L = UIB.Scroll(panel, 56, 6);
+            var L = UIB.Scroll(panel, 56, 6, "camp");
             var Z = ZoneAt(c.x, c.z);
             UIB.T(L, Z != null ? "⚠ No camping: " + Z.Value.n + ". Brewing, cooking, a fire or resting here will bring the police" + (Z.Value.stars > 1 ? " (2 stars)" : "") + ". Drive out to open desert." : "✓ Open desert · camping allowed", 12, Z != null ? new Color(1, .42f, .35f) : new Color(.49f, .88f, .54f), Z != null ? FontStyle.Bold : FontStyle.Normal);
             UIB.Stat(L, "Health", G.life.hp / 100); UIB.Stat(L, "Hunger: " + Content.HungerStage(G.life.hunger), G.life.hunger / 100); UIB.Stat(L, "Provisions " + k.food + " · Firewood " + k.wood, (k.food + k.wood) / 10f);

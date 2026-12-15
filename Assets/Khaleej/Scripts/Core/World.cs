@@ -15,7 +15,7 @@ namespace Khaleej
         public static readonly int[,] DIRS = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
         // static collision shapes, bucketed by 160 m chunk like the web build
-        struct Shape { public bool circle; public float a, b, c, d; }
+        class Shape { public bool circle, thin; public float a, b, c, d; public float top = float.NaN; }   // top: wall height read from the model (climbing)
         static readonly Dictionary<int, List<Shape>> coll = new Dictionary<int, List<Shape>>();
         static DeckData[] decks;
         public static DeckData[] Decks => decks;
@@ -28,6 +28,7 @@ namespace Khaleej
             var cid = Convert.FromBase64String(w.CID); CID = new sbyte[cid.Length];
             for (int i = 0; i < cid.Length; i++) CID[i] = unchecked((sbyte)cid[i]);
             coll.Clear();
+            Relief.Compute(w);                              // mountains, canyons and dune seas (heights for WalkY)
             // Roads always stay drivable: collision shapes exported with the landmark models (fences, posts,
             // bridge piers of the creek model) that stick out over a road tile were invisible walls.
             int dropped = 0;
@@ -44,18 +45,18 @@ namespace Khaleej
             for (int i = 0; i + 2 < w.circles.Length; i += 3)
             {
                 float cx = w.circles[i], cz = w.circles[i + 1], r = w.circles[i + 2];
-                if (CircleOnRoad(cx, cz, r) || ghosts.Contains(GKey(cx, cz, r))) { dropped++; continue; }
+                if (CircleOnRoad(cx, cz, r) || ghosts.Contains(GKey(cx, cz, r)) || Relief.Covers(cx, cz)) { dropped++; continue; }
                 Add(new Shape { circle = true, a = cx, b = cz, c = r }, cx, cz);
             }
             for (int i = 0; i + 3 < w.rects.Length; i += 4)
             {
-                if (RectOnRoad(w.rects[i], w.rects[i + 1], w.rects[i + 2], w.rects[i + 3]) || ghostR.Contains(GKey(w.rects[i], w.rects[i + 1], w.rects[i + 2] * 7 + w.rects[i + 3]))) { dropped++; continue; }
-                Add(new Shape { a = w.rects[i], b = w.rects[i + 1], c = w.rects[i + 2], d = w.rects[i + 3] }, (w.rects[i] + w.rects[i + 2]) * .5f, (w.rects[i + 1] + w.rects[i + 3]) * .5f);
+                if (RectOnRoad(w.rects[i], w.rects[i + 1], w.rects[i + 2], w.rects[i + 3]) || Relief.Covers((w.rects[i] + w.rects[i + 2]) * .5f, (w.rects[i + 1] + w.rects[i + 3]) * .5f) || ghostR.Contains(GKey(w.rects[i], w.rects[i + 1], w.rects[i + 2] * 7 + w.rects[i + 3]))) { dropped++; continue; }
+                Add(new Shape { a = w.rects[i], b = w.rects[i + 1], c = w.rects[i + 2], d = w.rects[i + 3], thin = Mathf.Min(w.rects[i + 2] - w.rects[i], w.rects[i + 3] - w.rects[i + 1]) < 1f && Mathf.Max(w.rects[i + 2] - w.rects[i], w.rects[i + 3] - w.rects[i + 1]) > 1.2f }, (w.rects[i] + w.rects[i + 2]) * .5f, (w.rects[i + 1] + w.rects[i + 3]) * .5f);
             }
             // circles the map audit moved onto landmark models that are smaller than the shapes they replaced (Editor/MapAudit.cs)
             var ea = Resources.Load<TextAsset>("Data/extracoll");
             if (ea != null) { var ef = JsonUtility.FromJson<GhostFile>(ea.text); if (ef != null && ef.c != null) for (int i = 0; i + 2 < ef.c.Length; i += 3) if (!CircleOnRoad(ef.c[i], ef.c[i + 1], ef.c[i + 2])) Add(new Shape { circle = true, a = ef.c[i], b = ef.c[i + 1], c = ef.c[i + 2] }, ef.c[i], ef.c[i + 1]); }
-            decks = w.decks ?? new DeckData[0];
+            decks = Relief.FilterDecks(w.decks ?? new DeckData[0]);   // decks of the old blocky mountain models are gone
             if (ghostD.Count > 0) { var keep = new List<DeckData>(); foreach (var d in decks) if (!ghostD.Contains(d.n)) keep.Add(d); else dropped++; decks = keep.ToArray(); }
             // landmark terraces: the walkable surface of the real model, sampled on a 1 m grid (Data/terraces.json),
             // so a fort's rectangular terrace no longer floats over its open corners and courtyards
@@ -252,6 +253,135 @@ namespace Khaleej
         }
 
         static int CK(float x, float z) => Mathf.FloorToInt(x / CHM) + Mathf.FloorToInt(z / CHM) * 64;
+
+        // ---------------- climbing: walls ----------------
+        static bool Slab(float o, float d, float lo, float hi, ref float t0, ref float t1)
+        {
+            if (Mathf.Abs(d) < 1e-6f) return o >= lo && o <= hi;
+            float a = (lo - o) / d, b = (hi - o) / d; if (a > b) { var s = a; a = b; b = s; }
+            t0 = Mathf.Max(t0, a); t1 = Mathf.Min(t1, b); return t0 <= t1;
+        }
+        /// The nearest thin wall (garden wall, fence, parapet) along a ray, with its top (game height) and thickness.
+        public static bool WallAhead(float x, float z, float fx, float fz, float maxD, out float top, out float dist, out float thick)
+        {
+            top = 0; dist = maxD; thick = 0; bool found = false;
+            int kx = Mathf.FloorToInt(x / CHM), ky = Mathf.FloorToInt(z / CHM);
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                {
+                    if (!coll.TryGetValue(kx + i + (ky + j) * 64, out var L)) continue;
+                    foreach (var s in L)
+                    {
+                        if (s.circle || !s.thin || float.IsNaN(s.top)) continue;
+                        float t0 = 0, t1 = 1e3f;
+                        if (!Slab(x, fx, s.a, s.c, ref t0, ref t1) || !Slab(z, fz, s.b, s.d, ref t0, ref t1)) continue;
+                        if (t0 > maxD || t0 >= dist) continue;
+                        dist = t0; thick = Mathf.Max(.08f, t1 - t0); top = s.top; found = true;
+                    }
+                }
+            return found;
+        }
+
+        /// Dev / tests: the k-th nearest climbable wall within maxR, a spot 0.9 m in front of it and the heading to face it.
+        public static bool NearestClimbWall(float x, float z, float maxR, int k, out Vector2 at, out float a, out float top)
+        {
+            at = default; a = 0; top = 0; var found = new List<(float d, Shape s)>();
+            int r = Mathf.CeilToInt(maxR / CHM), kx = Mathf.FloorToInt(x / CHM), ky = Mathf.FloorToInt(z / CHM);
+            for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++)
+                {
+                    if (!coll.TryGetValue(kx + i + (ky + j) * 64, out var L)) continue;
+                    foreach (var s in L)
+                    {
+                        if (s.circle || !s.thin || float.IsNaN(s.top)) continue;
+                        float cx = (s.a + s.c) * .5f, cz = (s.b + s.d) * .5f, h = s.top - WalkY(cx, cz);
+                        if (h < .9f || h > 2.6f) continue;
+                        float d = Mathf.Sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z)); if (d < maxR) found.Add((d, s));
+                    }
+                }
+            if (found.Count == 0) return false;
+            found.Sort((p, q) => p.d.CompareTo(q.d));
+            for (int n = 0; n < found.Count; n++)
+            {
+                var s = found[(k + n) % found.Count].s; top = s.top;
+                float cx = (s.a + s.c) * .5f, cz = (s.b + s.d) * .5f; bool alongX = s.c - s.a > s.d - s.b;
+                float hw = alongX ? (s.d - s.b) * .5f : (s.c - s.a) * .5f;
+                foreach (var sg in new[] { -1f, 1f })
+                {
+                    float px = alongX ? cx : cx + sg * (hw + .9f), pz = alongX ? cz + sg * (hw + .9f) : cz;
+                    if (TAt(px, pz) == SEA || PointBlocked(px, pz, .35f)) continue;
+                    at = new Vector2(px, pz); a = Mathf.Atan2(cz - pz, cx - px); return true;
+                }
+            }
+            return false;
+        }
+        public static int WallTopsKnown { get { int n = 0; foreach (var L in coll.Values) foreach (var s in L) if (s.thin && !float.IsNaN(s.top)) n++; return n; } }
+
+        /// Wall heights for climbing. The thin boxes (walls, fences) have no height in the data, so it is read from
+        /// the model drawn there, while a chunk or landmark that has just loaded still has readable meshes.
+        /// Building footprints (solid rectangles, not thin walls or circles) overlapping a game-space box: (x0, z0, x1, z1).
+        public static void BuildingRects(float x0, float z0, float x1, float z1, List<Vector4> outRects)
+        {
+            outRects.Clear();
+            for (int ky = Mathf.FloorToInt(z0 / CHM); ky <= Mathf.FloorToInt(z1 / CHM); ky++)
+                for (int kx = Mathf.FloorToInt(x0 / CHM); kx <= Mathf.FloorToInt(x1 / CHM); kx++)
+                {
+                    if (!coll.TryGetValue(kx + ky * 64, out var L)) continue;
+                    foreach (var s in L)
+                    {
+                        if (s.circle || s.thin || s.c < x0 || s.a > x1 || s.d < z0 || s.b > z1) continue;
+                        // each shape is bucketed in one chunk only when it starts there; skip copies from neighbours
+                        var v = new Vector4(s.a, s.b, s.c, s.d); if (!outRects.Contains(v)) outRects.Add(v);
+                    }
+                }
+        }
+
+        public static void SampleWallTops(GameObject go)
+        {
+            if (go == null || coll.Count == 0) return;
+            Bounds wb = default; bool none = true;
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) { if (none) { wb = r.bounds; none = false; } else wb.Encapsulate(r.bounds); }
+            if (none) return;
+            var g0 = Coords.G(wb.min); var g1 = Coords.G(wb.max);
+            float x0 = Mathf.Min(g0.x, g1.x), x1 = Mathf.Max(g0.x, g1.x), z0 = Mathf.Min(g0.y, g1.y), z1 = Mathf.Max(g0.y, g1.y);
+            const float C = 2f, Pad = .3f;
+            var grid = new Dictionary<long, List<Shape>>(); int n = 0;
+            for (int ky = Mathf.FloorToInt(z0 / CHM); ky <= Mathf.FloorToInt(z1 / CHM); ky++)
+                for (int kx = Mathf.FloorToInt(x0 / CHM); kx <= Mathf.FloorToInt(x1 / CHM); kx++)
+                {
+                    if (!coll.TryGetValue(kx + ky * 64, out var L)) continue;
+                    foreach (var s in L)
+                    {
+                        if (s.circle || !s.thin || s.c < x0 || s.a > x1 || s.d < z0 || s.b > z1) continue;
+                        for (int cz = Mathf.FloorToInt((s.b - Pad) / C); cz <= Mathf.FloorToInt((s.d + Pad) / C); cz++)
+                            for (int cx = Mathf.FloorToInt((s.a - Pad) / C); cx <= Mathf.FloorToInt((s.c + Pad) / C); cx++)
+                            {
+                                long key = ((long)cx << 32) ^ (uint)cz;
+                                if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<Shape>();
+                                l.Add(s);
+                            }
+                        n++;
+                    }
+                }
+            if (n == 0) return;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var m = mf.sharedMesh; if (m == null || !m.isReadable || m.vertexCount > 400000) continue;
+                var M = mf.transform.localToWorldMatrix; var vs = m.vertices;
+                for (int i = 0; i < vs.Length; i++)
+                {
+                    var w = M.MultiplyPoint3x4(vs[i]); var g = Coords.G(w);
+                    long key = ((long)Mathf.FloorToInt(g.x / C) << 32) ^ (uint)Mathf.FloorToInt(g.y / C);
+                    if (!grid.TryGetValue(key, out var l)) continue;
+                    foreach (var s in l)
+                    {
+                        if (g.x < s.a - Pad || g.x > s.c + Pad || g.y < s.b - Pad || g.y > s.d + Pad) continue;
+                        float up = w.y - WalkY(g.x, g.y); if (up < .3f || up > 9f) continue;
+                        if (float.IsNaN(s.top) || w.y > s.top) s.top = w.y;
+                    }
+                }
+            }
+        }
+
         static void Add(Shape s, float cx, float cz)
         {
             int k = CK(cx, cz);
@@ -278,6 +408,7 @@ namespace Khaleej
         {
             float dh = Activities.DuneH(x, z); if (dh > 0) return dh;
             float fh = DuneField.H(x, z); if (fh > 0) return fh;
+            float rh = Relief.H(x, z); if (rh > .02f) return rh;
             int tx = Mathf.FloorToInt(x / TS), ty = Mathf.FloorToInt(z / TS);
             if (!Inb(tx, ty) || CID[I(tx, ty)] < 0) return 0f;
             int t = T[I(tx, ty)];
@@ -368,6 +499,7 @@ namespace Khaleej
                     }
                 }
             imp = Mathf.Max(imp, DeckCollide(ref x, ref z, ref vx, ref vz, hasVel, r, ey));
+            imp = Mathf.Max(imp, Solid.Collide(ref x, ref z, ref vx, ref vz, hasVel, r, ey));   // walls drawn in the models
             return imp;
         }
 

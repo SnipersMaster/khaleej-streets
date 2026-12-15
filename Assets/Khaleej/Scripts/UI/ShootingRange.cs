@@ -18,7 +18,9 @@ namespace Khaleej
 
         public bool Active, Done, Finished; public int score, stage = -1; public int[] stageScore = new int[3];
         public static readonly string[] StageNames = { "Precision", "Steel plates", "Skeet" };
-        Transform root, board, gun; Vector3 eye, fwd0, right0; float y0, baseYaw;
+        Transform root, board, gun, gunR, gunS; Vector3 eye, fwd0, right0; float y0, baseYaw;
+        WStats sR, sS; bool ownR, ownS, pistol; string nameR, nameS;     // the weapons on the bench (Al Qanas or rental)
+        WStats S => stage == 2 ? sS : sR;
         float yaw, pitch, breath = 1, recoil, shotCD, reloadT, stageT, introT, swayX, swayY;
         int mag, shots, clayN, clayHits; float nextClay;
         readonly List<Plate> plates = new List<Plate>(); readonly List<Clay> clays = new List<Clay>();
@@ -31,7 +33,7 @@ namespace Khaleej
         static bool sceneryBuilt;
         public static void Scenery(float gx, float gz)
         {
-            if (sceneryBuilt) return; sceneryBuilt = true;
+            if (sceneryBuilt) return; sceneryBuilt = true; RangeX = gx; RangeZ = gz;
             var r = new ShootingRange(); r.Lay(gx, gz); r.root = new GameObject("ShootingRangeScenery").transform; r.BuildRange(Vector3.zero);
             // the berms and trap houses are solid
             void Solid(Vector3 u, float rad) { var g = Coords.G(u); World.AddCircle(g.x, g.y, rad); }
@@ -46,23 +48,35 @@ namespace Khaleej
         // the lane direction is worked out once: afterwards the berms themselves would block the search
         static float laneA = float.NaN;
 
+        /// Where the range is and which way its lane runs (worked out once from the map). Flora keeps trees out of it.
+        public static float RangeX = 4885, RangeZ = 1785;
+        static float LaneAngle(float gx, float gz)
+        {
+            if (!float.IsNaN(laneA)) return laneA;
+            float best = -1, ba = 0;
+            for (int k = 0; k < 8; k++)
+            {
+                float a = k * Mathf.PI / 4, clear = 0;
+                for (float d = 4; d <= 70; d += 3) { float x = gx + Mathf.Cos(a) * d, z = gz + Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA || World.PointBlocked(x, z, 2)) break; clear = d; }
+                // the hall sits behind the firing line: keep it off roads and out of the sea
+                for (float d = 1; d <= 7; d += 2) { float x = gx - Mathf.Cos(a) * d, z = gz - Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA) clear -= 25; }
+                if (clear > best) { best = clear; ba = a; }
+            }
+            return laneA = ba;
+        }
+        /// True inside the lane, the berms and the firing hall (no trees there).
+        public static bool InLane(float x, float z)
+        {
+            if (Mathf.Abs(x - RangeX) > 80 || Mathf.Abs(z - RangeZ) > 80) return false;
+            float a = LaneAngle(RangeX, RangeZ), c = Mathf.Cos(a), s = Mathf.Sin(a), dx = x - RangeX, dz = z - RangeZ;
+            float along = dx * c + dz * s, side = -dx * s + dz * c;
+            return along > -9 && along < 70 && Mathf.Abs(side) < 14;
+        }
+
         void Lay(float gx, float gz)
         {
             // pick the clearest direction for the lane: open, flat ground with no roads, sea or buildings
-            float best = -1, ba = 0;
-            if (!float.IsNaN(laneA)) ba = laneA;
-            else
-            {
-                for (int k = 0; k < 8; k++)
-                {
-                    float a = k * Mathf.PI / 4, clear = 0;
-                    for (float d = 4; d <= 70; d += 3) { float x = gx + Mathf.Cos(a) * d, z = gz + Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA || World.PointBlocked(x, z, 2)) break; clear = d; }
-                    // the hall sits behind the firing line: keep it off roads and out of the sea
-                    for (float d = 1; d <= 7; d += 2) { float x = gx - Mathf.Cos(a) * d, z = gz - Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA) clear -= 25; }
-                    if (clear > best) { best = clear; ba = a; }
-                }
-                laneA = ba;
-            }
+            float ba = LaneAngle(gx, gz);
             y0 = World.ElevAt(gx, gz);
             var gpos = Coords.U(gx, y0, gz); fwd0 = Coords.Dir(ba); right0 = Vector3.Cross(Vector3.up, fwd0).normalized;
             baseYaw = Mathf.Atan2(fwd0.x, fwd0.z) * Mathf.Rad2Deg;
@@ -75,21 +89,37 @@ namespace Khaleej
             root = new GameObject("ShootingRangeSession").transform;
             // the rifle in your hands
             var cam = Camera.main;
-            gun = new GameObject("rifle").transform; gun.SetParent(cam.transform, false); gun.localPosition = new Vector3(.22f, -.2f, .55f);
-            var rpf = Resources.Load<GameObject>("Acts/rifle");
-            if (rpf != null) UnityEngine.Object.Instantiate(rpf, gun, false);   // scoped bolt-action: walnut stock, blued barrel, optics
-            else
-            {
-                Part(gun, new Vector3(0, 0, .1f), new Vector3(.05f, .07f, .7f), new Color(.12f, .12f, .13f));        // barrel and action
-                Part(gun, new Vector3(0, -.05f, -.18f), new Vector3(.06f, .12f, .28f), new Color(.36f, .24f, .14f)); // stock
-                Part(gun, new Vector3(0, .07f, -.02f), new Vector3(.04f, .04f, .22f), new Color(.08f, .08f, .09f));  // scope
-            }
-            foreach (var r in gun.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // your own weapons from Al Qanas (Range kit), or the range's rental guns
+            var A = G.arsenal;
+            var oR = A != null && !string.IsNullOrEmpty(A.rifle) ? A.Get(A.rifle) : null; var oS = A != null && !string.IsNullOrEmpty(A.shotgun) ? A.Get(A.shotgun) : null;
+            ownR = oR != null && Weapons.Def(oR.id) != null && Weapons.Def(oR.id).range; ownS = oS != null && Weapons.Def(oS.id) != null && Weapons.Def(oS.id).range;
+            sR = ownR ? Weapons.Stats(oR) : Weapons.Rental(false); sS = ownS ? Weapons.Stats(oS) : Weapons.Rental(true);
+            pistol = ownR && Weapons.Def(oR.id).cat == "pistol";
+            nameR = ownR ? Weapons.Def(oR.id).n : "Rental rifle"; nameS = ownS ? Weapons.Def(oS.id).n : "Rental shotgun";
+            gunR = ownR ? Weapons.Build(oR, cam.transform) : null; if (gunR == null) gunR = RentalGun(cam);
+            gunS = ownS ? Weapons.Build(oS, cam.transform) : null; if (gunS == null) gunS = RentalGun(cam);
+            gunS.gameObject.SetActive(false); gun = gunR;
+            G.Toast("On your bench", nameR + " · " + nameS + (ownR || ownS ? " · from Al Qanas" : ""));
             // crosshair
             cross = UIKit.R(G.hud.Root, "crosshair", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(90, 90));
             crossT = UIKit.Label(cross, "", 40, TextAnchor.MiddleCenter, new Color(1, .25f, .2f), FontStyle.Normal); crossT.raycastTarget = false;
             if (!DeviceProfile.Touch) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
             Active = true; Done = false; Finished = false; score = 0; stage = -1; NextStage();
+        }
+
+        Transform RentalGun(Camera cam)
+        {
+            var g = new GameObject("rifle").transform; g.SetParent(cam.transform, false); g.localPosition = new Vector3(.22f, -.2f, .55f);
+            var rpf = Resources.Load<GameObject>("Acts/rifle");
+            if (rpf != null) UnityEngine.Object.Instantiate(rpf, g, false);   // scoped bolt-action: walnut stock, blued barrel, optics
+            else
+            {
+                Part(g, new Vector3(0, 0, .1f), new Vector3(.05f, .07f, .7f), new Color(.12f, .12f, .13f));        // barrel and action
+                Part(g, new Vector3(0, -.05f, -.18f), new Vector3(.06f, .12f, .28f), new Color(.36f, .24f, .14f)); // stock
+                Part(g, new Vector3(0, .07f, -.02f), new Vector3(.04f, .04f, .22f), new Color(.08f, .08f, .09f));  // scope
+            }
+            foreach (var r in g.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return g;
         }
 
         static Transform Part(Transform parent, Vector3 lp, Vector3 sc, Color c, PrimitiveType t = PrimitiveType.Cube)
@@ -173,7 +203,8 @@ namespace Khaleej
             foreach (var c in clays) if (c.t) Object.Destroy(c.t.gameObject); clays.Clear();
             if (board) { Object.Destroy(board.gameObject); board = null; }
             if (stage > 2) { Finished = true; Done = true; return; }
-            yaw = 0; pitch = stage == 2 ? 8 : 0; mag = stage == 2 ? 2 : 5; reloadT = 0; shots = 0; introT = 2.2f; stageT = 0;
+            gun = stage == 2 ? gunS : gunR;
+            yaw = 0; pitch = stage == 2 ? 8 : 0; mag = stage == 2 ? sS.mag : sR.mag; reloadT = 0; shots = 0; introT = 2.2f; stageT = 0;
             if (stage == 0)
             {
                 if (Prop("target_stand", Flat(0, 25), Quaternion.LookRotation(-fwd0)) == null) At(Flat(0, 25) + Vector3.up * .6f, new Vector3(.08f, 1.2f, .08f), new Color(.4f, .3f, .2f));
@@ -206,7 +237,7 @@ namespace Khaleej
         public void Stop()
         {
             Active = false;
-            if (root) Object.Destroy(root.gameObject); if (gun) Object.Destroy(gun.gameObject); if (cross) Object.Destroy(cross.gameObject);
+            if (root) Object.Destroy(root.gameObject); if (gunR) Object.Destroy(gunR.gameObject); if (gunS) Object.Destroy(gunS.gameObject); gun = null; if (cross) Object.Destroy(cross.gameObject);
             if (!DeviceProfile.Touch) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         }
 
@@ -221,7 +252,7 @@ namespace Khaleej
                               stage == 1 ? "plates " + CountDown() + "/6 · " + Mathf.CeilToInt(Mathf.Max(0, stageT)) + " s" :
                               "clay " + Mathf.Min(10, clayN) + "/10 · hits " + clayHits;
                 string ammo = reloadT > 0 ? "<color=#ffd34d>reloading…</color>" : (stage == 2 ? "shells " : "rounds ") + mag;
-                return "<b>🎯 " + StageNames[stage] + "</b> · " + info + " · " + ammo + " · breath " + br + " · total " + score + (lastMsgT > 0 ? " · " + lastMsg : "");
+                return "<b>🎯 " + StageNames[stage] + "</b> · " + (stage == 2 ? nameS : nameR) + " · " + info + " · " + ammo + " · breath " + br + " · total " + score + (lastMsgT > 0 ? " · " + lastMsg : "");
             }
         }
         int CountDown() { int n = 0; foreach (var p in plates) if (p.down) n++; return n; }
@@ -244,11 +275,11 @@ namespace Khaleej
             // breathing sway; hold your breath to steady it
             bool hold = (GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Held(Btn.Handbrake)) && breath > 0;
             breath = hold ? Mathf.Max(0, breath - dt * .3f) : Mathf.Min(1, breath + dt * .18f);
-            float swayK = hold ? .15f : breath <= 0.01f ? 1.7f : 1f, t = Time.time;
+            float swayK = (hold ? .15f : breath <= 0.01f ? 1.7f : 1f) * S.sway, t = Time.time;
             swayX = (Mathf.PerlinNoise(t * .45f, 3.1f) - .5f) * 2.2f * swayK; swayY = (Mathf.PerlinNoise(1.7f, t * .4f) - .5f) * 1.6f * swayK + Mathf.Sin(t * 1.4f) * .25f * swayK;
             recoil = Mathf.Max(0, recoil - dt * 9);
             if (shotCD > 0) shotCD -= dt;
-            if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { mag = stage == 2 ? 2 : 5; Msg("Loaded"); } }
+            if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { mag = S.mag; Msg("Loaded"); } }
 
             if (introT > 0) { introT -= dt; return; }
             bool fire = GameInput.Down(Btn.Action) || (!DeviceProfile.Touch && GameInput.MouseClick);
@@ -277,7 +308,7 @@ namespace Khaleej
                     var v = right0 * (-s * Random.Range(9f, 13f)) + fwd0 * Random.Range(2f, 7f) + Vector3.up * Random.Range(8f, 11f);
                     var ct = Prop("clay", p0, Quaternion.identity);
                     if (ct == null) ct = At(p0, new Vector3(.22f, .03f, .22f), new Color(1f, .45f, .12f), PrimitiveType.Cylinder);
-                    clays.Add(new Clay { t = ct, p = p0, v = v }); clayN++; nextClay = 2.8f; mag = 2; reloadT = 0; Msg("Pull!");
+                    clays.Add(new Clay { t = ct, p = p0, v = v }); clayN++; nextClay = 2.8f; mag = sS.mag; reloadT = 0; Msg("Pull!");
                 }
                 foreach (var c in clays)
                 {
@@ -297,14 +328,19 @@ namespace Khaleej
             NextStage();
         }
 
+#if UNITY_EDITOR
+        public void BenchShoot() { introT = 0; Shoot(); }       // editor test hook (Bench "rshoot")
+        public string BenchState => $"stage {stage}, mag {mag}, score {score}, fov {(Camera.main ? Camera.main.fieldOfView : 0):0.0}, gunR {(gunR ? gunR.name : "-")} active {(gunR && gunR.gameObject.activeSelf)}, gunS {(gunS ? gunS.name : "-")}, sway {S.sway:0.00}, recoil {S.recoil:0.0}, cone {S.cone:0.0}";
+#endif
         void Shoot()
         {
             if (shotCD > 0 || reloadT > 0) return;
-            if (mag <= 0) { if (stage != 2) reloadT = 1.6f; return; }
+            if (mag <= 0) { if (stage != 2) reloadT = S.reload; return; }
             if (stage == 0 && shots >= 10) return;
-            mag--; shots++; shotCD = stage == 2 ? .25f : .45f; recoil = stage == 2 ? 2.6f : 1.6f;
+            mag--; shots++; shotCD = S.cd; recoil = S.recoil;
             G.Shake(.12f); AudioFx.Shot(stage == 2);
             var cam = Camera.main; var o = cam.transform.position; var d = cam.transform.forward;
+            if (S.spread > 0) { var e = Random.insideUnitCircle * S.spread; d = Quaternion.AngleAxis(e.x, cam.transform.up) * Quaternion.AngleAxis(e.y, cam.transform.right) * d; }   // the weapon's own spread
             var muzzle = gun ? gun.TransformPoint(new Vector3(0, 0, .5f)) : o + d; var mg = Coords.G(muzzle); Fx.Puff(mg.x, muzzle.y, mg.y, new Color(1, .85f, .5f), .08f, .3f, .15f);
 
             if (stage == 0 && board)
@@ -331,7 +367,7 @@ namespace Khaleej
             {
                 // a shotgun pattern: anything within about 2.5° of the aim breaks
                 Clay hc = null;
-                foreach (var c in clays) { if (c.hit || c.gone) continue; if (Vector3.Angle(d, c.p - o) < 2.6f) { hc = c; break; } }
+                foreach (var c in clays) { if (c.hit || c.gone) continue; if (Vector3.Angle(d, c.p - o) < S.cone) { hc = c; break; } }
                 if (hc != null)
                 {
                     hc.hit = true; hc.gone = true; hc.t.gameObject.SetActive(false); clayHits++; stageScore[2] += 50; AudioFx.Chime();
@@ -341,7 +377,7 @@ namespace Khaleej
                 else Msg("Miss");
                 score = stageScore[0] + stageScore[1] + stageScore[2];
             }
-            if (mag <= 0 && stage != 2) reloadT = 1.6f;
+            if (mag <= 0 && stage != 2) reloadT = S.reload;
         }
 
         void Hole(Vector3 p, bool onBoard)
@@ -366,8 +402,13 @@ namespace Khaleej
             if (!DeviceProfile.Touch) { bool ui = G.hud.MenuOpen || G.hud.MapOpen || G.phone.open; Cursor.lockState = ui ? CursorLockMode.None : CursorLockMode.Locked; Cursor.visible = ui; }
             float yw = baseYaw + yaw + swayX, pt = pitch + swayY + recoil * 2.2f;
             cam.transform.position = eye; cam.transform.rotation = Quaternion.Euler(-pt, yw, 0);
-            cam.fieldOfView = stage == 2 ? 60 : stage == 1 ? 38 : 22;                 // a scope for the rifle stages
-            if (gun) { gun.localPosition = new Vector3(.22f, -.2f, .55f - recoil * .05f); gun.localRotation = Quaternion.Euler(-recoil * 4, 0, 0); }
+            // the rental rifle has a fixed scope; your own weapon zooms by its optic (iron sights 50°, red dot, 4x, 8x)
+            cam.fieldOfView = stage == 2 ? 60 : ownR ? 50f / sR.zoom : stage == 1 ? 38 : 22;
+            bool own = stage == 2 ? ownS : ownR;
+            var hp = !own ? new Vector3(.22f, -.2f, .55f) : stage != 2 && pistol ? new Vector3(.15f, -.15f, .4f) : new Vector3(.2f, -.19f, .36f);
+            if (gunR) gunR.gameObject.SetActive(stage != 2 && !(ownR && sR.zoom >= 2.4f));      // through a scope you see the scope's view, not the rifle
+            if (gunS) gunS.gameObject.SetActive(stage == 2);
+            if (gun) { gun.localPosition = hp - new Vector3(0, 0, recoil * .05f); gun.localRotation = Quaternion.Euler(-recoil * 4, 0, 0); }
             if (crossT) crossT.text = stage == 2 ? "◯" : "✛";
         }
     }

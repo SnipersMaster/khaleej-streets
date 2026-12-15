@@ -10,7 +10,7 @@ namespace Khaleej
     [Serializable] public class StoredCar { public string type; public int col; public Mods mods; public float hp = 100, fuel = 1; }
     [Serializable] public class HomeSave { public string city; public List<StoredCar> cars = new List<StoredCar>(); }
 
-    public class Shops
+    public partial class Shops
     {
         public string open, nearKind; public ShopPoint near, at;
         string tab; RectTransform panel; bool dirty; public float spin;
@@ -37,6 +37,7 @@ namespace Khaleej
                     if (wkT <= 0) FinishWorkout(); else if (wkFill) { wkFill.anchorMax = new Vector2(Mathf.Clamp01(wkTaps / wkGoal), 1); wkLbl.text = Mathf.Max(0, wkT).ToString("0.0") + " s"; }
                 }
                 if (InCarShop && G.playerCar != null) { G.playerCar.vx = G.playerCar.vz = 0; }
+                if (open == "qanas") QanasTick(dt);
                 if (dirty && uiReady) Build();
                 return;
             }
@@ -48,6 +49,7 @@ namespace Khaleej
                 foreach (var b in Catalog.Shops.mans) if (Rng.Dist(b.x, b.z, p.x, p.y) < 4) { near = b; nearKind = "home"; }
                 foreach (var b in Catalog.Shops.him) if (Rng.Dist(b.x, b.z, p.x, p.y) < 4) { near = b; nearKind = "him"; }
                 foreach (var b in Catalog.Shops.ksh) if (Rng.Dist(b.x, b.z, p.x, p.y) < 4) { near = b; nearKind = "ksh"; }
+                if (Catalog.Shops.qanas != null) foreach (var b in Catalog.Shops.qanas) if (Rng.Dist(b.x, b.z, p.x, p.y) < 4) { near = b; nearKind = "qanas"; }
             }
             else if (c.Speed < 3)
             {
@@ -66,7 +68,7 @@ namespace Khaleej
             if (near == null) return null; var c = G.playerCar;
             switch (nearKind)
             {
-                case "gym": return "Gym"; case "btq": return Brand(near) + " boutique"; case "him": return "Hemmah"; case "ksh": return "Kashkha"; case "rah": return "Rahhal";
+                case "gym": return "Gym"; case "btq": return Brand(near) + " boutique"; case "him": return "Hemmah"; case "ksh": return "Kashkha"; case "rah": return "Rahhal"; case "qanas": return "Al Qanas";
                 case "home": return c != null ? "Park at home" : Owned(near) ? "Enter home" : "View $" + Mathf.RoundToInt(near.price / 1000f) + "k";
             }
             return null;
@@ -81,6 +83,7 @@ namespace Khaleej
                 case "him": return "Hemmah · sportswear and gym equipment" + f;
                 case "ksh": return "Kashkha Barber · haircuts and beard trims" + f;
                 case "rah": return "Rahhal · izba tents, dallah, cooking gear, firewood" + f;
+                case "qanas": return "Al Qanas · القناص · sporting arms, optics and a gunsmith" + f;
                 case "home": var h = near; return (Owned(h) ? (G.playerCar != null ? "Your garage · park or swap cars" : "Your " + h.name + " · save, sleep, garage") : h.name + " for sale · " + Rng.Money(h.price) + " · garage for " + h.cap + " cars") + f;
             }
             return null;
@@ -99,13 +102,14 @@ namespace Khaleej
                 case "him": tab = "clothes"; himWear = saved.sport || !saved.KitReady; O.sport = true; break;
                 case "gym": tab = "gym"; if (!O.sport && O.KitReady) { O.sport = true; G.Toast("You changed into your gym kit", "In the locker room"); } break;
                 case "rah": tab = "camp"; break;
+                case "qanas": QanasOpen(); break;
                 case "home": homeMode = G.playerCar != null ? "garage" : Owned(at) ? "home" : "tour"; tab = "home"; break;
             }
             uiReady = false; string setKey; string[] title = null;
             switch (open)
             {
                 case "btq": setKey = "btq-" + (at.brand == "anaqa" ? "anaqa" : "zahi"); break;
-                case "him": setKey = "himmah"; break; case "ksh": setKey = "kashkha"; break; case "gym": setKey = "gym"; break; case "rah": setKey = "rahhal"; break;
+                case "him": setKey = "himmah"; break; case "ksh": setKey = "kashkha"; break; case "gym": setKey = "gym"; break; case "rah": setKey = "rahhal"; break; case "qanas": setKey = "qanas"; break;
                 default:
                     setKey = homeMode == "garage" ? "mgarage" : "mansion";
                     if (homeMode != "garage") title = Owned(at) ? new[] { "Welcome home", "بيتك · " + at.name } : new[] { at.name, "For sale · " + Rng.Money(at.price) };
@@ -129,6 +133,7 @@ namespace Khaleej
                 O.sp = real; O.sport = O.KitReady && himWear;
             }
             if (open == "rah" && G.playerCar != null) RRevert();
+            if (open == "qanas") QanasClose();
             open = null; wk = null; G.scene.End();
             if (panel) UnityEngine.Object.Destroy(panel.gameObject); panel = null;
         }
@@ -159,6 +164,7 @@ namespace Khaleej
                 case "him": title = "Hemmah · Sportswear"; hc = GameData.Hex(0xe8601f); tabs = new[] { ("clothes", "Clothes"), ("shoes", "Shoes"), ("eq", "Equipment") }; break;
                 case "ksh": title = "Kashkha Barber"; hc = GameData.Hex(0xb8952a); tabs = new[] { ("hair", "Haircuts"), ("beard", "Beard") }; break;
                 case "gym": title = "Khaleej Fit Gym"; hc = GameData.Hex(0x7a3fd0); tabs = new (string, string)[0]; break;
+                case "qanas": title = "Al Qanas · القناص"; hc = GameData.Hex(0x7a5c22); tabs = new[] { ("rifles", "Rifles"), ("shotguns", "Shotguns"), ("collect", "Collection"), ("work", "Workshop"), ("range", "Range kit") }; break;
                 case "rah": title = "Rahhal · Camping"; hc = GameData.Hex(0xa04a1e); tabs = new[] { ("camp", "Izba & camp"), ("brew", "Coffee & tea"), ("cook", "Cooking"), ("supply", "Supplies") }; break;
                 default: title = at.name; hc = GameData.Hex(0x8a6a2a); tabs = new (string, string)[0]; break;
             }
@@ -177,6 +183,7 @@ namespace Khaleej
                 var cn = UIKit.MakeButton(pv, "Cancel", () => { RRevert(); rPrev = null; dirty = true; }, new Vector2(72, 36), new Color(0, 0, 0, .25f), 13); var cnr = (RectTransform)cn.transform; cnr.anchorMin = cnr.anchorMax = new Vector2(1, .5f); cnr.pivot = new Vector2(1, .5f); cnr.anchoredPosition = new Vector2(-8, 0);
                 top += 58;
             }
+            if (open == "qanas") top = QanasBar(top);
             if (tabs.Length > 0)
             {
                 var tb = UIKit.R(panel, "tabs", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), new Vector2(0, -top), new Vector2(-16, 34));
@@ -184,8 +191,8 @@ namespace Khaleej
                 foreach (var (k, n) in tabs) { var kk = k; UIB.Btn(tb, n, tab == k ? UIKit.Coral : new Color(1, 1, 1, .12f), Color.white, () => { tab = kk; dirty = true; }, -1, 32, 12); }
                 top += 40;
             }
-            L = UIB.Scroll(panel, top, 6);
-            switch (open) { case "btq": Boutique(); break; case "him": Hemmah(); break; case "ksh": Kashkha(); break; case "gym": Gym(); break; case "rah": Rahhal(); break; case "home": Home(); break; }
+            L = UIB.Scroll(panel, top, 6, "shop:" + open + ":" + tab);
+            switch (open) { case "btq": Boutique(); break; case "him": Hemmah(); break; case "ksh": Kashkha(); break; case "gym": Gym(); break; case "rah": Rahhal(); break; case "home": Home(); break; case "qanas": Qanas(); break; }
         }
 
         void Note(string s, Color? c = null) => UIB.T(L, s, 12, c ?? new Color(.91f, .79f, .63f));

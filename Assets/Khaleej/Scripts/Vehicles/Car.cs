@@ -1,4 +1,4 @@
-﻿// Car state, the web build's arcade driving physics, traffic AI and the view update.
+// Car state, the web build's arcade driving physics, traffic AI and the view update.
 using UnityEngine;
 
 namespace Khaleej
@@ -28,6 +28,8 @@ namespace Khaleej
         // AI
         public bool hasAi; public int aiTx, aiTy, aiDir; public float aiCruise = 11; public string why = "";      // why: what last held the AI (debug log)
 
+        public CarDents dents;  // visible crash damage (dents, broken lamps, loose bumpers)
+        float hitX, hitZ;       // where the last wall hit was
         public Color? col2;     // second paint (taxi roof and stripe); null = the spec's own
 
         public Car(string type, float x, float z, float a, Color col, Driver drv, Mods mods = null)
@@ -50,7 +52,8 @@ namespace Khaleej
         public void Rebuild()
         {
             bool lights = view != null && view.headL != null && view.headL.enabled;
-            Destroy(); driverFig = null; BuildView(); Sync(0f); Lights(lights);
+            Destroy(); driverFig = null; dents = null; BuildView(); Sync(0f); Lights(lights);
+            CarDents.Wear(this);               // a respray does not hide unrepaired damage
         }
 
         public Mods M => mods ?? (mods = new Mods());
@@ -93,11 +96,11 @@ namespace Khaleej
                 if (World.TAt(nx, z) != World.SEA) { x = nx; vz *= -.2f; }
                 else if (World.TAt(x, nz) != World.SEA) { z = nz; vx *= -.2f; }
                 else { vx *= -.3f; vz *= -.3f; }
-                bump = sp * .6f;
+                bump = sp * .6f; hitX = x + Mathf.Cos(a) * s.L * .5f; hitZ = z + Mathf.Sin(a) * s.L * .5f;
             }
             else { x = nx; z = nz; }
             bump = Mathf.Max(bump, CollideStatic());
-            if (bump > 9) Damage((bump - 9) * 2.5f);
+            if (bump > 9) DamageAt((bump - 9) * 2.5f, hitX, hitZ);
             // a hard hit can burst a tyre
             if (bump > 14 && flat != 15 && Random.value < .3f)
             {
@@ -116,9 +119,21 @@ namespace Khaleej
                 float o = n == 1 ? 0 : -span + 2 * span * i / (n - 1);
                 float ex = x + fx * o, ez = z + fz * o, x0 = ex, z0 = ez, evx = vx, evz = vz;
                 float im = World.CollideB(ref ex, ref ez, ref evx, ref evz, true, r, ey);
-                if (ex != x0 || ez != z0) { x += ex - x0; z += ez - z0; vx = evx; vz = evz; imp = Mathf.Max(imp, im); }
+                if (ex != x0 || ez != z0)
+                {
+                    float px = ex - x0, pz = ez - z0, pl = Mathf.Sqrt(px * px + pz * pz);
+                    if (im >= imp && pl > 1e-5f) { hitX = x0 - px / pl * r; hitZ = z0 - pz / pl * r; }      // the wall is on the far side of the push
+                    x += ex - x0; z += ez - z0; vx = evx; vz = evz; imp = Mathf.Max(imp, im);
+                }
             }
             return imp;
+        }
+
+        /// Damage from a crash at game point (gx, gz): health, and a dent / broken lamp there.
+        public void DamageAt(float d, float gx, float gz)
+        {
+            float before = hp; Damage(d);
+            if (view != null) CarDents.Hit(this, gx, gz, Mathf.Min(d, Mathf.Max(0, before) + 20));
         }
 
         public void Damage(float d)

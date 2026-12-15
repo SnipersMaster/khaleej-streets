@@ -88,6 +88,21 @@ namespace Khaleej
             // stepping through an open room door: come down behind the hero and look through the doorway into the room
             if (!inCar && mode == ViewMode.Third && Doorway(dt, p, tx, tz, ty, portrait)) return;
             doorK = 0;
+            if (!inCar && Combat.Aiming && mode != ViewMode.Bird)
+            {
+                // aiming: over the right shoulder, the aim follows the camera; a scope zooms in
+                float yaw = camYaw, pit = Combat.AimPitch(GameManager.I);
+                var fw = Coords.Dir(yaw); var rt = Vector3.Cross(Vector3.up, fw).normalized;
+                var head = Coords.U(tx, ty + 1.55f, tz);
+                pos = head - fw * 1.9f + rt * .78f + Vector3.up * .1f;
+                var dir = Quaternion.AngleAxis(-pit * Mathf.Rad2Deg, rt) * fw;
+                cam.transform.position = pos + Shk(); cam.transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
+                float zoom = Combat.Held != null ? Weapons.Stats(Combat.Held).zoom : 1;
+                fov = (portrait ? 70 : 56) / Mathf.Max(1, zoom * .8f);
+                cam.fieldOfView += (fov - cam.fieldOfView) * Mathf.Min(1, dt * 8);
+                shake = Mathf.Max(0, shake - dt * 2.5f);
+                return;
+            }
             if (mode == ViewMode.Bird)
             {
                 float h = inCar ? 55 + sp * .9f : 38;

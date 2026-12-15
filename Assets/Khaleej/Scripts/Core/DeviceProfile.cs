@@ -89,6 +89,7 @@ namespace Khaleej
             urp.renderScale = renderScale;
             urp.shadowDistance = Quality == GfxQuality.Low ? 40f : Quality == GfxQuality.Medium ? 80f : Quality == GfxQuality.High ? 120f : 180f;
             urp.msaaSampleCount = Quality >= GfxQuality.High && !Touch ? 4 : 1;
+            urp.shadowCascadeCount = Quality >= GfxQuality.High ? 4 : Quality == GfxQuality.Medium ? 2 : 1;      // sharp shadows near, still shadows far
         }
 
         /// Keeps the frame rate smooth by trading render resolution (called once per frame while playing).

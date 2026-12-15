@@ -26,7 +26,7 @@ namespace Khaleej
         {
             var m = c.M; m.engine = 3; m.grip = 3; m.armor = 3; m.nitro = true; m.tint = true;
             if (c.s.four == 1) { m.at = m.lift = m.snorkel = m.bullbar = m.rack = m.lightbar = m.boards = true; }
-            c.nos = 1; c.hp = 100; c.Rebuild();
+            c.nos = 1; c.hp = 100; CarDents.Repair(c); c.Rebuild();
         }
         static void CampKit(Car c)
         {
@@ -62,7 +62,7 @@ namespace Khaleej
             { "8007467", ("Shurta Interceptor", () => { SpawnForPlayer("interceptor", 0xf4f4f2); return "A Shurta Interceptor is beside you"; }) },
             { "8006256", ("Najm 430", () => { SpawnForPlayer("ls430", 0xc9ccd0); return "A Najm Majlis 430 is beside you · L to flash"; }) },
             { "8007427", ("Dar Shas", () => { SpawnForPlayer("shas", 0xd8ccb0); return "A Dar Shas 70 pickup is beside you"; }) },
-            { "9111", ("Paramedic", () => { G.life.hp = 100; G.life.hunger = 100; if (G.playerCar != null) G.playerCar.hp = 100; return "Health, hunger and car fully restored"; }) },
+            { "9111", ("Paramedic", () => { G.life.hp = 100; G.life.hunger = 100; if (G.playerCar != null) { G.playerCar.hp = 100; CarDents.Repair(G.playerCar); } return "Health, hunger and car fully restored"; }) },
             { "*#06#", ("Status", () => "HP " + Mathf.RoundToInt(G.life.hp) + " · hunger " + Mathf.RoundToInt(G.life.hunger) + "% · weight " + Content.WeightStage(G.life.weight) + " · fitness " + Mathf.RoundToInt(G.life.fit) + " · " + Rng.Money(G.money) + " · reputation " + Mathf.RoundToInt(G.activities.rep)) },
         };
 

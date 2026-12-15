@@ -5,6 +5,30 @@ using UnityEngine.UI;
 
 namespace Khaleej
 {
+    /// Remembers a scroll list's position by key while the panel holding it is rebuilt.
+    public class KeepScroll : MonoBehaviour
+    {
+        public string key; static readonly System.Collections.Generic.Dictionary<string, float> pos = new System.Collections.Generic.Dictionary<string, float>();
+        ScrollRect sr; int wait = 2;
+        void Awake() { sr = GetComponent<ScrollRect>(); }
+        void LateUpdate()
+        {
+            if (sr == null || sr.content == null) return;
+            if (wait > 0)
+            {
+                // restore once the layout has sized the list (it needs a frame)
+                if (--wait == 0 && pos.TryGetValue(key, out var y))
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(sr.content);
+                    float max = Mathf.Max(0, sr.content.rect.height - ((RectTransform)transform).rect.height);
+                    sr.content.anchoredPosition = new Vector2(sr.content.anchoredPosition.x, Mathf.Clamp(y, 0, max)); sr.velocity = Vector2.zero;
+                }
+                return;
+            }
+            pos[key] = sr.content.anchoredPosition.y;
+        }
+    }
+
     public static class UIB
     {
         public static readonly Color Ink = new Color(.106f, .141f, .188f), Sub = new Color(.42f, .46f, .52f);
@@ -45,15 +69,18 @@ namespace Khaleej
         }
 
         /// Vertical scrolling list filling `area` below `top` pixels.
-        public static RectTransform Scroll(RectTransform area, float top, float bottom = 0)
+        /// With a key, the list comes back where it was the last time a list with that key was shown (a shop rebuilt
+        /// after a purchase stays at the row you were on instead of jumping back to the top).
+        public static RectTransform Scroll(RectTransform area, float top, float bottom = 0, string key = null)
         {
             var view = UIKit.R(area, "scroll", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), new Vector2(0, (bottom - top) / 2), new Vector2(0, -(top + bottom)));
             UIKit.Img(view, new Color(0, 0, 0, 0), null, true); view.gameObject.AddComponent<RectMask2D>();
-            var sr = view.gameObject.AddComponent<ScrollRect>(); sr.horizontal = false; sr.movementType = ScrollRect.MovementType.Clamped; sr.scrollSensitivity = 30;
+            var sr = view.gameObject.AddComponent<ScrollRect>(); sr.horizontal = false; sr.movementType = ScrollRect.MovementType.Clamped; sr.scrollSensitivity = 70;
             var c = UIKit.R(view, "list", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), Vector2.zero, Vector2.zero);
             var v = c.gameObject.AddComponent<VerticalLayoutGroup>(); v.spacing = 6; v.padding = new RectOffset(12, 12, 8, 16); v.childControlWidth = true; v.childControlHeight = true; v.childForceExpandWidth = true; v.childForceExpandHeight = false;
             c.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             sr.content = c; sr.viewport = view;
+            if (key != null) view.gameObject.AddComponent<KeepScroll>().key = key;
             return c;
         }
 

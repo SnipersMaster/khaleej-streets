@@ -38,7 +38,9 @@ namespace Khaleej
         }
         /// Flora draws without renderers: keep its materials out of Mats.PurgeUnused.
         public static void AddUsed(HashSet<Material> used) { if (kinds == null) return; foreach (var k in kinds) foreach (var p in k.parts) if (p.mat) used.Add(p.mat); }
-        static float RadiusOf(string k) => k == "neem" ? .45f : k == "ghaf" ? .35f : .32f;
+        static float RadiusOf(string k) => k == "neem" ? .45f : k == "ghaf" ? .35f : k == "island" ? .3f : k == "boulder" ? .6f : k == "cliff" ? 5f : k == "tanker" ? 8f : k == "patrolboat" ? 4f : k == "container2" ? 1.4f : k == "forklift" ? .8f : k == "towercrane" ? 1.2f : .32f;
+        /// how far a model reaches from its origin (cell culling box): ships are long
+        static float ExtOf(string k) => k == "tanker" ? 75f : k == "patrolboat" ? 32f : k == "cliff" ? 14f : k == "towercrane" ? 40f : 6f;
 
         static Kind Load(string id)
         {
@@ -76,7 +78,7 @@ namespace Khaleej
                 int k = (int)(double)p[i]; float x = (float)(double)p[i + 1], z = (float)(double)p[i + 2], a = (float)(double)p[i + 3], s = (float)(double)p[i + 4];
                 if (k < 0 || k >= kinds.Length) continue;
                 float r = kinds[k].r * Mathf.Max(.6f, s);
-                if (World.PointBlocked(x, z, r) || Activities.DuneH(x, z) > 0) { skipped++; continue; }
+                if (World.PointBlocked(x, z, r) || Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || ShootingRange.InLane(x, z)) { skipped++; continue; }
                 World.AddCircle(x, z, r);
                 int key = Key(x, z);
                 if (!cells.TryGetValue(key, out var c)) cells[key] = c = new Cell();
@@ -87,7 +89,7 @@ namespace Khaleej
                 for (int i = 0; i + 3 < g.Count; i += 4)
                 {
                     int t = (int)(double)g[i]; float x = (float)(double)g[i + 1], z = (float)(double)g[i + 2], r = (float)(double)g[i + 3];
-                    if (Activities.DuneH(x, z) > 0 || (t != 0 && World.PointBlocked(x, z, 1.2f))) continue;
+                    if (Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || ShootingRange.InLane(x, z) || (t != 0 && World.PointBlocked(x, z, 1.2f))) continue;
                     int key = Key(x, z);
                     if (!cells.TryGetValue(key, out var c)) cells[key] = c = new Cell();
                     (c.graw ??= new List<(int, float, float, float)>()).Add((t, x, z, r)); ng++;
@@ -106,7 +108,8 @@ namespace Khaleej
                 var pos = Coords.U(x, World.WalkY(x, z) - .05f, z);
                 var m = Matrix4x4.TRS(pos, Coords.Heading(a), Vector3.one * s);
                 (perKind[k] ??= new List<Matrix4x4>()).Add(m);
-                lo = Vector3.Min(lo, pos); hi = Vector3.Max(hi, pos + Vector3.up * 16 * s);
+                float ex = ExtOf(kinds[k].id) * s;
+                lo = Vector3.Min(lo, pos - new Vector3(ex - 6, 8, ex - 6)); hi = Vector3.Max(hi, pos + Vector3.up * (kinds[k].id == "towercrane" ? 55f : 16f) * s + new Vector3(ex - 6, 0, ex - 6));
             }
             c.lo = lo - new Vector3(6, 0, 6); c.hi = hi + new Vector3(6, 0, 6);
             c.perPart = new List<Matrix4x4>[kinds.Length][];

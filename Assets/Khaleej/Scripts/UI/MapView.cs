@@ -193,6 +193,7 @@ namespace Khaleej
             foreach (var h in Content.Life.hosp) PinAt(h.x, h.z, "hospital", "Hospital · " + (h.city ?? World.NearestCity(h.x, h.z)), ps);
             foreach (var st in StreetFurniture.Stations) PinAt(st.x, st.y, "fuel", "Fuel station · " + World.NearestCity(st.x, st.y), ps);
             foreach (var A in g.activities.Points) PinAt(A.x, A.z, A.k, A.n, ps);
+            if (Catalog.Shops?.qanas != null) foreach (var q in Catalog.Shops.qanas) PinAt(q.x, q.z, "qanas", "Al Qanas · sporting arms · " + q.city, ps);
             if (all)
             {
                 foreach (var sh in W.shops) if (sh.type != "food" && sh.type != "activity" && sh.type != "hospital") PinAt(sh.x, sh.z, sh.type, ShopName(sh, g), ps);

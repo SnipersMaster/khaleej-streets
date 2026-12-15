@@ -111,6 +111,17 @@ namespace Khaleej
 
         public void Destroy() { if (back) UnityEngine.Object.Destroy(back.gameObject); }
 
+        float lastTouch = -10f;
+        static bool PointerHeld()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return (UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed) ||
+                   (UnityEngine.InputSystem.Touchscreen.current != null && UnityEngine.InputSystem.Touchscreen.current.primaryTouch.press.isPressed);
+#else
+            return Input.GetMouseButton(0) || Input.touchCount > 0;
+#endif
+        }
+
         public void Tick(float dt)
         {
             if (back.gameObject.activeSelf != ph.open) back.gameObject.SetActive(ph.open);
@@ -119,9 +130,28 @@ namespace Khaleej
             StatusColours();
             refreshT -= dt;
             var tw = GameManager.I.tawseel; string key = ph.view + "|" + ph.chatWith + "|" + walAll + "|" + lugSel + "|" + (tw.sel != null ? tw.sel.n : "") + "|" + tw.stage;
-            if (key != built || (refreshT <= 0 && (ph.view == "home" || ph.view == "explore" || ph.view == "lugma" || (ph.view == "tawseel" && tw.Active) || ph.view == "call")))
+            // the page under a finger stays put: a live page (distances, timers) is rebuilt once a second, but never while
+            // the list is being dragged or is still gliding, and the rebuilt list comes back at the same scroll position
+            var sr = content.GetComponentInChildren<ScrollRect>();
+            bool busy = sr != null && (sr.velocity.sqrMagnitude > 4f || GameInput.Scroll != 0 || PointerHeld());
+            if (busy) lastTouch = Time.unscaledTime;
+            bool live = ph.view == "home" || ph.view == "explore" || ph.view == "lugma" || (ph.view == "tawseel" && tw.Active) || ph.view == "call";
+            if (key != built || (refreshT <= 0 && live && Time.unscaledTime - lastTouch > 1.5f))
             {
-                refreshT = 1f; built = key; Build();
+                bool same = key == built && ph.view != "chat";
+                float y = same && sr != null && sr.content != null ? sr.content.anchoredPosition.y : 0f;
+                refreshT = ph.view == "explore" ? 5f : 1f; built = key; Build();   // Explore is a long list (148 landmarks): distances need not tick every second
+                if (same && y > 0)
+                {
+                    var all = content.GetComponentsInChildren<ScrollRect>(); var nsr = all.Length > 0 ? all[all.Length - 1] : null;   // the old page is destroyed only at the end of the frame
+                    if (nsr != null && nsr.content != null)
+                    {
+                        LayoutRebuilder.ForceRebuildLayoutImmediate(nsr.content);
+                        float max = Mathf.Max(0, nsr.content.rect.height - ((RectTransform)nsr.transform).rect.height);
+                        nsr.content.anchoredPosition = new Vector2(nsr.content.anchoredPosition.x, Mathf.Min(y, max));
+                        nsr.velocity = Vector2.zero;
+                    }
+                }
             }
         }
 
@@ -237,7 +267,7 @@ namespace Khaleej
         {
             var view = UIKit.R(content, "scroll", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), new Vector2(0, -top / 2), new Vector2(0, -top));
             UIKit.Img(view, bg ?? new Color(0, 0, 0, 0), null, true); view.gameObject.AddComponent<RectMask2D>();
-            var sr = view.gameObject.AddComponent<ScrollRect>(); sr.horizontal = false; sr.movementType = ScrollRect.MovementType.Elastic; sr.elasticity = .08f; sr.scrollSensitivity = 30;
+            var sr = view.gameObject.AddComponent<ScrollRect>(); sr.horizontal = false; sr.movementType = ScrollRect.MovementType.Elastic; sr.elasticity = .08f; sr.scrollSensitivity = 70;
             var c = UIKit.R(view, "list", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), Vector2.zero, Vector2.zero);
             var v = c.gameObject.AddComponent<VerticalLayoutGroup>(); v.spacing = 8; v.padding = new RectOffset(12, 12, 10, 18); v.childControlWidth = true; v.childControlHeight = true; v.childForceExpandWidth = true; v.childForceExpandHeight = false;
             c.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;

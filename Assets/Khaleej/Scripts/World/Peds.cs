@@ -8,7 +8,7 @@ namespace Khaleej
     {
         public float x, z, a, down, panic, tm, idle, walk, vx, vz, id;
         public string kind;
-        public bool keep, moving;
+        public bool keep, moving, cop;     // cop: moved by PoliceOps (roadblocks, officers on foot), not by the crowd
         public int home = -1; public float photo;      // landmark visitors: which landmark, and taking a photo
         public Transform root, holder;
         public readonly List<Transform> arms = new List<Transform>(), legs = new List<Transform>();
@@ -18,7 +18,7 @@ namespace Khaleej
     public class Peds
     {
         public readonly List<Ped> list = new List<Ped>();
-        static readonly Dictionary<string, int> Variants = new Dictionary<string, int> { { "thobe", 5 }, { "abaya", 4 }, { "worker", 3 }, { "tourist", 5 }, { "officer", 2 }, { "camel", 2 } };
+        static readonly Dictionary<string, int> Variants = new Dictionary<string, int> { { "thobe", 10 }, { "abaya", 8 }, { "worker", 5 }, { "tourist", 10 }, { "officer", 2 }, { "camel", 2 } };
         static readonly Dictionary<string, GameObject> cache = new Dictionary<string, GameObject>();
         Transform parent;
         float spawnT;
@@ -74,6 +74,7 @@ namespace Khaleej
 
             foreach (var p in list)
             {
+                if (p.cop && p.down <= 0) continue;
                 if (p.down > 0)
                 {
                     p.down -= dt; p.x += p.vx * dt; p.z += p.vz * dt; p.vx *= Mathf.Exp(-4 * dt); p.vz *= Mathf.Exp(-4 * dt);

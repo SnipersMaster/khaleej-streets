@@ -18,7 +18,7 @@ namespace Khaleej
     }
 
     [Serializable] public class ShopPoint { public float x, z, cx, cz; public string city, brand, name; public int price, cap; }
-    [Serializable] public class Shops2File { public ShopPoint[] btq, mans, him, ksh, rah, gyms; }
+    [Serializable] public class Shops2File { public ShopPoint[] btq, mans, him, ksh, rah, gyms, qanas; }
 
     public static class Catalog
     {
@@ -58,7 +58,7 @@ namespace Khaleej
             if (Shops != null) return;
             var ta = Resources.Load<TextAsset>("Data/shops2");
             Shops = ta != null ? JsonUtility.FromJson<Shops2File>(ta.text) : new Shops2File();
-            Shops.btq = Shops.btq ?? new ShopPoint[0]; Shops.mans = Shops.mans ?? new ShopPoint[0]; Shops.him = Shops.him ?? new ShopPoint[0];
+            Shops.btq = Shops.btq ?? new ShopPoint[0]; Shops.mans = Shops.mans ?? new ShopPoint[0]; Shops.him = Shops.him ?? new ShopPoint[0]; Shops.qanas = Shops.qanas ?? new ShopPoint[0];
             Shops.ksh = Shops.ksh ?? new ShopPoint[0]; Shops.rah = Shops.rah ?? new ShopPoint[0]; Shops.gyms = Shops.gyms ?? new ShopPoint[0];
         }
 

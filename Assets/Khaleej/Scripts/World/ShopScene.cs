@@ -88,6 +88,10 @@ namespace Khaleej
             title = titleOverride ?? u.title; this.city = city;
         }
         string[] title; string city;
+        /// A named node of the open room (null when no room is open).
+        public Transform Node(string n) => set != null ? Find(n) : null;
+        /// When set, the camera frames this node (the Al Qanas display stand) from focusDist away.
+        public Transform focus; public float focusDist = 1.2f;
         Transform Find(string n) { foreach (var tr in set.GetComponentsInChildren<Transform>(true)) if (tr.name == n) return tr; return null; }
 
         /// Fade out and return to the street; `then` runs once the screen is black.
@@ -205,6 +209,11 @@ namespace Khaleej
                     if (pod) pod.localRotation = Quaternion.Euler(0, -spin * Mathf.Rad2Deg * Coords.SX * Coords.SZ, 0);
                     pv.position = L(px, py, pz); pv.rotation = Coords.Heading(-(ry + (intro ? 0 : Mathf.Sin(spin) * 1.2f)));
                     if (intro) { var ic = u.introCam; pos = L(ic[0] - it * .2f, ic[1], ic[2] + it * .6f); look = L(px, 1.2f, pz); fov = 50; }
+                    else if (focus != null)
+                    {
+                        var toward = (L(0, 0, 1) - L(0, 0, 0)).normalized; var side = (L(1, 0, 0) - L(0, 0, 0)).normalized;
+                        pos = focus.position + toward * focusDist + side * focusDist * .12f + Vector3.up * focusDist * .22f; look = focus.position - side * focusDist * .16f; fov = port ? 48 : 34;   // aim a little left: the weapon sits right of the panel
+                    }
                     else if (u.hasCi) { var a = port ? u.ci2 : u.ci0; var b = port ? u.ci3 : u.ci1; pos = L(a[0], a[1], a[2]); look = port ? L(b[0], b[1], b[2]) : L(px, b[1], pz); fov = port ? u.ciF1 : u.ciF0; }   // landscape: aim at the hero, PanelShift centres him beside the panel
                     else { pos = port ? L(0, 1.6f, 5.9f) : L(0, 1.5f, 4.3f); look = port ? L(0, .62f, 0) : L(px, 1.05f, pz); fov = port ? 52 : 42; }
                 }

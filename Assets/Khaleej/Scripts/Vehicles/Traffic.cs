@@ -10,7 +10,7 @@ namespace Khaleej
         float spawnT; int spawnN;
 
         static readonly string[] NewCars = { "cruiser70", "oldsaloon", "muscle", "super", "roadster", "gt", "limo", "luxsuv" };
-        static readonly string[] TruckProfiles = { "truck_fuel", "truck_dump", "truck_garbr", "truck_garbs" };
+        static readonly string[] TruckProfiles = { "truck_fuel", "truck_dump", "truck_garbr", "truck_garbs", "kraz_dump", "kraz_mixer", "kraz_water" };
 
         static string Valid(string t) => GameData.Specs.ContainsKey(t) ? t : "sedan";
 
@@ -22,6 +22,7 @@ namespace Khaleej
             float r = Random.value;
             if (Random.value < .35f) return rich ? Rng.Pick(new[] { "monarch", "ls430", "patriot", "monarch" }) : Rng.Pick(new[] { "shas", "ls430", "patriot", "monarch" });
             if (rich) return r < .08f ? "hyper" : r < .22f ? "super" : r < .3f ? "expedition" : r < .4f ? "luxsuv" : r < .55f ? "gt" : r < .67f ? "limo" : r < .8f ? "roadster" : r < .9f ? "muscle" : Rng.Pick(new[] { "cruiser70", "oldsaloon" });
+            if (old && r < .12f) return Valid("sahil78");
             if (old) return r < .3f ? "oldsaloon" : r < .55f ? "cruiser70" : r < .68f ? "muscle" : r < .8f ? "luxsuv" : Rng.Pick(new[] { "gt", "roadster", "super", "limo" });
             return r < .5f ? "cruiser70" : Rng.Pick(NewCars);
         }
@@ -103,13 +104,16 @@ namespace Khaleej
             if (npc < cap && TryRoadSpot(tg, 120, 280, out float px, out float pz))
             {
                 float r = Random.value;
-                string type = !inC && r < .22f ? "truck" : r < .07f ? "police" : r < .2f ? "taxi" : r < .4f ? "suv" : r < .48f ? "pickup" : r < .55f ? "sports" : r < .66f ? "lux" : r < .71f ? "bus" : r < .76f ? "truck" : r < .84f ? "van" : r < .9f ? "hatch" : r < .93f ? Rng.Pick(new[] { "utility", "dcab", "softtop", "retro" }) : "sedan";
-                if (type == "taxi" && Random.value < .25f) type = "taxivan";        // family / airport taxis
+                string type = !inC && r < .22f ? "truck" : r < .07f ? "police" : r < .2f ? "taxi" : r < .4f ? "suv" : r < .48f ? "pickup" : r < .55f ? "sports" : r < .66f ? "lux" : r < .71f ? "bus" : r < .76f ? "truck" : r < .84f ? "van" : r < .9f ? "hatch" : r < .93f ? Rng.Pick(new[] { "utility", "dcab", "softtop", "retro", "tasnim" }) : Rng.Pick(new[] { "sedan", "najm", "najm", "sahra", "barq" });
+                if (type == "taxi" && Random.value < .25f) type = "taxivan";
+                if (type == "van" && Random.value < .5f) type = Rng.Pick(new[] { "minibus", "cargovan" });
+                if (type == "suv" && Random.value < .4f) type = Rng.Pick(new[] { "sahra", "barq", "tasnim" });
+                type = Valid(type);        // family / airport taxis
                 bool special = type == "police" || IsTaxi(type) || type == "bus" || type == "truck";
                 string type2 = Random.value < (inC ? .24f : .15f) && !special ? PickNewCar(px, pz) : type;
                 if (inC && type2 == type && !special && Random.value < .14f) type2 = "scooter";
-                if (!inC && Random.value < .18f && type != "police" && type != "bus" && type != "truck") type2 = Rng.Pick(new[] { "shas", "shas", "patriot", "jabal", "utility", "retro", "dcab", "expedition", "softtop", "cruiser70" });
-                if (type2 == "truck" && Random.value < .8f) type2 = Rng.Pick(TruckProfiles);
+                if (!inC && Random.value < .18f && type != "police" && type != "bus" && type != "truck") type2 = Valid(Rng.Pick(new[] { "shas", "shas", "patriot", "jabal", "utility", "retro", "dcab", "expedition", "softtop", "cruiser70", "tasnim", "quad", "quad2", "buggy" }));
+                if (type2 == "truck" && Random.value < .8f) type2 = Valid(Rng.Pick(TruckProfiles));
                 var c = Spawn(type2, px, pz, Rng.MR(0, 6.28f), type == "police" ? Driver.Cop : Driver.Npc);
                 c.spd = 6;
             }
@@ -152,17 +156,19 @@ namespace Khaleej
                     if (Mathf.Abs(dx) > Rr || Mathf.Abs(dz) > Rr) continue;
                     if (Mathf.Abs(A.ey - B.ey) > 2) continue;
                     if (!Car.OBB(A, B, out float nx, out float nz, out float pen)) continue;
-                    pen /= 2; A.x -= nx * pen; A.z -= nz * pen; B.x += nx * pen; B.z += nz * pen;
+                    // army vehicles are heavier (ArmyOps.Mass); everything else counts the same
+                    float ma = ArmyOps.Mass(A), mb = ArmyOps.Mass(B), fa = mb / (ma + mb), fb = ma / (ma + mb);
+                    A.x -= nx * pen * fa; A.z -= nz * pen * fa; B.x += nx * pen * fb; B.z += nz * pen * fb;
                     float vn = (B.vx - A.vx) * nx + (B.vz - A.vz) * nz;
                     if (vn >= 0) continue;
                     float imp = -vn;
-                    A.vx += nx * vn * .6f; A.vz += nz * vn * .6f; B.vx -= nx * vn * .6f; B.vz -= nz * vn * .6f;
+                    A.vx += nx * vn * 1.2f * fa; A.vz += nz * vn * 1.2f * fa; B.vx -= nx * vn * 1.2f * fb; B.vz -= nz * vn * 1.2f * fb;
                     foreach (var c in new[] { A, B }) if (!c.chase && c.drv != Driver.Player) { c.spd *= .3f; c.wait = Mathf.Max(c.wait, 1); }
-                    if (imp > 7) { A.Damage((imp - 7) * 2.2f); B.Damage((imp - 7) * 2.2f); }
+                    if (imp > 7) { float mx = (A.x + B.x) * .5f, mz = (A.z + B.z) * .5f; A.DamageAt((imp - 7) * 2.2f, mx, mz); B.DamageAt((imp - 7) * 2.2f, mx, mz); }
                     if ((A == pc || B == pc) && imp > 5)
                     {
                         var o = A == pc ? B : A;
-                        if ((o.type == "police" || o.type == "interceptor") && (o.drv == Driver.Cop || o.chase)) g.police.AddWanted(1, "Rammed a police car", 3, false);
+                        if ((o.type == "police" || o.type == "interceptor" || ArmyOps.IsArmy(o)) && (o.drv == Driver.Cop || o.chase || o.parked)) g.police.AddWanted(1, "Rammed a police car", 3, false);
                     }
                 }
             }

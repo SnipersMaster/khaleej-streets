@@ -1,4 +1,4 @@
-﻿// The player on foot: walking/running relative to the camera, collisions, and the animated character.
+// The player on foot: walking/running relative to the camera, collisions, and the animated character.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations;
@@ -164,6 +164,20 @@ namespace Khaleej
         {
             // Space: jump. About 0.9 m standing, 1.1 m from a run; let go early for a lower one. A press just before
             // landing still counts (buffer), and so does one just after stepping off an edge (coyote time).
+            // climbing: on a ladder or pulling up onto a ledge, the climb moves the hero
+            if (Climb.Active) { Climb.Tick(this, dt); jy = jv = 0; vx = vz = 0; moving = Climb.Moving; running = false; lastSp = 0; return; }
+            {
+                Vector2 mv0 = GameInput.Move; float yr0 = bird ? -Mathf.PI / 2 : camYaw, c0 = Mathf.Cos(yr0), s0 = Mathf.Sin(yr0);
+                float wdx = c0 * mv0.y - s0 * mv0.x, wdz = s0 * mv0.y + c0 * mv0.x, wl = Mathf.Sqrt(wdx * wdx + wdz * wdz);
+                if (wl > .3f) { wdx /= wl; wdz /= wl; }
+                if (jy <= 0 && wl > .3f && Climb.TryLadder(this, wdx, wdz)) { jy = jv = 0; return; }
+                bool jumpNow = GameInput.Down(Btn.Jump);
+                if (life.hp > 10 && (jumpNow || (jy > 0 && jv < 3f && wl > .3f)))
+                {
+                    float fa = wl > .3f ? Mathf.Atan2(wdz, wdx) : a;
+                    if (Climb.TryMantle(this, fa, ey + jy, jy > 0)) { jy = jv = 0; buffer = 0; return; }
+                }
+            }
             bool air = jy > 0;
             coyote = air ? coyote - dt : .12f;
             buffer = GameInput.Down(Btn.Jump) ? .14f : buffer - dt;
@@ -231,6 +245,12 @@ namespace Khaleej
             PushFromBodies();
         }
 
+        /// Start falling from feet height feetY with ground speed (dvx, dvz) - letting go of a ladder, dropping off a wall.
+        public void Drop(float feetY, float dvx, float dvz)
+        {
+            ey = World.ElevAt(x, z, feetY); jy = Mathf.Max(.001f, feetY - ey); jv = 0; vx = dvx; vz = dvz; wasAir = true;
+        }
+
         bool Walkable(float nx, float nz)
         {
             if (World.TAt(nx, nz) == World.SEA && World.ElevAt(nx, nz, ey) <= .3f) return false;
@@ -280,7 +300,7 @@ namespace Khaleej
             if (view == null) return;
             if (!visible)
             {
-                jy = jv = 0;
+                jy = jv = 0; if (Climb.Active) Climb.Cancel();
                 var pc =GameManager.I != null ? GameManager.I.playerCar : null;
                 if (pc != null && pc.view != null && pc.view.root != null) { SitIn(pc); return; }
                 Stand(); view.gameObject.SetActive(false); return;
@@ -291,7 +311,8 @@ namespace Khaleej
             float top = ey + jy;
             bool jumped = (x - syncX) * (x - syncX) + (z - syncZ) * (z - syncZ) > 1f;    // teleported (car, taxi, map): just stand there
             syncX = x; syncZ = z;
-            if (LandmarkFloors.Climbing) { ey = LandmarkFloors.HoldY; jy = jv = 0; }
+            if (Climb.Active) { ey = Climb.Y; jy = jv = 0; }
+            else if (LandmarkFloors.Climbing) { ey = LandmarkFloors.HoldY; jy = jv = 0; }
             else
             {
                 // airborne you can land on anything up to a little above your feet; walking, step up as before

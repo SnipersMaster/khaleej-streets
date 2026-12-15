@@ -63,7 +63,7 @@ namespace Khaleej
         {
             if (wanted <= 0) return;
             var tg = g.Focus; int cop = 0;
-            foreach (var c in tr.cars) if (c.chase) cop++;
+            foreach (var c in tr.cars) if (c.chase && !ArmyOps.IsArmy(c)) cop++;     // the army has its own slots (ArmyOps)
             foreach (var c in tr.cars) if (c.type == "police" && c.drv == Driver.Cop && !c.chase && Rng.Dist(c.x, c.z, tg.x, tg.y) < 300) { c.chase = true; cop++; }
             if (cop < Mathf.Min(6, wanted + (wanted >= 5 ? 1 : 0)) && frame % (wanted <= 2 ? 3 : 1) == 0)
             {

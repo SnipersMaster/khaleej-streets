@@ -17,8 +17,8 @@ namespace Khaleej
         {
             switch (type)
             {
-                case "scooter": return 12; case "hatch": return 45; case "bus": return 300;
-                case "truck": case "truck_fuel": case "truck_dump": case "truck_garbr": case "truck_garbs": return 400;
+                case "scooter": return 12; case "quad": case "quad2": return 18; case "buggy": return 40; case "hatch": return 45; case "bus": return 300;
+                case "truck": case "firetruck": case "kraz_dump": case "kraz_mixer": case "kraz_water": case "truck_fuel": case "truck_dump": case "truck_garbr": case "truck_garbs": return 400;
                 case "suv": case "luxsuv": case "monarch": case "patriot": case "expedition": case "cruiser70": case "jabal": case "shas": return 90;
                 case "pickup": case "dcab": case "utility": case "retro": case "softtop": case "limo": return 80;
                 case "super": case "hyper": case "gt": case "sleeper": case "interceptor": return 75;

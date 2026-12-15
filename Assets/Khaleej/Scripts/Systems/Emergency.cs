@@ -57,7 +57,7 @@ namespace Khaleej
             if (Busy(kind)) return;
             var tr = G.traffic; float px, pz;
             if (!tr.TryRoadSpot(at, 120, 220, out px, out pz) && !tr.TryRoadSpot(at, 60, 140, out px, out pz)) return;
-            string type = kind == "police" ? "police" : kind == "fire" ? (GameData.Specs.ContainsKey("truck_fuel") ? "truck_dump" : "truck") : "van";
+            string type = kind == "police" ? "police" : kind == "fire" ? (GameData.Specs.ContainsKey("firetruck") ? "firetruck" : GameData.Specs.ContainsKey("truck_fuel") ? "truck_dump" : "truck") : (GameData.Specs.ContainsKey("ambulance") ? "ambulance" : "van");
             var col = kind == "fire" ? new Color(.78f, .1f, .08f) : kind == "ambulance" ? new Color(.96f, .96f, .94f) : (Color?)null;
             var m = new Mods { strobe = true };
             var c = tr.Spawn(type, px, pz, Mathf.Atan2(at.y - pz, at.x - px), kind == "police" ? Driver.Cop : Driver.Npc, col, m);

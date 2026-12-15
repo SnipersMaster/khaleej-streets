@@ -1,4 +1,4 @@
-﻿// Sitting, eating and gym poses layered on top of the hero's idle/walk animation (the web build poses the
+// Sitting, eating and gym poses layered on top of the hero's idle/walk animation (the web build poses the
 // character's arms and legs by hand in eatPose and gymPose). Runs in LateUpdate, after the Animation component.
 using UnityEngine;
 
@@ -7,11 +7,15 @@ namespace Khaleej
     public class PoseDriver : MonoBehaviour
     {
         public Transform root; public string pose; public float drop;
+        /// Aiming a weapon: how far up (+) or down (-) the arms point, degrees (Combat).
+        public float aimPitch;
         /// Keep the soles on the floor (root.position.y) whatever the clip does with the hips. Off in a car.
         public bool ground;
         /// Jumping: in the air (legs tuck on the way up, reach down on the way down), jumpK = rise speed -1..1,
         /// and a short knee bend when he lands (Land).
         public bool air; public float jumpK; float jw, land, landK;
+        /// Climbing: climbK = progress of a pull-up (0..1); climbRate = -1 / 0 / 1 going down / still / up a ladder.
+        public float climbK, climbRate; float tc;
         public void Land(float strength) { land = 1; landK = Mathf.Clamp(strength, .35f, 1f); }
         Transform hips, lUp, lLeg, rUp, rLeg, lArm, lFore, rArm, rFore, spine; float t, w;
         Transform lFoot, rFoot, lToe, rToe;
@@ -83,6 +87,15 @@ namespace Khaleej
             {
                 case "sit_eat":
                     Rot(rArm, right, -55); Rot(rFore, right, -70 - (k * .5f + .5f) * 40); Rot(lArm, right, -30); Rot(lFore, right, -45); break;
+                case "aim_rifle":
+                    // shouldered: both arms forward and up to the stock and forend, following the aim
+                    Rot(rArm, right, -62 - aimPitch * .8f); Rot(rFore, right, -70); Rot(lArm, right, -78 - aimPitch * .8f); Rot(lFore, right, -25); Rot(spine, Vector3.up, -12); break;
+                case "carry_rifle":
+                    Rot(rArm, right, -22); Rot(rFore, right, -75); Rot(lArm, right, -42); Rot(lFore, right, -55); Rot(spine, Vector3.up, -8); break;
+                case "aim_pistol":
+                    Rot(rArm, right, -82 - aimPitch * .9f); Rot(rFore, right, -6); Rot(lArm, right, -76 - aimPitch * .9f); Rot(lFore, right, -18); break;
+                case "carry_pistol":
+                    Rot(rArm, right, -8); Rot(rFore, right, -25); break;
                 case "sit_drink":
                     Rot(rArm, right, -60); Rot(rFore, right, -95); Rot(lArm, right, -25); Rot(lFore, right, -40); break;
                 case "lift":
@@ -95,6 +108,24 @@ namespace Khaleej
                         Rot(lArm, right, -70 - (L ? jab * 20 : 0)); Rot(lFore, right, L ? -60 + jab * 60 : -110);
                         Rot(rArm, right, -70 - (!L ? jab * 20 : 0)); Rot(rFore, right, !L ? -60 + jab * 60 : -110);
                         Rot(spine, Vector3.up, (L ? 8 : -8) * jab); break;
+                    }
+                case "climb":
+                    {
+                        // hand over hand up a ladder: arms reach up in turn, knees step up in turn
+                        tc += Time.deltaTime * 5.5f * climbRate; float c = Mathf.Sin(tc);
+                        Rot(lArm, right, -150 + 22 * c); Rot(rArm, right, -150 - 22 * c); Rot(lFore, right, -35 - 15 * c); Rot(rFore, right, -35 + 15 * c);
+                        Rot(lUp, right, -42 - 26 * c); Rot(rUp, right, -42 + 26 * c); Rot(lLeg, right, 58 + 22 * c); Rot(rLeg, right, 58 - 22 * c);
+                        Rot(spine, right, 8); break;
+                    }
+                case "mantle":
+                    {
+                        // pull-up: arms overhead on the ledge, then pressing down as the body rises over it; one knee comes up
+                        float k2 = Mathf.Clamp01(climbK);
+                        float arm = k2 < .5f ? Mathf.Lerp(-165, -110, k2 * 2) : Mathf.Lerp(-110, -25, (k2 - .5f) * 2);
+                        Rot(lArm, right, arm); Rot(rArm, right, arm); Rot(lFore, right, k2 < .5f ? -20 : -20 - 60 * (1 - (k2 - .5f) * 2)); Rot(rFore, right, k2 < .5f ? -20 : -20 - 60 * (1 - (k2 - .5f) * 2));
+                        float knee = Mathf.Sin(k2 * Mathf.PI);
+                        Rot(lUp, right, -75 * knee); Rot(lLeg, right, 95 * knee); Rot(rUp, right, -25 * knee); Rot(rLeg, right, 35 * knee);
+                        Rot(spine, right, 22 * knee); break;
                     }
                 case "row":
                     {

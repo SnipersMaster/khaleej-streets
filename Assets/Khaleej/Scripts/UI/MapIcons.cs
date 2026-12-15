@@ -35,6 +35,7 @@ namespace Khaleej
                 case "wadi": return new Color(.18f, .48f, .88f);
                 case "falcon": return new Color(.55f, .35f, .15f);
                 case "range": return new Color(.75f, .2f, .15f);
+                case "qanas": return new Color(.55f, .42f, .16f);
                 case "camel": return new Color(.78f, .57f, .23f);
                 case "dhow": return new Color(.16f, .48f, .72f);
                 case "dunebash": return new Color(.88f, .48f, .22f);
@@ -175,6 +176,7 @@ namespace Khaleej
                     return U(Mathf.Abs(p.y - 5 - Mathf.Sin(p.x * .45f) * 3) - 2 + (Mathf.Abs(p.x) > 13 ? 20 : 0), Mathf.Abs(p.y + 5 - Mathf.Sin(p.x * .45f) * 3) - 2 + (Mathf.Abs(p.x) > 13 ? 20 : 0));
                 case "falcon":     // bird in flight
                     return U(U(Seg(p, new Vector2(-14, 6), new Vector2(0, -2), 2.2f), Seg(p, new Vector2(14, 6), new Vector2(0, -2), 2.2f)), Circle(p, new Vector2(0, -2), 3.5f));
+                case "qanas":      // a scope reticle (the range's target, in Al Qanas gold)
                 case "range":      // target
                     return U(Ring(p, Vector2.zero, 11, 2), U(Ring(p, Vector2.zero, 5.5f, 1.8f), Circle(p, Vector2.zero, 1.8f)));
                 case "camel":      // camel: body, hump, neck and head, legs

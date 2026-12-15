@@ -14,6 +14,7 @@ namespace Khaleej
         static readonly Regex DoorName = new Regex(@"^(.+_Door_\d+|Gate_(?!Wicket).+?)(\.\d+)?$");
         const float Band = .8f;        // how far either side of the door plane a wall face may be and still be cut (wall thickness)
         const float DeepBand = 1.9f;   // a thick wall (towers): its far face, if it is part of the same wall mesh already cut
+        public static int Stretched;   // door leaves made tall enough to walk through
         const float GateBand = 3.2f;   // a fort gate sits inside a deep gatehouse: cut right through its passage
 
         struct V
@@ -52,7 +53,18 @@ namespace Khaleej
                 var size = mx - mn; if (size.y < .5f) continue;
                 int thin = size.x < size.z ? 0 : 2, wide = 2 - thin;
                 if (size[wide] < .4f || size[thin] > .6f) continue;                        // not a door leaf shape
-                bool gate = t.name.StartsWith("Gate_"); wb.Expand((gate ? GateBand : Band) * 2 * Mathf.Max(1, t.lossyScale.x));
+                bool gate = t.name.StartsWith("Gate_");
+                // A few models put a short wooden panel (1.35 m) under a tall glass arch and called it a door: nobody
+                // fits through that. Stretch such a leaf to 2.3 m from its sill (only upright leaves, at most double),
+                // so the opening cut behind it, through plaster and glass alike, is one a person can walk through.
+                if (!gate && wb.size.y > 1f && wb.size.y < 2.05f && Vector3.Dot(t.up, Vector3.up) > .95f)
+                {
+                    float k = 2.3f / wb.size.y; var sill = t.TransformPoint(new Vector3(0, mn.y, 0));
+                    var ls = t.localScale; ls.y *= k; t.localScale = ls;
+                    t.position += sill - t.TransformPoint(new Vector3(0, mn.y, 0));
+                    wb.SetMinMax(wb.min, new Vector3(wb.max.x, wb.min.y + 2.3f, wb.max.z)); Stretched++;
+                }
+                wb.Expand((gate ? GateBand : Band) * 2 * Mathf.Max(1, t.lossyScale.x));
                 doors.Add(new Door { f = t, thin = thin, wide = wide, a0 = mn[wide], a1 = mx[wide], y0 = mn.y, y1 = mx.y, t0 = (mn[thin] + mx[thin]) / 2, world = wb, band = gate ? GateBand : Band });
             }
             if (doors.Count == 0) return;

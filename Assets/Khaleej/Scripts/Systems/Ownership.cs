@@ -21,7 +21,7 @@ namespace Khaleej
 
         public static readonly (string type, int price)[] Dealer =
         {
-            ("scooter", 3000), ("hatch", 14000), ("sedan", 18000), ("van", 20000), ("taxi", 16000), ("taxivan", 21000), ("pickup", 22000), ("ls430", 30000), ("utility", 24000), ("dcab", 26000), ("oldsaloon", 26000),
+            ("scooter", 3000), ("quad", 9000), ("quad2", 11000), ("buggy", 19000), ("hatch", 14000), ("sedan", 18000), ("van", 20000), ("taxi", 16000), ("taxivan", 21000), ("pickup", 22000), ("ls430", 30000), ("utility", 24000), ("najm", 23000), ("sahil78", 27000), ("minibus", 30000), ("cargovan", 29000), ("tasnim", 36000), ("sahra", 58000), ("barq", 85000), ("dcab", 26000), ("oldsaloon", 26000),
             ("shas", 28000), ("softtop", 30000), ("suv", 32000), ("retro", 34000), ("cruiser70", 38000), ("sleeper", 40000), ("jabal", 42000), ("muscle", 45000), ("sports", 48000),
             ("expedition", 52000), ("lux", 60000), ("patriot", 65000), ("roadster", 70000), ("monarch", 95000), ("luxsuv", 110000), ("gt", 120000), ("limo", 150000), ("super", 180000), ("hyper", 300000),
         };
@@ -153,7 +153,7 @@ namespace Khaleej
             if (!r.impound) return;
             if (G.money < ImpoundFee) { G.Toast("Not enough money", "Release costs $" + ImpoundFee); return; }
             G.money -= ImpoundFee; G.phone.AddTxn(-ImpoundFee, "Impound release · " + GameData.Specs[r.type].name);
-            r.impound = false; var c = SpawnBeside(r.type, GameData.Hex(r.col), r.mods); Apply(r, c); live[r] = c;
+            r.impound = false; var c = SpawnBeside(r.type, GameData.Hex(r.col), r.mods); Apply(r, c); CarDents.Wear(c); live[r] = c;
             G.Toast("Car released", "A tow truck dropped your " + c.s.name + " beside you");
         }
 
@@ -174,7 +174,7 @@ namespace Khaleej
                 cars.Add(r); nextId = Mathf.Max(nextId, r.id + 1);
                 if (r.impound) continue;
                 var c = G.traffic.Spawn(r.type, r.x, r.z, r.a, r.id == drivingId ? Driver.Player : Driver.None, GameData.Hex(r.col), r.mods);
-                Apply(r, c); c.parked = r.id != drivingId; live[r] = c;
+                Apply(r, c); CarDents.Wear(c); c.parked = r.id != drivingId; live[r] = c;
                 if (r.id == drivingId) driving = c;
             }
             return driving;

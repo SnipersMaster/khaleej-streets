@@ -26,7 +26,7 @@ namespace Khaleej
             foreach (var e in landmarks) if (e.l.n == name) { if (e.go == null && !e.none) LoadNow(e); return e.go; }
             return null;
         }
-        static string LmPath(LandmarkData l) => l.proc >= 0 ? $"Landmarks/lmp_{l.proc:00}" : !string.IsNullOrEmpty(l.glb) ? "Landmarks/" + l.glb : null;
+        static string LmPath(LandmarkData l) => Relief.Replaces(l.n) ? null : l.proc >= 0 ? $"Landmarks/lmp_{l.proc:00}" : !string.IsNullOrEmpty(l.glb) ? "Landmarks/" + l.glb : null;
         GameObject Spawn(Lm e, GameObject pf)
         {
             if (pf == null) { e.none = true; return null; }
@@ -35,7 +35,7 @@ namespace Khaleej
             if (go != null)       // sample while the meshes are still readable
             {
                 World.SampleTerraces(e.l.n, go); t1 = sw.ElapsedMilliseconds; World.SampleWater(e.l.n, go); t2 = sw.ElapsedMilliseconds;
-                LandmarkFloors.Build(go); t3 = sw.ElapsedMilliseconds; LandmarkWalls.Build(go); t4 = sw.ElapsedMilliseconds; FreeMeshCopies(go);
+                LandmarkFloors.Build(go); t3 = sw.ElapsedMilliseconds; LandmarkWalls.Build(go); World.SampleWallTops(go); Solid.Build(go); t4 = sw.ElapsedMilliseconds; FreeMeshCopies(go);
                 if (sw.ElapsedMilliseconds > 150 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"{e.l.n}: place {t0} terraces {t1 - t0} water {t2 - t1} floors {t3 - t2} walls {t4 - t3} free {sw.ElapsedMilliseconds - t4} ms\n");
             }
             return go;
@@ -76,7 +76,11 @@ namespace Khaleej
             go.transform.localPosition = Vector3.zero;
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
             GroundDetail(go);
+            BuildingDetail(go);                             // photo-scanned walls and weathering on the map's buildings
+            World.SampleWallTops(go);                       // wall heights for climbing
+            RoofClutter.Build(go);                          // water tanks, AC units and dishes on the roofs
             onChunkLoaded?.Invoke(go, cx, cz);
+            Solid.Build(go);                                // walls drawn in the chunk are solid (after the restyle has flattened hidden blocks)
             return go;
         }
         /// The chunk's ground plane is one baked map (roads, pavements, sand) at ~3 px per metre: close up that reads as
@@ -93,6 +97,22 @@ namespace Khaleej
                 var mf = r.GetComponent<MeshFilter>(); var mesh = mf != null ? mf.sharedMesh : null;
                 if (mesh != null && mesh.isReadable && (mesh.tangents == null || mesh.tangents.Length == 0)) mesh.RecalculateTangents();   // the bump needs them
                 r.sharedMaterial = m;
+            }
+        }
+        static void BuildingDetail(GameObject go)
+        {
+            if (DeviceProfile.Quality == GfxQuality.Low) return;
+            float span = World.CHM * .9f;
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>())
+            {
+                var b = r.bounds; if (b.size.x >= span && b.size.z >= span && b.size.y <= .5f) continue;      // the ground plane
+                var ms = r.sharedMaterials; bool ch = false;
+                for (int i = 0; i < ms.Length; i++)
+                {
+                    if (ms[i] == null || ms[i].shader.name.Contains("Khaleej/")) continue;
+                    var m = Mats.Building(ms[i]); if (m != null) { ms[i] = m; ch = true; }
+                }
+                if (ch) r.sharedMaterials = ms;
             }
         }
         public System.Action<GameObject, int, int> onChunkLoaded;
@@ -144,6 +164,8 @@ namespace Khaleej
             Place("World/coast"); for (int i = 0; i < 4; i++) Place("World/deck_" + i);
             // landmarks: listed now, loaded by Stream when you get near
             foreach (var l in w.landmarks) landmarks.Add(new Lm { l = l, none = LmPath(l) == null });
+            Relief.Show(root);                                // mountains, canyon, dune seas, Wadi Darbat
+            SeaLife.Place(root);                              // fishing and rowing boats along the coast, dolphins
             WaterTowers.Place(root);
             PolyProps.Place(root);
         }
@@ -293,13 +315,41 @@ namespace Khaleej
             var used = new HashSet<Material>();
             foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include)) foreach (var m in r.sharedMaterials) if (m) used.Add(m);
             Flora.AddUsed(used);
-            Purge(foliage, used); Purge(grounds, used);
+            Purge(foliage, used); Purge(grounds, used); Purge(buildings, used);
         }
         static void Purge<K>(Dictionary<K, Material> cache, HashSet<Material> used)
         {
             var dead = new List<K>();
             foreach (var kv in cache) if (!kv.Value || !used.Contains(kv.Value)) dead.Add(kv.Key);
             foreach (var k in dead) { var v = cache[k]; cache.Remove(k); if (v && !(v.Equals(k))) Object.Destroy(v); }
+        }
+        static Material buildBase; static bool buildTried;
+        static readonly Dictionary<Material, Material> buildings = new Dictionary<Material, Material>();
+        /// The map's buildings with photo-scanned plaster / stone / concrete walls, weathering and glass windows
+        /// (Shaders/BuildingPBR); null when the shader is missing, so the original material stays.
+        public static Material Building(Material src)
+        {
+            if (src == null) return null;
+            if (buildings.TryGetValue(src, out var m) && m) return m;
+            if (!buildTried)
+            {
+                buildTried = true; var sh = Resources.Load<Shader>("Shaders/BuildingPBR");
+                if (sh != null && sh.isSupported)
+                {
+                    buildBase = new Material(sh) { name = "BuildingPBR" };
+                    void L(string p, string f) { var x = Resources.Load<Texture2D>("World/pbr/" + f); if (x != null) { x.anisoLevel = 8; buildBase.SetTexture(p, x); } }
+                    L("_PlasterA", "pbr_plaster_a"); L("_PlasterN", "pbr_plaster_n"); L("_StoneA", "pbr_stone_a"); L("_StoneN", "pbr_stone_n"); L("_ConcA", "pbr_concrete_a"); L("_ConcN", "pbr_concrete_n");
+                    Debug.Log("[Khaleej] buildings: photo-scanned walls and weathering (BuildingPBR)");
+                }
+                else Debug.Log("[Khaleej] buildings: BuildingPBR shader " + (sh == null ? "missing" : "not supported"));
+            }
+            if (buildBase == null) return null;
+            m = new Material(buildBase) { name = "BuildingPBR " + src.name };
+            Texture t = src.HasProperty("baseColorTexture") ? src.GetTexture("baseColorTexture") : src.mainTexture;
+            if (t != null) m.SetTexture("_BaseMap", t);
+            if (src.HasProperty("baseColorTexture_ST")) { var st = src.GetVector("baseColorTexture_ST"); m.SetTextureScale("_BaseMap", new Vector2(st.x, st.y)); m.SetTextureOffset("_BaseMap", new Vector2(st.z, st.w)); }
+            if (src.HasProperty("baseColorFactor")) m.SetColor("_BaseColor", src.GetColor("baseColorFactor"));
+            buildings[src] = m; return m;
         }
         public static Material Foliage(Material m)
         {
@@ -338,6 +388,8 @@ namespace Khaleej
             Texture t = src.HasProperty("baseColorTexture") ? src.GetTexture("baseColorTexture") : src.HasProperty("_BaseMap") ? src.GetTexture("_BaseMap") : null;
             if (t == null) return null;
             if (grounds.TryGetValue(t, out var m) && m) return m;
+            var pbr = GroundPBR(t, src);
+            if (pbr != null) { t.anisoLevel = 8; grounds[t] = pbr; return pbr; }
             if (!groundTried)
             {
                 groundTried = true; var asset = Resources.Load<Material>("Materials/Ground");
@@ -358,6 +410,39 @@ namespace Khaleej
             if (src.HasProperty("baseColorTexture_ST")) { var st = src.GetVector("baseColorTexture_ST"); m.SetTextureScale("_BaseMap", new Vector2(st.x, st.y)); m.SetTextureOffset("_BaseMap", new Vector2(st.z, st.w)); }
             t.anisoLevel = 8;                       // the ground is seen at a grazing angle
             grounds[t] = m; return m;
+        }
+        static Material pbrBase; static bool pbrTried;
+        /// Photo-scanned ground (Resources/Shaders/GroundPBR): the baked map keeps the layout and markings, the chunk's
+        /// type map (World/tex/t_cx_cz) picks sand, paving, asphalt or beach, each a 4k Poly Haven set cut to 1k.
+        static Material GroundPBR(Texture t, Material src)
+        {
+            if (!pbrTried)
+            {
+                pbrTried = true;
+                var sh = Resources.Load<Shader>("Shaders/GroundPBR");
+                if (sh != null && sh.isSupported)
+                {
+                    pbrBase = new Material(sh) { name = "GroundPBR" };
+                    void L(string prop, string file) { var x = Resources.Load<Texture2D>("World/pbr/" + file); if (x != null) { x.anisoLevel = 8; pbrBase.SetTexture(prop, x); } }
+                    L("_SandA", "pbr_sand_a"); L("_SandN", "pbr_sand_n"); L("_PaveA", "pbr_pave_a"); L("_PaveN", "pbr_pave_n");
+                    L("_AsphA", "pbr_asph_a"); L("_AsphN", "pbr_asph_n"); L("_BeachA", "pbr_beach_a"); L("_BeachN", "pbr_beach_n");
+                    L("_MudA", "pbr_mud_a"); L("_MudN", "pbr_mud_n"); L("_RockA", "pbr_rock_a"); L("_RockN", "pbr_rock_n");
+                    pbrBase.SetVector("_MeanSand", new Vector4(.1517f, .1174f, .0754f)); pbrBase.SetVector("_MeanPave", new Vector4(.1126f, .0962f, .0779f));
+                    pbrBase.SetVector("_MeanAsph", new Vector4(.3071f, .2699f, .2235f)); pbrBase.SetVector("_MeanBeach", new Vector4(.3488f, .2189f, .114f));
+                    pbrBase.SetVector("_MeanMud", new Vector4(.6425f, .4111f, .2292f)); pbrBase.SetVector("_MeanRock", new Vector4(.3056f, .2276f, .1521f));
+                    Debug.Log("[Khaleej] ground: photo-scanned materials (GroundPBR)");
+                }
+                else Debug.Log("[Khaleej] ground: GroundPBR shader " + (sh == null ? "missing" : "not supported") + ", using the detail-map ground");
+            }
+            if (pbrBase == null) return null;
+            var n = System.IO.Path.GetFileNameWithoutExtension(t.name);
+            if (!n.StartsWith("g_")) return null;
+            var tm = Resources.Load<Texture2D>("World/tex/t" + n.Substring(1));
+            if (tm == null) return null;
+            var m = new Material(pbrBase) { name = "GroundPBR " + n };
+            m.SetTexture("_BaseMap", t); m.SetTexture("_TypeMap", tm);
+            if (src.HasProperty("baseColorTexture_ST")) { var st = src.GetVector("baseColorTexture_ST"); m.SetTextureScale("_BaseMap", new Vector2(st.x, st.y)); m.SetTextureOffset("_BaseMap", new Vector2(st.z, st.w)); }
+            return m;
         }
         /// Unlit colour that can be changed at run time (strobes, lamps).
         /// Shared unlit colour, one per colour (activities asked for a fresh one per marker and never freed them).

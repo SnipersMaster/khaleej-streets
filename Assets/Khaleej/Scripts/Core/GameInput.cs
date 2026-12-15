@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 namespace Khaleej
 {
-    public enum Btn { Enter, Handbrake, Sprint, View, Map, Menu, Action, Nitro, Horn, Gas, Brake, Work, Phone, Mirsal, Flash, Strobe, Radio, Garage, Open, Jump }
+    public enum Btn { Enter, Handbrake, Sprint, View, Map, Menu, Action, Nitro, Horn, Gas, Brake, Work, Phone, Mirsal, Flash, Strobe, Radio, Garage, Open, Jump, Weapon, Fire, Aim }
 
     public static class GameInput
     {
@@ -72,10 +72,26 @@ namespace Khaleej
                 case Btn.Garage: return K(KeyCode.G, held);
                 case Btn.Horn: return K(KeyCode.H, held);
                 case Btn.Open: return K(KeyCode.O, held);
+                case Btn.Weapon: return K(KeyCode.T, held);
+                case Btn.Fire: return !OverUi && (held ? MouseHeld(0) : MouseClick);
+                case Btn.Aim: return !OverUi && MouseHeld(1);
             }
             return false;
         }
         static bool K(KeyCode k, bool held) => held ? KeyHeld(k) : KeyDown(k);
+
+        static bool OverUi => UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
+        /// A mouse button held (0 left, 1 right).
+        public static bool MouseHeld(int b)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var m = Mouse.current; if (m == null) return false; return b == 0 ? m.leftButton.isPressed : m.rightButton.isPressed;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetMouseButton(b);
+#else
+            return false;
+#endif
+        }
 
         /// Mouse drag (any button) in pixels, for looking around on PC.
         public static Vector2 MouseDrag
