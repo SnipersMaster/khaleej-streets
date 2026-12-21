@@ -1,7 +1,10 @@
 // Weapons in the open world: the hero draws a weapon he owns from Al Qanas, aims and fires.
-// Controls (PC): T draws a weapon / switches to the next; hold T to put it away; the mouse wheel switches too.
-//   Right mouse aims (over the shoulder; a 4x or 8x scope puts you behind the scope), left mouse fires, R reloads.
-//   Touch: Weapon (tap next, hold to put away), Aim, Fire and Reload buttons.
+// Switching: your hands and every weapon you own make one cycle (Hands → pistol → rifle → … → Hands).
+//   PC: the mouse wheel steps either way and the weapon carousel (WeaponWheel.cs) slides in to show where you are;
+//   1 = hands and 2-9 pick a weapon. Touch: the carousel's centre card stays on screen; swipe it or tap a neighbour.
+//   Right mouse aims (over the shoulder; a 4x or 8x scope puts you behind the scope), R reloads.
+//   Left mouse fires: at once while aiming; otherwise on a click (let go quickly without moving the mouse), so
+//   dragging with the left button to turn the camera never shoots. Touch: Aim, Fire and Reload buttons.
 // - Only on foot: getting into a car, a shop, the phone menu or an activity puts the weapon away.
 // - Aiming slows you to a walk; you can't sprint and aim. Running carries the rifle across the chest.
 // - A shot is a ray from the camera through the crosshair: a person, a vehicle, a wall or the ground.
@@ -31,9 +34,8 @@ namespace Khaleej
         public static Transform Model => model;
         /// Points on the drawn weapon in its own space (the muzzle is -Z): the grip, the support hand, the sight line, the butt.
         public static Vector3 GripL, ForeL, SightL, MagL; public static float BackL = .5f, FrontL = .5f;
-        static Transform model; static Light flash; static float cd, reloadT, flashT, brandT, holdT, wheelCd, aimCopT, hintT;
-        static bool holdDone;
-        static RectTransform cross, strip, scopeRt; static Text crossT, ammoT, stripT, hintTx; static Image hurtImg, ringImg;
+        static Transform model; static Light flash; static float cd, reloadT, flashT, brandT, wheelCd, aimCopT, hintT;
+        static RectTransform cross, scopeRt; static Text crossT, ammoT, hintTx; static Image hurtImg, ringImg;
         static GameManager G => GameManager.I;
 
         public static bool Street(OwnedWeapon w) { var d = w != null ? Weapons.Def(w.id) : null; return d != null && d.street; }
@@ -44,8 +46,7 @@ namespace Khaleej
         public static float SpeedMul => (Held == null ? 1 : Aiming ? .58f : Pistol ? 1 : .93f) * Mathf.Lerp(Mathf.Lerp(1, .45f, KneelK), .2f, ProneK);   // crouching / crawling is slow with or without a weapon
         public static string Label(GameManager g)
         {
-            if (g.arsenal == null || !Free(g) || !g.arsenal.list.Exists(Street)) return null;   // no weapon button in a car, a shop, the range or a mini-game
-            return Held == null ? "Weapon" : "Next";
+            return null;   // no weapon button: the mouse wheel / number keys (PC) or the carousel (touch) switch weapons
         }
 
         static bool Free(GameManager g) => g.playerCar == null && g.shops.open == null && !g.scene.Active && !g.activities.Ranging && g.activities.act == null
@@ -57,16 +58,16 @@ namespace Khaleej
             HeroArms.Ensure(g);
             bool free = Free(g);
             Marks.Tick(dt); Brawl.Tick(dt, g, free);
+            bool tap = GameInput.FireTap;                 // read every frame so a click is tracked from press to release
+            bool owns = g.arsenal.list.Exists(Street);
+            { var wl = g.arsenal.list.FindAll(Street); WeaponWheel.Tick(g, free && owns && !g.phone.open, wl, Held == null ? 0 : wl.IndexOf(Held) + 1, s => Select(g, s), d => Cycle(g, d), dt); }
             if (!free) { if (Held != null) Holster(g); Ui(false); KneelK = ProneK = 0; Stance = 0; return; }
-            // T: a tap draws / switches to the next weapon; held, puts the weapon away
-            if (GameInput.Held(Btn.Weapon))
-            {
-                holdT += dt;
-                if (holdT > .4f && !holdDone) { holdDone = true; if (Held != null) { Holster(g); g.Toast("Weapon away", null); } }
-            }
-            else { if (holdT > 0 && !holdDone) Cycle(g, 1); holdT = 0; holdDone = false; }
+            // the mouse wheel steps through hands and your weapons (down = next)
             wheelCd -= dt;
-            if (Held != null && wheelCd <= 0 && !g.phone.open) { float wh = GameInput.Scroll; if (Mathf.Abs(wh) > .1f) { Cycle(g, wh < 0 ? 1 : -1); wheelCd = .18f; } }
+            if (owns && wheelCd <= 0 && !g.phone.open) { float wh = GameInput.Scroll; if (Mathf.Abs(wh) > .1f) { Cycle(g, wh < 0 ? 1 : -1); wheelCd = .16f; } }
+            // number keys: 1 hands, 2-9 your weapons in order (not while a choice list is open: its numbers pick)
+            if (owns && !g.phone.open && !g.activities.FalconPanelOpen && Time.frameCount != Activities.PickFrame)
+                for (int n = 0; n < 9; n++) if (GameInput.KeyDown(KeyCode.Alpha1 + n)) { Select(g, n); break; }
             if (benchDraw != null) { var bw = g.arsenal.list.Find(x => x.id == benchDraw); benchDraw = null; if (bw != null) { bw.ammo = Mathf.Max(bw.ammo, Weapons.Def(bw.id).ammoBox); Draw(g, bw); } }   // bench: with a box of ammunition
             // shooting positions (only with a weapon drawn): X kneel, Z lie down; sprinting gets you up
             // (also without a weapon: crouch and lie down to keep out of sight)
@@ -93,9 +94,13 @@ namespace Khaleej
             }
             else ReloadK = 0;
             if (GameInput.Down(Btn.Radio)) StartReload(g, S);
+            // firing: while aiming the left button fires the moment it goes down; otherwise only a click fires (a drag
+            // with the left button turns the camera and never shoots)
+            bool fire = Aiming ? GameInput.Down(Btn.Fire) : tap;
+            if (Aiming && GameInput.Down(Btn.Fire)) GameInput.CancelTap();
             // facing: while aiming or shooting, the hero turns to the camera
-            if (Aiming || GameInput.Held(Btn.Fire)) g.player.a = g.rig.mode == ViewMode.First ? g.player.a : g.rig.camYaw;
-            if ((GameInput.Down(Btn.Fire) && !g.phone.open) || (ForceFire > 0 && cd <= 0 && reloadT <= 0 && ForceFire-- > 0)) Fire(g, S);
+            if (Aiming || fire) g.player.a = g.rig.mode == ViewMode.First ? g.player.a : g.rig.camYaw;
+            if ((fire && !g.phone.open) || (ForceFire > 0 && cd <= 0 && reloadT <= 0 && ForceFire-- > 0)) Fire(g, S);
             // the law: a weapon pointed near people gets reported; pointed at an officer, the police may shoot
             if (Aiming && (brandT -= dt) <= 0) { brandT = 4; if (PeopleNear(g, 25) > 0) g.police.AddWanted(1, "Weapon drawn in public", 30, false); }
             if (Aiming && AimingAtOfficer(g)) { aimCopT += dt; if (aimCopT > .6f) { aimCopT = 0; g.police.AddWanted(3, "Threatened the police", 10, true); PoliceOps.Lethal(g, "You aimed at an officer"); } }
@@ -126,14 +131,23 @@ namespace Khaleej
             return s;
         }
 
-        /// Switch weapon: step through your street weapons in order (wrapping round).
+        /// Switch: step through Hands and your street weapons in order (wrapping round).
         static void Cycle(GameManager g, int dir)
         {
             var l = g.arsenal.list.FindAll(Street); if (l.Count == 0) { g.Toast("No weapons", "Buy one at Al Qanas"); return; }
-            int i = Held == null ? 0 : ((l.IndexOf(Held) + dir) % l.Count + l.Count) % l.Count;
-            if (Held != null && l[i] == Held) return;
-            Draw(g, l[i]);
+            int cur = Held == null ? 0 : l.IndexOf(Held) + 1, n = l.Count + 1;
+            Select(g, ((cur + dir) % n + n) % n);
         }
+        /// Slot 0 is your hands (the weapon goes away), slot 1.. a weapon.
+        static void Select(GameManager g, int slot)
+        {
+            var l = g.arsenal.list.FindAll(Street);
+            WeaponWheel.Ping();
+            if (slot <= 0) { if (Held != null) Holster(g); return; }
+            if (slot > l.Count || l[slot - 1] == Held) return;
+            Draw(g, l[slot - 1]);
+        }
+
         static void Draw(GameManager g, OwnedWeapon w)
         {
             Holster(g, false); Held = w; DrawK = 0; hintT = 6;
@@ -311,28 +325,22 @@ namespace Khaleej
                 ringImg = UIKit.Img(rr, new Color(1, .83f, .3f, .9f), UIKit.Circle); ringImg.type = Image.Type.Filled; ringImg.fillMethod = Image.FillMethod.Radial360; ringImg.raycastTarget = false;
                 var a = UIKit.R(root, "wpnammo", new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-24, 120), new Vector2(420, 40));
                 ammoT = UIKit.Label(a, "", 16, TextAnchor.LowerRight, Color.white, FontStyle.Bold); ammoT.raycastTarget = false;
-                strip = UIKit.R(root, "wpnstrip", new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-24, 160), new Vector2(520, 30));
-                stripT = UIKit.Label(strip, "", 13, TextAnchor.LowerRight, new Color(1, 1, 1, .8f), FontStyle.Normal); stripT.raycastTarget = false;
-                var hh = UIKit.R(root, "wpnhint", new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 150), new Vector2(900, 26));
+                var hh = UIKit.R(root, "wpnhint", new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 216), new Vector2(900, 26));   // above the weapon carousel
                 hintTx = UIKit.Label(hh, "", 14, TextAnchor.MiddleCenter, new Color(1, 1, 1, .9f), FontStyle.Bold); hintTx.raycastTarget = false;
             }
             if (hurtImg) { float k = Mathf.Clamp01(g.life.hurtT / .6f); hurtImg.color = new Color(.75f, 0, 0, k * .55f); }
             bool sc = on && Scoped;
             scopeRt.gameObject.SetActive(sc);
             cross.gameObject.SetActive(on && !sc && !(g.rig.mode == ViewMode.First && Aiming && AimK > .9f));
-            ammoT.transform.parent.gameObject.SetActive(on); strip.gameObject.SetActive(on); hintTx.transform.parent.gameObject.SetActive(on && hintT > 0);
+            ammoT.transform.parent.gameObject.SetActive(on); hintTx.transform.parent.gameObject.SetActive(on && hintT > 0);
             if (!on || Held == null) return;
             hintT -= Time.deltaTime;
             var S = Weapons.Stats(Held);
             crossT.text = Aiming ? "✛" : "+"; crossT.fontSize = Aiming ? 30 : 24;
             ringImg.fillAmount = ReloadK; ringImg.enabled = ReloadK > 0;
             ammoT.text = Weapons.Def(Held.id).n + "   <size=20>" + (ReloadK > 0 ? "<color=#ffd34d>reloading</color>" : Held.inMag + " / " + Held.ammo) + "</size>";
-            // the weapons you can switch between, the drawn one bright
-            var l = g.arsenal.list.FindAll(Street); var sb = new System.Text.StringBuilder();
-            foreach (var w in l) { var n = Weapons.Def(w.id).n.Split(' ')[0]; sb.Append(w == Held ? "<b><color=#ffd34d>[" + n + "]</color></b>  " : n + "  "); }
-            stripT.text = sb.ToString();
-            hintTx.text = DeviceProfile.Touch ? "Weapon: tap to switch, hold to put away · Aim · Fire · Reload"
-                                              : "Right mouse aim · Left mouse fire · R reload · X kneel · Z lie down · T or wheel switch · hold T put away";
+            hintTx.text = DeviceProfile.Touch ? "Swipe the weapon card to switch (Fists puts it away) · Aim · Fire · Reload"
+                                              : "Right mouse aim · click to fire · R reload · X kneel · Z lie down · mouse wheel or 1-9 switch · 1: fists";
         }
 
         static Sprite Vignette()

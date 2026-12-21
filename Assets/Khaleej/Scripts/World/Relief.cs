@@ -120,7 +120,7 @@ namespace Khaleej
             var keepOut = new List<Vector3>();
             foreach (var l in w.landmarks) if (l.n != s.replaces) keepOut.Add(new Vector3(l.x, l.z, Mathf.Max(35, l.r + 30)));
             keepOut.Add(new Vector3(4900, 2580, 120));          // camel race track
-            keepOut.Add(new Vector3(5015, 2725, 95));           // Tal'ah dune
+            keepOut.Add(new Vector3(4569, 2808, 115));          // Tal'ah dune (acts.json dune, centred on its run)
             float fade = s.kind == 0 ? 26 : s.kind == 2 ? 30 : 40;
             for (int j = 0; j < s.nz; j++)
                 for (int i = 0; i < s.nx; i++)

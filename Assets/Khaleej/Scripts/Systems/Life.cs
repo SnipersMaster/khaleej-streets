@@ -7,6 +7,12 @@ namespace Khaleej
     public class Life
     {
         public float hp = 100, hunger = 80, weight, fit, hurtT;
+        /// Strength (punch power, built at the gym and in fights) and sprint stamina (how long you can run flat out;
+        /// fitness makes it last longer). Out of stamina you are winded and can only jog until it is back to 30%.
+        public float strength, stamina = 100; public bool Winded;
+        public float SprintSecs => 12 + fit * .25f;
+        /// Real seconds for a full food / energy bar to run out at a walking pace, and a game hour in real seconds.
+        public const float FullBarSecs = 2700; public static float GameHour => DayNight.DayLength / 24f;
         int hungerWarn;
         public FoodData nearFood; public PointData nearHosp;
         float respawnAt = -1; string respawnWhere, respawnTitle;
@@ -80,6 +86,12 @@ namespace Khaleej
                 if (hp <= 0) { hp = 0; if (G.playerCar != null) G.ExitCar(true); Fail("You collapsed from hunger", "Hospital bill $300", 300, "hospital"); }
             }
             if (hunger > 30) hungerWarn = 0;
+            // sprint stamina
+            bool sprinting = G.playerCar == null && G.player.running && G.player.moving;
+            if (sprinting) stamina = Mathf.Max(0, stamina - dt * 100 / SprintSecs);
+            else stamina = Mathf.Min(100, stamina + dt * (G.player.moving ? 9 : 16) * (hunger < 10 ? .5f : 1));
+            if (stamina <= 0 && !Winded) { Winded = true; G.Toast("Out of breath", "Walk it off for a moment · fitness from the gym lets you sprint longer"); }
+            if (Winded && stamina >= 30) Winded = false;
             if (hp < 30 && hunger > 10) hp = Mathf.Min(30, hp + dt * .15f);
             if (hurtT > 0) hurtT -= dt;
 

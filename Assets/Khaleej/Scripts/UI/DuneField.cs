@@ -1,4 +1,4 @@
-// A field of real sand dunes in the desert south of Abu Dhabi (Liwa style): crescent dunes with a
+// A field of real sand dunes in the far south-west desert (Liwa style): crescent dunes with a
 // gentle windward slope and a steep slip face. Their height feeds World.WalkY, so cars, people and
 // the camera all follow them, and cars feel the slope (sand drags anything that is not a 4x4).
 // Dune bashing and sandboarding happen here.

@@ -186,6 +186,33 @@ namespace Khaleej
         // ---------------- foxes ----------------
         class Fox { public Transform m; public Animation an; public float cx, cz, x, z, tx, tz, t, down, vx, vz; public string st = "survey", cur; }
         readonly List<Fox> foxes = new List<Fox>();
+        /// Moves foxes and grazing animals off an area (a race track while a race is on): back to their home spot, and
+        /// a home spot inside the area moves to the nearest open ground outside it.
+        public void Evict(System.Func<float, float, bool> inside)
+        {
+            foreach (var q in grazers)
+            {
+                if (!inside(q.x, q.z)) continue;
+                if (inside(q.cx, q.cz)) { var o = Outside(q.cx, q.cz, inside); q.cx = o.x; q.cz = o.y; }
+                q.x = q.tx = q.cx; q.z = q.tz = q.cz; q.st = "graze"; q.m.position = Coords.U(q.x, World.WalkY(q.x, q.z), q.z);
+            }
+            foreach (var f in foxes)
+            {
+                if (!inside(f.x, f.z)) continue;
+                if (inside(f.cx, f.cz)) { var o = Outside(f.cx, f.cz, inside); f.cx = o.x; f.cz = o.y; }
+                f.x = f.tx = f.cx; f.z = f.tz = f.cz; f.m.position = Coords.U(f.x, World.WalkY(f.x, f.z), f.z);
+            }
+        }
+        static Vector2 Outside(float x, float z, System.Func<float, float, bool> inside)
+        {
+            for (float r = 10; r <= 200; r += 10)
+                for (int k = 0; k < 16; k++)
+                {
+                    float a = k * Mathf.PI / 8, px = x + Mathf.Cos(a) * r, pz = z + Mathf.Sin(a) * r;
+                    if (!inside(px, pz) && World.TAt(px, pz) != World.SEA && World.TAt(px, pz) != World.ROAD && !World.PointBlocked(px, pz, 1)) return new Vector2(px, pz);
+                }
+            return new Vector2(x, z);
+        }
         void InitFoxes()
         {
             var pf = Resources.Load<GameObject>("Animals/fox"); if (pf == null) return; var D = ActsFile.Load();

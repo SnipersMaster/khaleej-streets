@@ -15,6 +15,8 @@ namespace Khaleej
         public virtual string ActLabel => null;      // touch: the action button
         public virtual string BrakeLabel => null;    // touch: the brake / run button
         public virtual string LeaveLabel => "Leave"; // touch: the get-in / out button
+        public virtual bool ViewButton => true;
+        public virtual string ActKey => "F";         // PC: the key shown on the action button      // false: the game has one fixed view, so no View button
         public abstract string Hud { get; }
         public abstract void Tick(float dt);
         public virtual void PlaceCamera(float dt, Camera cam) { }

@@ -82,6 +82,24 @@ namespace Khaleej
         }
         static bool K(KeyCode k, bool held) => held ? KeyHeld(k) : KeyDown(k);
 
+        /// The fire button as a shot: the touch Fire button fires at once; on PC a left click fires when it is let go,
+        /// and only if it was a click (under .35 s and under 12 px of mouse movement), so dragging to turn the camera
+        /// never shoots or punches. Read every frame (Combat does) so the press is tracked.
+        public static bool FireTap { get { if (Time.frameCount != tapFrame) { tapFrame = Time.frameCount; tapVal = Tap(); } return tapVal; } }
+        static int tapFrame = -1; static bool tapVal; static float tapT = -1, tapMove;
+        static bool Tap()
+        {
+            if (touchDown[(int)Btn.Fire]) return true;
+            if (DeviceProfile.Touch) return false;
+            if (MouseClick && !OverUi) { tapT = 0; tapMove = 0; return false; }
+            if (tapT < 0) return false;
+            tapT += Time.unscaledDeltaTime; tapMove += MouseDelta.magnitude;
+            if (MouseHeld(0)) { if (tapT > .35f || tapMove > 12) tapT = -1; return false; }
+            bool ok = tapT < .35f && tapMove < 12; tapT = -1; return ok;
+        }
+        /// Forget a click in progress (it was used to shoot while aiming).
+        public static void CancelTap() => tapT = -1;
+        public static bool OverUiNow => OverUi;
         static bool OverUi => UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
         /// A mouse button held (0 left, 1 right).
         public static bool MouseHeld(int b)

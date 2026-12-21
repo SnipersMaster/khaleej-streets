@@ -2,18 +2,23 @@
 // in Dubai. Stick forward/back tilts the helicopter to fly forward or back, left/right turns it,
 // Up (Shift / Space) climbs and Down (F) descends. Watch the fuel and the sea wind near the tower;
 // touch down on the pad gently (slow and level) or it counts as a hard landing.
+// The VIP makes requests on the way: fly past a landmark near the route, go low for photos, or hurry because
+// he is late. Each one met adds to the tip, each one missed takes from it. Close to the tower the sea gusts get
+// rough: flare (Up) in the last few metres to touch down feather-soft for a bonus.
 using UnityEngine;
 
 namespace Khaleej
 {
     public class HeliFlight : MiniGame
     {
-        public static readonly Vector2 Pad0 = new Vector2(4845, 2125);       // Muscat heliport
+        public static readonly Vector2 Pad0 = new Vector2(4854, 2130);       // Muscat heliport (pad, windsock and marker clear of the road)
         public override bool OwnCamera => true; public override bool HidePlayer => true;
         public override string ActLabel => "Down"; public override string BrakeLabel => "Up"; public override string LeaveLabel => "Quit";
 
         Vector3 pos, vel, pad; float yaw, fuel = 1, t, rotorA, gustT; Vector3 gust; bool onPad, airborne; float padY, padR = 6, holdT;
         Transform root, heli, rotor, tail; string msg; float msgT;
+        // VIP requests
+        string req, reqText; float reqT, reqProg, reqNext = 20, tip; int reqOk, reqMiss; Vector2 reqAt; float hurryBy = -1; readonly System.Collections.Generic.List<LandmarkData> sights = new System.Collections.Generic.List<LandmarkData>();
         static Vector3 padCache, shore; static Transform padRoot;
 
         static float Ground(Vector3 u) { var g = Coords.G(u); return World.TAt(g.x, g.y) == World.SEA ? World.SEAY - .3f : World.WalkY(g.x, g.y); }
@@ -52,11 +57,35 @@ namespace Khaleej
                 var rs = go.GetComponentsInChildren<Renderer>(); if (rs.Length > 0)
                 {
                     var b = rs[0].bounds; foreach (var x in rs) if (x.enabled) b.Encapsulate(x.bounds);
-                    top = b.max.y; half = Mathf.Max(6, Mathf.Min(b.extents.x, b.extents.z) * .55f);
+                    top = b.max.y; half = Mathf.Clamp(Mathf.Min(b.extents.x, b.extents.z) * .55f, 6, 30);
                     var gc = Coords.G(b.center); c = gc;
                 }
             }
-            // the side facing open sea
+            // the HD Burj model has its own helipad: land on that one when it can be found
+            if (go != null)
+                foreach (var rr in go.GetComponentsInChildren<Renderer>())
+                {
+                    bool isPad = false; for (var tr = rr.transform; tr != null && tr != go.transform.parent; tr = tr.parent) if (tr.name.ToLowerInvariant().Contains("helipad")) { isPad = true; break; }
+                    if (!isPad) continue;
+                    var pb = rr.bounds; if (pb.size.x < 4 || pb.size.z < 4) continue;
+                    r = Mathf.Max(4, Mathf.Min(pb.extents.x, pb.extents.z) * .8f);
+                    padCache = new Vector3(pb.center.x, pb.max.y + .05f, pb.center.z); padRoot = new GameObject("BurjHelipad (model)").transform;
+                    var pc = Coords.G(padCache); shore = Coords.U(c.x, 0, c.y);
+                    var away = (pc - c).sqrMagnitude > .01f ? (pc - c).normalized : new Vector2(0, -1);
+                    for (float s2 = 10; s2 < 200; s2 += 5) { var q = c - away * s2; if (World.TAt(q.x, q.y) != World.SEA) { shore = Coords.U(q.x, 0, q.y); break; } }
+                    return padCache;
+                }
+            // otherwise build one on the side facing open sea, on the tower itself (not the island or the bridge)
+            if (go != null)
+            {
+                Bounds tb = default; bool any = false;
+                foreach (var rr in go.GetComponentsInChildren<Renderer>())
+                {
+                    var bb = rr.bounds; if (!rr.enabled || bb.size.y < top * .5f) continue;          // tall parts only: the tower, not the island
+                    if (!any) { tb = bb; any = true; } else tb.Encapsulate(bb);
+                }
+                if (any) { half = Mathf.Clamp(Mathf.Min(tb.extents.x, tb.extents.z), 6, 30); c = Coords.G(tb.center); }
+            }
             Vector2 dir = new Vector2(0, -1); int best = -1;
             for (int k = 0; k < 8; k++)
             {
@@ -108,6 +137,17 @@ namespace Khaleej
             }
             float y0 = World.WalkY(Pad0.x, Pad0.y) + .25f;
             pos = Coords.U(Pad0.x, y0, Pad0.y); yaw = Yaw(Coords.U(-1, 0, 0)); onPad = true;
+            // landmarks close to the straight line Muscat - Burj: what the VIP may want to see
+            if (GameData.W?.landmarks != null)
+            {
+                var a = Pad0; var bpos = Coords.G(pad); var ab = bpos - a; float L = ab.magnitude;
+                foreach (var l in GameData.W.landmarks)
+                {
+                    var ap = new Vector2(l.x, l.z) - a; float s = Vector2.Dot(ap, ab) / Mathf.Max(1, L);
+                    if (s < L * .15f || s > L * .85f) continue; float off = Mathf.Abs(ap.x * ab.y - ap.y * ab.x) / Mathf.Max(1, L);
+                    if (off < 450 && l.r > 25) sights.Add(l);
+                }
+            }
             G.BigMsg("🚁 VIP transfer", "Muscat → Burj Al Arab helipad · Up: " + (DeviceProfile.Touch ? "Up" : "Shift/Space") + " · Down: " + (DeviceProfile.Touch ? "Down" : "F") + " · stick: fly and turn · land slow and level", 2.5f);
         }
 
@@ -123,7 +163,8 @@ namespace Khaleej
             {
                 float alt = pos.y - Ground(pos), dist = new Vector2(pos.x - pad.x, pos.z - pad.z).magnitude;
                 return "<b>🚁 VIP transfer</b> · alt " + Mathf.RoundToInt(alt) + " m · " + Mathf.RoundToInt(new Vector2(vel.x, vel.z).magnitude * 3.6f) + " km/h · v/s " + vel.y.ToString("0.0") + " · fuel " + Bar(fuel, 8, fuel > .25f ? "#7dff9a" : "#ff5a3c") +
-                       " · Burj pad " + (dist > 1000 ? (dist / 1000f).ToString("0.0") + " km" : Mathf.RoundToInt(dist) + " m") + (dist < 60 ? " · pad height " + Mathf.RoundToInt(padY - Ground(pad)) + " m" : "") + (msgT > 0 ? " · " + msg : "");
+                       " · tip " + Rng.Money(Mathf.RoundToInt(tip)) + (req != null ? "\n<color=#ffe08a>VIP: \"" + reqText + "\"</color> " + (req == "low" ? Bar(reqProg, 6, "#7dff9a") + " " : "") + Mathf.CeilToInt(reqT) + " s" : "") + (dist < 40 && alt < 8 && alt > .5f ? " · <color=#9ad0ff>flare: hold Up to cushion</color>" : "") + (req != null ? " · " : "\n") +
+                       "Burj pad " + (dist > 1000 ? (dist / 1000f).ToString("0.0") + " km" : Mathf.RoundToInt(dist) + " m") + (dist < 60 ? " · pad height " + Mathf.RoundToInt(padY - Ground(pad)) + " m" : "") + (msgT > 0 ? " · " + msg : "");
             }
         }
 
@@ -149,6 +190,9 @@ namespace Khaleej
             // gusts off the sea near the tower
             gustT -= dt; if (gustT <= 0) { gustT = Rng.MR(2, 5); float near = Mathf.Clamp01(1 - new Vector2(pos.x - pad.x, pos.z - pad.z).magnitude / 120); gust = new Vector3(Rng.MR(-1, 1), 0, Rng.MR(-1, 1)) * (1 + near * 3); }
             if (airborne) hv += gust * dt;
+            // rough air off the tower in the last part of the approach: sudden jolts
+            float nearPad = new Vector2(pos.x - pad.x, pos.z - pad.z).magnitude;
+            if (airborne && nearPad < 50 && pos.y < padY + 25 && Random.value < dt * 1.6f) { hv += new Vector3(Rng.MR(-1, 1), 0, Rng.MR(-1, 1)) * 2.2f; vel.y += Rng.MR(-1.2f, .6f); }
             vel = new Vector3(hv.x, vel.y, hv.z);
             pos += vel * dt;
             if (pos.y > 160) { pos.y = 160; vel.y = Mathf.Min(0, vel.y); }
@@ -167,18 +211,46 @@ namespace Khaleej
                 {
                     holdT += dt; if (holdT > 1.5f)
                     {
-                        int pay = 3000 + Mathf.RoundToInt(fuel * 1000) + (t < 90 ? 500 : 0);
+                        bool feather = impact < 1.2f; int pay = 3000 + Mathf.RoundToInt(fuel * 1000) + (t < 90 ? 500 : 0) + Mathf.RoundToInt(Mathf.Max(0, tip)) + (feather ? 400 : 0);
+                        if (req == "hurry") { if (t <= hurryBy) { reqOk++; pay += 600; } else reqMiss++; }
                         var sg = Coords.G(shore); G.player.x = sg.x; G.player.z = sg.y;   // the hotel staff walk you down to the beach
-                        Finish(true, "🚁 Landed on the Burj Al Arab!", "VIP delivered in " + Mathf.RoundToInt(t) + " s · " + Mathf.RoundToInt(fuel * 100) + "% fuel left · soft touchdown " + impact.ToString("0.0") + " m/s", pay, 6); return;
+                        Finish(true, "🚁 Landed on the Burj Al Arab!", "VIP delivered in " + Mathf.RoundToInt(t) + " s · " + Mathf.RoundToInt(fuel * 100) + "% fuel left · " + (feather ? "feather-soft flare (+$400)" : "touchdown " + impact.ToString("0.0") + " m/s") + " · requests " + reqOk + "/" + (reqOk + reqMiss) + " · tip " + Rng.Money(Mathf.RoundToInt(Mathf.Max(0, tip))), pay, 6); return;
                     }
                 }
                 else if (airborne && Time.frameCount % 90 == 0) Msg("That's not the Burj · take off again (Up)");
             }
             else { onPad = false; holdT = 0; }
 
+            Requests(dt);
             heli.position = pos;
             heli.rotation = Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(mv.y * 12, 0, -mv.x * 10);   // nose down to fly forward, bank into turns
         }
+
+        /// The VIP's wishes: one at a time, every 20-35 s once you are up and away from both pads.
+        void Requests(float dt)
+        {
+            if (!airborne) return;
+            var g = Coords.G(pos); float alt = pos.y - Ground(pos), toPad = new Vector2(pos.x - pad.x, pos.z - pad.z).magnitude;
+            if (req == null)
+            {
+                reqNext -= dt; if (reqNext > 0 || toPad < 300) return;
+                var pool = new System.Collections.Generic.List<string> { "low", "hurry" }; if (sights.Count > 0) pool.Add("sight"); if (sights.Count > 0) pool.Add("sight");
+                req = pool[Random.Range(0, pool.Count)]; reqProg = 0; AudioFx.Ding();
+                switch (req)
+                {
+                    case "sight": { var l = sights[Random.Range(0, sights.Count)]; sights.Remove(l); reqAt = new Vector2(l.x, l.z); reqText = "Fly past " + l.n + ", I want to see it"; reqT = 70; G.SetWaypoint(reqAt); break; }
+                    case "low": reqText = "Lower, I want photos! (20-45 m for 8 s)"; reqT = 30; break;
+                    default: hurryBy = t + toPad / 30f + 25; reqText = "Hurry, I'm late! Be on the pad by " + Mathf.RoundToInt(hurryBy - t) + " s"; reqT = hurryBy - t; break;
+                }
+                return;
+            }
+            reqT -= dt;
+            if (req == "sight" && Rng.Dist(g.x, g.y, reqAt.x, reqAt.y) < 160) { Met(500, "What a view!"); G.SetWaypoint(null); return; }
+            if (req == "low") { if (alt > 20 && alt < 45) reqProg += dt / 8; if (reqProg >= 1) { Met(400, "Perfect shots!"); return; } }
+            if (req == "hurry") { reqText = "Hurry, I'm late! " + Mathf.Max(0, Mathf.RoundToInt(hurryBy - t)) + " s"; if (reqT <= 0) { reqMiss++; tip -= 300; G.Toast("\"I'm going to be late!\"", "−$300 from the tip"); req = null; reqNext = 25; } return; }   // met on touchdown
+            if (reqT <= 0) { reqMiss++; tip -= 200; G.Toast("The VIP sighs", "\"Never mind…\" · −$200 from the tip"); if (req == "sight") G.SetWaypoint(null); req = null; reqNext = Rng.MR(20, 35); }
+        }
+        void Met(int add, string line) { reqOk++; tip += add; AudioFx.Chime(); G.Toast("VIP: \"" + line + "\"", "+$" + add + " tip"); req = null; reqNext = Rng.MR(20, 35); }
 
         public override void PlaceCamera(float dt, Camera cam)
         {
@@ -188,6 +260,6 @@ namespace Khaleej
             cam.fieldOfView += (60 - cam.fieldOfView) * Mathf.Min(1, dt * 2);
         }
 
-        public override void Stop() { base.Stop(); if (root) Object.Destroy(root.gameObject); if (!Done) { G.player.x = Pad0.x + 8; G.player.z = Pad0.y + 8; } }
+        public override void Stop() { base.Stop(); if (req == "sight") G.SetWaypoint(null); if (root) Object.Destroy(root.gameObject); if (!Done) { G.player.x = Pad0.x + 8; G.player.z = Pad0.y + 8; } }
     }
 }

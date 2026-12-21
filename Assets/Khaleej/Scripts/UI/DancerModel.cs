@@ -168,9 +168,13 @@ namespace Khaleej
             l.foot.rotation = root.rotation * l.footRest;
         }
 
+        // one material per texture: a lounge visit used to make a new material for every rug and dancer and never free it
+        static readonly System.Collections.Generic.Dictionary<Texture2D, Material> texMats = new System.Collections.Generic.Dictionary<Texture2D, Material>();
         public static Material Textured(Texture2D tex)
         {
+            if (tex != null && texMats.TryGetValue(tex, out var cached) && cached) return cached;
             var m = new Material(Mats.Solid(Color.white));
+            if (tex != null) texMats[tex] = m;
             if (tex != null)
             {
                 if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);

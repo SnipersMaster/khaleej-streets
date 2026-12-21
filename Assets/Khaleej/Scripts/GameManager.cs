@@ -9,7 +9,7 @@ namespace Khaleej
     [Serializable]
     class SaveData
     {
-        public float x, z, a, tod, hunger, hp, weight, fit; public int money, dayN; public string carType; public int carCol; public bool inCar;
+        public float x, z, a, tod, hunger, hp, weight, fit, strength; public string[] visitedActs, tawSent; public int money, dayN; public string carType; public int carCol; public bool inCar;
         public string[] found; public bool hasWp; public float wpx, wpz; public Mods mods;
         public Txn[] txns;
         public Outfit outfit; public string[] wardrobe; public HomeSave[] homes; public float fitness;
@@ -266,6 +266,8 @@ namespace Khaleej
             else if (Sitting.On) Sitting.Hold(this, dt);                                          // on a bench
             else if (lockT <= 0 && !LandmarkFloors.Climbing) player.Control(dt, rig.camYaw, rig.mode == ViewMode.Bird, traffic, life);
             Combat.Tick(dt, this);                       // weapons on foot (draw, aim, fire)
+            Postcards.Tick(this, dt);                    // Explore photos of places you visit
+            HomeFronts.Tick(this);                       // gates and name plates at the homes
         }
 
         // ---------------- headlights on the nearest traffic at night (spot lights are costly, so only a few) ----------------
@@ -555,7 +557,7 @@ namespace Khaleej
             activities.Fail("", ""); hud.HideBig(); lockT = 0; knockT = 0;
             ClearPending(); fuel.Clear();
             tawseel.Clear(); owner.Clear(); emergency.Clear(); law.Clear(); nightlife.Clear(); daily.energy = 100; daily.billDay = 1; Weather.Reset();
-            phone.dayN = 1; phone.txns.Clear(); life.fit = 0;
+            phone.dayN = 1; phone.txns.Clear(); life.fit = 0; life.strength = 0; life.stamina = 100; activities.visited.Clear(); tawseel.SentLoad(null);
             if (jobs.mission != null) jobs.FinishJob(false, "");
             foreach (var c in new List<Car>(traffic.cars)) traffic.Remove(c);
             shops.Close(); camp.Close(); activities.rep = 0; activities.falcon = false; activities.chopStage = 0; activities.chopGot.Clear();
@@ -570,13 +572,13 @@ namespace Khaleej
         public void Save(bool announce)
         {
             var s = new SaveData { mapVer = MapVer, x = player.x, z = player.z, a = player.a, tod = day.tod, money = money, found = new List<string>(found).ToArray(), inCar = playerCar != null,
-                hunger = life.hunger, hp = Mathf.Max(1, life.hp), weight = life.weight, fit = life.fit, dayN = phone.dayN, txns = phone.txns.ToArray(),
+                hunger = life.hunger, hp = Mathf.Max(1, life.hp), weight = life.weight, fit = life.fit, strength = life.strength, visitedActs = new List<string>(activities.visited).ToArray(), tawSent = tawseel.SentSave(), dayN = phone.dayN, txns = phone.txns.ToArray(),
                 outfit = outfit, wardrobe = new List<string>(wardrobe).ToArray(), homes = homes.ToArray(),
                 rep = activities.rep, falcon = activities.falcon, chopStage = activities.chopStage, chopGot = activities.chopGot.ToArray(), radio = Radio.idx };
             if (playerCar != null) { s.x = playerCar.x; s.z = playerCar.z; s.a = playerCar.a; s.carType = playerCar.type; s.carCol = ColToInt(playerCar.col); s.mods = playerCar.mods; s.carFuel = playerCar.fuel; s.carFlat = playerCar.flat; }
             s.owned = owner.SaveList(); var dr = playerCar != null ? owner.RecOf(playerCar) : null; s.drivingId = dr != null ? dr.id : 0;
             s.energy = daily.energy; s.billDay = daily.billDay; s.lawPts = law.points; s.lawSusp = law.suspendTo; s.lawClean = law.cleanDay; s.lawRec = law.record.ToArray();
-            if (waypoint.HasValue) { s.hasWp = true; s.wpx = waypoint.Value.x; s.wpz = waypoint.Value.y; }
+            var uwp = activities.UserWp; if (uwp.HasValue) { s.hasWp = true; s.wpx = uwp.Value.x; s.wpz = uwp.Value.y; }   // your own route, not an activity's
             s.when = DateTime.Now.ToString("o"); s.city = World.NearestCity(s.x, s.z);
             s.gulf = gulf.Save(); s.arsenal = arsenal;
             PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(s)); PlayerPrefs.Save();
@@ -623,7 +625,7 @@ namespace Khaleej
             lastCar = null;
             police.Clear(this); PoliceOps.Reset(this); ArmyOps.Reset(this); Combat.Holster(this); Brawl.Reset(this); HeroReset(); nightlife.Clear(); fuel.Clear();   // a loaded game starts with no wanted level and sober, like the save
             player.x = s.x; player.z = s.z; player.a = s.a; money = s.money; day.tod = s.tod;
-            life.hunger = s.hunger > 0 ? s.hunger : 80; life.hp = s.hp > 0 ? s.hp : 100; life.weight = s.weight; life.fit = s.fit;
+            life.hunger = s.hunger > 0 ? s.hunger : 80; life.hp = s.hp > 0 ? s.hp : 100; life.weight = s.weight; life.fit = s.fit; life.strength = s.strength; activities.visited.Clear(); if (s.visitedActs != null) foreach (var va in s.visitedActs) activities.visited.Add(va); tawseel.SentLoad(s.tawSent);
             phone.dayN = Mathf.Max(1, s.dayN); phone.SyncClock(); phone.txns.Clear(); if (s.txns != null) phone.txns.AddRange(s.txns);
             found.Clear(); if (s.found != null) foreach (var n in s.found) found.Add(n);
             if (s.outfit != null) outfit = s.outfit;

@@ -1,6 +1,10 @@
 // Shisha lounges (مقاهي الشيشة) — one in every city, open 18:00–03:00.
 // Walk in, take a seat on the majlis and order from the menu: shisha flavours, tea and coffee, mocktails,
 // mezze and grills. Hold F (Puff) to draw on your shisha, release to blow the smoke out.
+// Smoke rings: after a long draw you hold the smoke; tap F in short pulses as the ring meter peaks to blow
+// rings (up to five a mouthful); a mistimed pulse is just a puff. Three good rings in a row and the next table claps.
+// Tawla: Abu Salem plays the race for $20 a point. Roll, and offer him the doubling cube when you are ahead
+// in the pip count; he may double you too, and you take it or resign.
 // Following local law, alcohol is only served at licensed venues (Dubai, Abu Dhabi, Manama, Doha and the
 // Muscat hotel lounge); in Saudi Arabia, Kuwait and Salalah the lounges are dry. Each venue has its own show:
 // a belly-dance show with a live band (21:00–01:00), a tarab night with oud and qanun, or a football match on
@@ -22,18 +26,19 @@ namespace Khaleej
 
     public static class Lounges
     {
-        // entrances on the pavement, facing the road (found with a placement search clear of buildings, landmarks and other businesses)
+        // entrances on the pavement, facing the road (placement search on the rebuilt 5.6 x 3.2 km map: the 8 x 7 m
+        // building behind the door is clear of roads and other buildings, and a road runs right in front)
         public static readonly Venue[] All =
         {
-            new Venue { id = "jeddah", n = "Corniche Nights Café", ar = "مقهى ليالي الكورنيش", city = "Jeddah", show = "oud", bar = false, x = 785, z = 2055, a = -1.5708f, wall = new Color(.2f, .27f, .3f), trim = new Color(.85f, .7f, .35f) },
-            new Venue { id = "riyadh", n = "Najd Majlis Lounge", ar = "مجلس نجد", city = "Riyadh", show = "oud", bar = false, x = 2035, z = 1485, a = 1.5708f, wall = new Color(.42f, .25f, .15f), trim = new Color(.9f, .75f, .4f) },
-            new Venue { id = "kuwait", n = "Al Diwaniya Sports Café", ar = "مقهى الديوانية", city = "Kuwait City", show = "football", bar = false, x = 2807.1f, z = 446.8f, a = 0, wall = new Color(.14f, .22f, .32f), trim = new Color(.3f, .75f, .45f) },
+            new Venue { id = "jeddah", n = "Corniche Nights Café", ar = "مقهى ليالي الكورنيش", city = "Jeddah", show = "oud", bar = false, x = 785, z = 2058.3f, a = 1.5708f, wall = new Color(.2f, .27f, .3f), trim = new Color(.85f, .7f, .35f) },
+            new Venue { id = "riyadh", n = "Najd Majlis Lounge", ar = "مجلس نجد", city = "Riyadh", show = "oud", bar = false, x = 2088.3f, z = 1485, a = 0, wall = new Color(.42f, .25f, .15f), trim = new Color(.9f, .75f, .4f) },
+            new Venue { id = "kuwait", n = "Al Diwaniya Sports Café", ar = "مقهى الديوانية", city = "Kuwait City", show = "football", bar = false, x = 2801.7f, z = 445, a = 3.1416f, wall = new Color(.14f, .22f, .32f), trim = new Color(.3f, .75f, .45f) },
             new Venue { id = "manama", n = "Adliya Nights", ar = "ليالي العدلية", city = "Manama", show = "dance", bar = true, x = 3555, z = 1091.7f, a = -1.5708f, wall = new Color(.32f, .09f, .16f), trim = new Color(.95f, .72f, .3f) },
-            new Venue { id = "doha", n = "Pearl Lantern Lounge", ar = "فانوس اللؤلؤ", city = "Doha", show = "dance", bar = true, x = 4275, z = 1121.7f, a = -1.5708f, wall = new Color(.36f, .1f, .22f), trim = new Color(.92f, .85f, .7f) },
-            new Venue { id = "dubai", n = "Layali Dubai", ar = "ليالي دبي", city = "Dubai", show = "dance", bar = true, x = 4845, z = 1235, a = -1.5708f, wall = new Color(.25f, .08f, .3f), trim = new Color(1f, .78f, .3f) },
-            new Venue { id = "salalah", n = "Khareef Shisha Garden", ar = "حديقة الخريف", city = "Salalah", show = "oud", bar = false, x = 3666.6f, z = 2885.9f, a = 0, wall = new Color(.18f, .3f, .2f), trim = new Color(.85f, .75f, .45f) },
-            new Venue { id = "abudhabi", n = "Qasr Al Layl Lounge", ar = "قصر الليل", city = "Abu Dhabi", show = "dance", bar = true, x = 4027.1f, z = 1964.2f, a = 0, wall = new Color(.3f, .12f, .1f), trim = new Color(.95f, .8f, .45f) },
-            new Venue { id = "muscat", n = "Muttrah Moon Lounge", ar = "قمر مطرح", city = "Muscat", show = "oud", bar = true, x = 5295, z = 2215, a = -1.5708f, wall = new Color(.12f, .18f, .3f), trim = new Color(.85f, .8f, .65f) },
+            new Venue { id = "doha", n = "Pearl Lantern Lounge", ar = "فانوس اللؤلؤ", city = "Doha", show = "dance", bar = true, x = 4275, z = 1138.3f, a = 1.5708f, wall = new Color(.36f, .1f, .22f), trim = new Color(.92f, .85f, .7f) },
+            new Venue { id = "dubai", n = "Layali Dubai", ar = "ليالي دبي", city = "Dubai", show = "dance", bar = true, x = 4801.7f, z = 1235, a = 3.1416f, wall = new Color(.25f, .08f, .3f), trim = new Color(1f, .78f, .3f) },
+            new Venue { id = "salalah", n = "Khareef Shisha Garden", ar = "حديقة الخريف", city = "Salalah", show = "oud", bar = false, x = 3668.3f, z = 2875, a = 0, wall = new Color(.18f, .3f, .2f), trim = new Color(.85f, .75f, .45f) },
+            new Venue { id = "abudhabi", n = "Qasr Al Layl Lounge", ar = "قصر الليل", city = "Abu Dhabi", show = "dance", bar = true, x = 4021.7f, z = 1965, a = 3.1416f, wall = new Color(.3f, .12f, .1f), trim = new Color(.95f, .8f, .45f) },
+            new Venue { id = "muscat", n = "Muttrah Moon Lounge", ar = "قمر مطرح", city = "Muscat", show = "oud", bar = true, x = 5295, z = 2211.7f, a = -1.5708f, wall = new Color(.12f, .18f, .3f), trim = new Color(.85f, .8f, .65f) },
         };
 
         public static Venue At(float x, float z) { Venue b = null; float bd = 12; foreach (var v in All) { float d = Rng.Dist(v.x, v.z, x, z); if (d < bd) { bd = d; b = v; } } return b; }
@@ -64,9 +69,9 @@ namespace Khaleej
             var root = new GameObject("Lounge " + v.n).transform;
             root.position = Coords.U(b.x, y, b.y); root.rotation = Quaternion.LookRotation(Coords.Dir(v.a), Vector3.up);   // local +z faces the road
             Color stone = Color.Lerp(new Color(.82f, .72f, .58f), v.wall, .25f), dark = new Color(.08f, .05f, .04f);
-            P(root, new Vector3(0, 3, 0), new Vector3(8, 6, 7), stone);
-            P(root, new Vector3(0, 6.1f, 0), new Vector3(8.3f, .25f, 7.3f), Color.Lerp(stone, Color.white, .3f));
-            for (int i = -3; i <= 3; i++) P(root, new Vector3(i * 1.15f, 6.45f, 3.5f), new Vector3(.55f, .45f, .3f), Color.Lerp(stone, Color.white, .3f));   // crenellations
+            Tex(P(root, new Vector3(0, 3, 0), new Vector3(8, 6, 7), stone), stone, "coral");                       // coral-stone walls, like Gulf old-town houses
+            Tex(P(root, new Vector3(0, 6.1f, 0), new Vector3(8.3f, .25f, 7.3f), Color.Lerp(stone, Color.white, .3f)), Color.Lerp(stone, Color.white, .3f), "plaster");
+            for (int i = -3; i <= 3; i++) Tex(P(root, new Vector3(i * 1.15f, 6.45f, 3.5f), new Vector3(.55f, .45f, .3f), Color.Lerp(stone, Color.white, .3f)), Color.Lerp(stone, Color.white, .3f), "plaster");   // crenellations
             // arched doorway with brass lanterns
             P(root, new Vector3(0, 1.3f, 3.52f), new Vector3(1.9f, 2.6f, .06f), dark);
             P(root, new Vector3(0, 2.6f, 3.52f), new Vector3(1.9f, .06f, 1.9f), dark, PrimitiveType.Cylinder, Quaternion.Euler(90, 0, 0));
@@ -105,6 +110,8 @@ namespace Khaleej
             return root.gameObject;
         }
 
+        /// Gives a part a real surface (coral stone, plaster, wood, metal, concrete) instead of flat colour.
+        public static Transform Tex(Transform t, Color c, string kind) { t.GetComponent<Renderer>().sharedMaterial = Mats.Surface(c, kind); return t; }
         /// A primitive in local space (cylinders and spheres come out as boxes' cousins: scale is the full size).
         public static Transform P(Transform parent, Vector3 lp, Vector3 sc, Color c, PrimitiveType t = PrimitiveType.Cube, Quaternion? rot = null, bool emit = false)
         {
@@ -126,6 +133,12 @@ namespace Khaleej
         Transform root, seat, table, hookah, bowl, mouth; readonly List<Transform> hose = new List<Transform>(), coals = new List<Transform>();
         readonly List<Transform> props = new List<Transform>(); int slot;
         string shisha; float coalLife, puffK, puffHold, bubbleT, coughCD; Color flavourCol;
+        // smoke rings: a held mouthful, tapped out in rhythm
+        float mouthful, holdIdle, tapT, ringPh; int ringsGood, ringStreak, ringBest; bool tapping;
+        class SmokeRing { public Transform tr; public List<Transform> bits = new List<Transform>(); public Vector3 vel; public float age; public Material m; }
+        readonly List<SmokeRing> sring = new List<SmokeRing>();
+        // tawla against Abu Salem
+        int tMe, tHim, tCube = 1, tOwner, tWins; bool tOn; const int TStake = 20;
         float camYaw, camPitch, t; int spent; float repBonus; bool front;
         float seatZ = -4.45f, seatZWant = -4.45f;
         // smoke
@@ -161,6 +174,7 @@ namespace Khaleej
 
         // ================= the room =================
         Transform P(Transform p, Vector3 lp, Vector3 sc, Color c, PrimitiveType t = PrimitiveType.Cube, Quaternion? rot = null, bool emit = false) => Lounges.P(p, lp, sc, c, t, rot, emit);
+        Transform Tex(Transform t, Color c, string kind) => Lounges.Tex(t, c, kind);
         Transform Node(Transform p, string n, Vector3 lp) { var g = new GameObject(n).transform; g.SetParent(p, false); g.localPosition = lp; return g; }
         Light Lamp(Transform p, Vector3 lp, Color c, float i, float range) { var l = new GameObject("lamp").AddComponent<Light>(); l.transform.SetParent(p, false); l.transform.localPosition = lp; l.type = LightType.Point; l.color = c; l.intensity = i; l.range = range; l.shadows = LightShadows.None; return l; }
 
@@ -169,10 +183,10 @@ namespace Khaleej
             root = new GameObject("Lounge interior").transform; root.position = Coords.U(v.x, ROOMY, v.z);
             Color wall = v.wall, trim = v.trim, wood = new Color(.22f, .13f, .08f), brass = new Color(.78f, .6f, .28f), warm = new Color(1, .66f, .36f);
             // shell
-            P(root, new Vector3(0, -.05f, 0), new Vector3(14, .1f, 12), wood);
+            Tex(P(root, new Vector3(0, -.05f, 0), new Vector3(14, .1f, 12), wood), new Color(.45f, .3f, .2f), "wood");
             P(root, new Vector3(0, 4.25f, 0), new Vector3(14, .1f, 12), new Color(.1f, .06f, .05f));
-            P(root, new Vector3(0, 2.1f, 6.05f), new Vector3(14, 4.3f, .1f), wall); P(root, new Vector3(0, 2.1f, -6.05f), new Vector3(14, 4.3f, .1f), wall);
-            P(root, new Vector3(-7.05f, 2.1f, 0), new Vector3(.1f, 4.3f, 12), wall); P(root, new Vector3(7.05f, 2.1f, 0), new Vector3(.1f, 4.3f, 12), wall);
+            Tex(P(root, new Vector3(0, 2.1f, 6.05f), new Vector3(14, 4.3f, .1f), wall), wall, "plaster"); Tex(P(root, new Vector3(0, 2.1f, -6.05f), new Vector3(14, 4.3f, .1f), wall), wall, "plaster");
+            Tex(P(root, new Vector3(-7.05f, 2.1f, 0), new Vector3(.1f, 4.3f, 12), wall), wall, "plaster"); Tex(P(root, new Vector3(7.05f, 2.1f, 0), new Vector3(.1f, 4.3f, 12), wall), wall, "plaster");
             P(root, new Vector3(0, 3.95f, 5.98f), new Vector3(14, .12f, .05f), trim); P(root, new Vector3(0, 3.95f, -5.98f), new Vector3(14, .12f, .05f), trim);
             P(root, new Vector3(-6.98f, 3.95f, 0), new Vector3(.05f, .12f, 12), trim); P(root, new Vector3(6.98f, 3.95f, 0), new Vector3(.05f, .12f, 12), trim);
             // carpets: a big kilim in the middle of the room (the woven texture from the kilim scan), striped jajims on the walls
@@ -282,7 +296,12 @@ namespace Khaleej
             hookah = HookahModel(table, new Vector3(.32f, .36f, .05f), glass, 1);
             bowl = hookah.GetChild(3); bowl.GetComponent<Renderer>().sharedMaterial = Mats.Solid(flav);
             Object.Destroy(hookah.GetChild(4).gameObject);
-            for (int i = 0; i < 3; i++) coals.Add(P(hookah, new Vector3(-.025f + i * .025f, .755f, (i % 2) * .02f - .01f), new Vector3(.035f, .025f, .035f), new Color(1, .35f, .08f), PrimitiveType.Cube, null, true));
+            for (int i = 0; i < 3; i++)
+            {
+                // the coals glow brighter as you draw: give them their own material (the shared Emit one is used all over the map)
+                var coal = P(hookah, new Vector3(-.025f + i * .025f, .755f, (i % 2) * .02f - .01f), new Vector3(.035f, .025f, .035f), new Color(1, .35f, .08f), PrimitiveType.Cube, null, true);
+                var cm = Mats.EmitNew(new Color(1, .35f, .08f)); coal.GetComponent<Renderer>().sharedMaterial = cm; ownMats.Add(cm); coals.Add(coal);
+            }
             for (int i = 0; i < 14; i++) hose.Add(P(seat, Vector3.zero, new Vector3(.028f, .1f, .028f), new Color(.15f, .25f, .45f), PrimitiveType.Cylinder));
             mouth = P(seat, Vector3.zero, new Vector3(.03f, .14f, .03f), new Color(.82f, .68f, .3f), PrimitiveType.Cylinder);
         }
@@ -372,7 +391,7 @@ namespace Khaleej
                 var hd = Node(el, "hand", new Vector3(0, -.29f, 0)); P(hd, Vector3.zero, new Vector3(.06f, .08f, .03f), skin, PrimitiveType.Sphere);
                 if (side < 0) { shL = sh; elL = el; handL = hd; } else { shR = sh; elR = el; handR = hd; }
             }
-            var vm = Mats.Fade(new Color(1, .55f, .7f, .55f));
+            var vm = Mats.Fade(new Color(1, .55f, .7f, .55f)); ownMats.Add(vm);
             for (int i = 0; i < 10; i++)
             {
                 var g = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(g.GetComponent<Collider>()); g.transform.SetParent(root, false);
@@ -408,7 +427,7 @@ namespace Khaleej
             UIKit.Label(title, "<b>" + v.n + "</b>  <size=13>" + v.ar + "</size>\n<size=12>" + v.city + " · " + Lounges.ShowName(v) + (v.bar ? " · licensed" : " · alcohol-free") + "</size>", 16, TextAnchor.MiddleLeft, v.trim);
             var tabs = UIKit.R(panel, "tabs", new Vector2(0, 1), new Vector2(1, 1), new Vector2(.5f, 1), new Vector2(0, -54), new Vector2(-20, 34));
             var hl = tabs.gameObject.AddComponent<HorizontalLayoutGroup>(); hl.spacing = 4; hl.childControlWidth = true; hl.childForceExpandWidth = true; hl.childControlHeight = true;
-            foreach (var tb in v.bar ? new[] { "Shisha", "Drinks", "Bar", "Food", "Show", "Night" } : new[] { "Shisha", "Drinks", "Food", "Show", "Night" }) { var tt = tb; UIKit.MakeButton(tabs, tb, () => { tab = tt; Rebuild(); }, new Vector2(58, 32), new Color(1, 1, 1, .12f), 12); }
+            foreach (var tb in v.bar ? new[] { "Shisha", "Drinks", "Bar", "Food", "Show", "Tawla", "Night" } : new[] { "Shisha", "Drinks", "Food", "Show", "Tawla", "Night" }) { var tt = tb; UIKit.MakeButton(tabs, tb, () => { tab = tt; Rebuild(); }, new Vector2(50, 32), new Color(1, 1, 1, .12f), 11); }
             content = UIKit.R(panel, "items", new Vector2(0, 0), new Vector2(1, 1), new Vector2(.5f, 1), new Vector2(0, -94), new Vector2(-20, -150));
             var vl = content.gameObject.AddComponent<VerticalLayoutGroup>(); vl.spacing = 5; vl.childControlWidth = true; vl.childForceExpandWidth = true; vl.childControlHeight = false; vl.childForceExpandHeight = false;
             var ft = UIKit.R(panel, "footer", new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), new Vector2(0, 8), new Vector2(-20, 46));
@@ -439,7 +458,7 @@ namespace Khaleej
                     Item("Blueberry ice", "$24", () => Shisha("Blueberry ice", 24, new Color(.2f, .25f, .7f)));
                     Item("Royal fruit head · served in a pineapple", "$45", () => Shisha("Royal pineapple", 45, new Color(.95f, .7f, .15f)));
                     Item("Fresh coals" + (shisha == null ? " · order a shisha first" : ""), "$3", () => { if (shisha == null) { G.Toast("Order a shisha first", null); return; } if (Spend(3, "Fresh coals")) Order("coals", () => { coalLife = 1; G.Toast("Fresh coals", "The jamar boy swaps your coals"); }); }, shisha == null);
-                    Note("Hold " + (DeviceProfile.Touch ? "Puff" : "F") + " to draw, release to exhale · don't overdo it");
+                    Note("Hold " + (DeviceProfile.Touch ? "Puff" : "F") + " to draw · after a long draw, tap it on the beat to blow rings");
                     break;
                 case "Drinks":
                     Item("Karak chai", "$4", () => Drink("Karak chai", 4, 0, "tea"));
@@ -496,6 +515,11 @@ namespace Khaleej
                         Item("$50 on Desert Lions to score next", "$50", () => Bet("Desert Lions"), betOn != null);
                         Item("A round of karak for your table", "$20", () => { if (Spend(20, "Round of karak")) { Order("tea", () => { G.daily.Drink("karak"); repBonus += .3f; G.Toast("☕ Karak all round", "The table cheers"); }); } });
                     }
+                    break;
+                case "Tawla":
+                    Note(tOn ? "Game on · you " + tMe + " pips · Abu Salem " + tHim + " · cube ×" + tCube : "Abu Salem plays the race at $" + TStake + " a point · won tonight: " + tWins);
+                    Item(tOn ? "Back to the board" : "Sit down for a game of tawla", tOn ? null : "$" + TStake + "/pt", () => { if (!tOn) TawlaStart(); else TawlaTurn(); });
+                    Note("Roll on your turn · offer the cube when you're well ahead");
                     break;
                 case "Night":
                     Note("Tonight: " + Rng.Money(spent) + " · " + N.Stage + (N.drunk > NightLife.Legal ? " · not safe to drive" : ""));
@@ -638,19 +662,20 @@ namespace Khaleej
         {
             for (int i = 0; i < n; i++)
             {
-                if (puffs.Count > 90) { var o = puffs[0]; if (o.tr) Object.Destroy(o.tr.gameObject); puffs.RemoveAt(0); }
+                if (puffs.Count > 90) { var o = puffs[0]; if (o.tr) Object.Destroy(o.tr.gameObject); if (o.m) Object.Destroy(o.m); puffs.RemoveAt(0); }
                 var g = GameObject.CreatePrimitive(PrimitiveType.Sphere); Object.Destroy(g.GetComponent<Collider>()); g.transform.SetParent(root, true);
                 var m = Mats.Fade(new Color(.92f, .92f, .95f, alpha)); g.GetComponent<Renderer>().sharedMaterial = m; g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 g.transform.position = at + UnityEngine.Random.insideUnitSphere * .04f;
                 puffs.Add(new Puff { tr = g.transform, m = m, vel = vel * Rng.MR(.6f, 1.3f) + UnityEngine.Random.insideUnitSphere * .12f, age = -i * .05f, life = Rng.MR(3.5f, 6), s0 = size * .2f, s1 = size * Rng.MR(1.2f, 2f), a = alpha });
             }
         }
+        readonly List<Material> ownMats = new List<Material>();
         void SmokeTick(float dt)
         {
             for (int i = puffs.Count - 1; i >= 0; i--)
             {
                 var p = puffs[i]; p.age += dt; if (p.age < 0) { p.tr.localScale = Vector3.zero; continue; }
-                float k = p.age / p.life; if (k >= 1 || !p.tr) { if (p.tr) Object.Destroy(p.tr.gameObject); puffs.RemoveAt(i); continue; }
+                float k = p.age / p.life; if (k >= 1 || !p.tr) { if (p.tr) Object.Destroy(p.tr.gameObject); if (p.m) Object.Destroy(p.m); puffs.RemoveAt(i); continue; }
                 p.vel = p.vel * Mathf.Exp(-1.1f * dt) + Vector3.up * .22f * dt; p.tr.position += p.vel * dt;
                 p.tr.localScale = Vector3.one * Mathf.Lerp(p.s0, p.s1, Mathf.Sqrt(k));
                 VehicleFactory.SetColour(p.m, new Color(.92f, .92f, .95f, p.a * (1 - k) * Mathf.Clamp01(p.age * 4)));
@@ -664,6 +689,9 @@ namespace Khaleej
             {
                 string s = "<b>" + v.n + "</b> · " + DailyLife.Hhmm(G.day.tod);
                 if (shisha != null) s += " · 💨 " + shisha + " " + Bar(coalLife, 6, coalLife > .25f ? "#ff9a4a" : "#ff4a3c");
+                if (mouthful > 0) { float m = (Mathf.Sin(ringPh) + 1) / 2; s += " · rings " + (m > .82f ? "<color=#7dff9a>◯ NOW</color>" : "<color=#ffffff80>" + Bar(m, 5, "#ffffff") + "</color>") + " · " + ringsGood + " blown"; }
+                else if (ringBest > 0) s += " · best " + ringBest + " rings";
+                if (tOn) s += " · tawla " + tMe + "/" + tHim + " ×" + tCube;
                 if (G.nightlife.drunk > .03f) s += " · " + G.nightlife.Stage;
                 if (v.show == "football") s += " · " + gA + "–" + gB;
                 return s + " · tab " + Rng.Money(spent);
@@ -703,18 +731,131 @@ namespace Khaleej
             footer.text = DailyLife.Hhmm(tod) + " · spent " + Rng.Money(spent) + " · wallet " + Rng.Money(G.money) + "\n" + (G.nightlife.drunk > .03f ? G.nightlife.Stage + (G.nightlife.drunk > NightLife.Legal ? " · <color=#ff7a6a>not safe to drive</color>" : "") : "Sober") + (shisha != null ? " · " + shisha : "");
         }
 
+        // ---------------- smoke rings ----------------
+        void RingPulse()
+        {
+            if (mouthful <= 0) return; var cam = Camera.main.transform; float m = (Mathf.Sin(ringPh) + 1) / 2;
+            mouthful = Mathf.Max(0, mouthful - .2f);
+            if (m > .82f)
+            {
+                ringsGood++; ringStreak++; ringBest = Mathf.Max(ringBest, ringStreak); AudioFx.Note(4, 0, 0, .12f, .03f);
+                var r = new SmokeRing { tr = new GameObject("smoke ring").transform, vel = cam.forward * .55f + Vector3.up * .05f, m = Mats.Fade(new Color(.93f, .93f, .96f, .5f)) };
+                r.tr.SetParent(root, true); r.tr.position = cam.position + cam.forward * .8f - cam.up * .15f; r.tr.rotation = Quaternion.LookRotation(cam.forward);
+                for (int i = 0; i < 12; i++)
+                {
+                    var g = GameObject.CreatePrimitive(PrimitiveType.Sphere); Object.Destroy(g.GetComponent<Collider>()); g.transform.SetParent(r.tr, false);
+                    float a = i / 12f * Mathf.PI * 2; g.transform.localPosition = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * .05f; g.transform.localScale = Vector3.one * .035f;
+                    var rr = g.GetComponent<Renderer>(); rr.sharedMaterial = r.m; rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.bits.Add(g.transform);
+                }
+                sring.Add(r);
+                if (ringStreak == 3) { repBonus += .3f; G.Toast("👏 The next table claps", "Three perfect rings"); }
+            }
+            else { ringStreak = 0; Smoke(cam.position + cam.forward * .6f - cam.up * .18f, cam.forward * .4f, 2, .2f, .3f); }
+            if (mouthful <= 0) mouthful = 0;
+        }
+        void Exhale()
+        {
+            if (mouthful <= 0) return; var cam = Camera.main.transform;
+            Smoke(cam.position + cam.forward * .6f - cam.up * .18f, cam.forward * .7f + Vector3.up * .1f, 3 + Mathf.RoundToInt(mouthful * 8), .25f + mouthful * .4f, .4f); mouthful = 0;
+        }
+        void RingTick(float dt)
+        {
+            for (int i = sring.Count - 1; i >= 0; i--)
+            {
+                var r = sring[i]; r.age += dt; if (!r.tr || r.age > 4.5f) { if (r.tr) Object.Destroy(r.tr.gameObject); if (r.m) Object.Destroy(r.m); sring.RemoveAt(i); continue; }
+                r.vel *= Mathf.Exp(-.5f * dt); r.vel += Vector3.up * .03f * dt; r.tr.position += r.vel * dt;
+                float rad = .05f + r.age * .07f;
+                for (int k = 0; k < r.bits.Count; k++) { float a = k / (float)r.bits.Count * Mathf.PI * 2 + r.age * .4f; r.bits[k].localPosition = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * rad; r.bits[k].localScale = Vector3.one * (.035f + r.age * .012f); }
+                VehicleFactory.SetColour(r.m, new Color(.93f, .93f, .96f, .5f * (1 - r.age / 4.5f)));
+            }
+        }
+
+        // ---------------- tawla (the race, with the doubling cube) ----------------
+        void TawlaStart()
+        {
+            tMe = UnityEngine.Random.Range(55, 80); tHim = tMe + UnityEngine.Random.Range(-8, 9); tCube = 1; tOwner = 0; tOn = true;
+            G.Toast("🎲 Tawla with Abu Salem", "\"Yalla, the race. $" + TStake + " a point.\" · you " + tMe + " pips, him " + tHim); Rebuild();
+            G.Later(.6f, TawlaTurn);
+        }
+        void TawlaTurn()
+        {
+            if (!tOn || Done) return;
+            if (tab == "Tawla") Rebuild();
+            var items = new List<Activities.ChoiceItem> { new Activities.ChoiceItem("Roll the dice", "You " + tMe + " pips · Abu Salem " + tHim, null, true, TawlaRoll) };
+            if (tOwner != 2 && tCube < 64) items.Add(new Activities.ChoiceItem("Offer the cube (×" + tCube * 2 + ")", "If he refuses he pays ×" + tCube + " now", null, true, TawlaOffer));
+            items.Add(new Activities.ChoiceItem("Resign", "Pay $" + TStake * tCube, null, true, () => TawlaEnd(false, "You resign")));
+            G.activities.Choice("Tawla · طاولة · cube ×" + tCube + (tOwner == 1 ? " (yours)" : tOwner == 2 ? " (his)" : ""), "You " + tMe + " pips · Abu Salem " + tHim + " · $" + TStake + " a point", GameData.Hex(0x6a3a1a), items);
+        }
+        static int Roll(out string txt) { int a = UnityEngine.Random.Range(1, 7), b = UnityEngine.Random.Range(1, 7); txt = a + "-" + b; return a == b ? a * 4 : a + b; }
+        void TawlaRoll()
+        {
+            int p = Roll(out var d); tMe = Mathf.Max(0, tMe - p); AudioFx.Note(4, 0, 0, .08f, .05f);
+            if (tMe <= 0) { TawlaEnd(true, "You bear off first (" + d + ")"); return; }
+            G.Toast("You roll " + d, p + " pips · " + tMe + " to go");
+            G.Later(1.2f, HimTurn);
+        }
+        void TawlaOffer()
+        {
+            // he takes if he is not too far behind (a rough take point for a race: about 12% behind)
+            float behind = (tHim - tMe) / Mathf.Max(1f, tMe);
+            if (behind > .12f + UnityEngine.Random.Range(-.03f, .03f)) { TawlaEnd(true, "Abu Salem refuses the cube"); return; }
+            tCube *= 2; tOwner = 2; G.Toast("\"I'll take it.\"", "Cube ×" + tCube + " · now roll"); G.Later(.5f, TawlaTurn);
+        }
+        void HimTurn()
+        {
+            if (!tOn || Done) return;
+            // he doubles when he is clearly ahead and the cube is his or in the middle
+            float ahead = (tMe - tHim) / Mathf.Max(1f, tHim);
+            if (tOwner != 1 && tCube < 64 && ahead > .09f && tHim < 70)
+            {
+                G.activities.Choice("Abu Salem offers the cube ×" + tCube * 2, "You " + tMe + " pips · him " + tHim + " · take it, or resign and pay ×" + tCube, GameData.Hex(0x6a3a1a), new List<Activities.ChoiceItem> {
+                    new Activities.ChoiceItem("Take", "Play on for $" + TStake * tCube * 2, null, true, () => { tCube *= 2; tOwner = 1; HimRoll(); }),
+                    new Activities.ChoiceItem("Resign", "Pay $" + TStake * tCube, null, true, () => TawlaEnd(false, "You pass the cube")) });
+                return;
+            }
+            HimRoll();
+        }
+        void HimRoll()
+        {
+            int p = Roll(out var d); tHim = Mathf.Max(0, tHim - p);
+            if (tHim <= 0) { TawlaEnd(false, "Abu Salem bears off first (" + d + ")"); return; }
+            G.Toast("Abu Salem rolls " + d, p + " pips · " + tHim + " to go"); G.Later(1f, TawlaTurn);
+        }
+        void TawlaEnd(bool won, string why)
+        {
+            if (!tOn) return; tOn = false; int amt = TStake * tCube;
+            if (won) { G.money += amt; G.phone.AddTxn(amt, "Tawla with Abu Salem"); tWins++; repBonus += .2f; G.Toast("🎲 " + why, "+" + Rng.Money(amt) + " · \"Again tomorrow, inshallah\""); }
+            else { int pay = Mathf.Min(amt, Mathf.Max(0, G.money)); G.money -= pay; G.phone.AddTxn(-pay, "Tawla with Abu Salem"); spent += pay; G.Toast("🎲 " + why, "−" + Rng.Money(pay)); }
+            Rebuild();
+        }
+
         void ShishaTick(float dt)
         {
             if (shisha == null || hookah == null) return;
+            // a held mouthful: short taps of F are ring pulses, not draws
+            if (mouthful > 0)
+            {
+                ringPh += Time.deltaTime * 1.5f * Mathf.PI * 2; holdIdle += Time.deltaTime;
+                if (GameInput.Down(Btn.Action)) { tapping = true; tapT = 0; holdIdle = 0; }
+                if (tapping) { tapT += Time.deltaTime; if (!GameInput.Held(Btn.Action)) { tapping = false; RingPulse(); } else if (tapT > .3f) { tapping = false; Exhale(); } }   // a short tap is a ring; held too long, it all comes out
+                if (!tapping && holdIdle > 2.2f) Exhale();
+                RingTick(Time.deltaTime);
+                return;
+            }
+            RingTick(Time.deltaTime);
             bool hold = GameInput.Held(Btn.Action) && coalLife > 0;
             coalLife = Mathf.Max(0, coalLife - dt / 420f - (hold ? dt / 90f : 0));
             if (hold) { puffHold += dt; puffK = Mathf.MoveTowards(puffK, 1, dt * 4); }
             else
             {
-                if (puffHold > .35f && coughCD <= 0)
+                if (puffHold > 1.1f && puffHold <= 3.4f && coughCD <= 0 && mouthful <= 0)
+                {   // a long draw: hold the smoke for rings
+                    mouthful = Mathf.Clamp01(puffHold / 2.5f); holdIdle = 0; ringStreak = 0; G.Toast("Holding the smoke", "Tap " + (DeviceProfile.Touch ? "Puff" : "F") + " on the beat for rings");
+                }
+                else if (puffHold > .35f && coughCD <= 0)
                 {
                     var cam = Camera.main.transform; float k = Mathf.Clamp01(puffHold / 3f);
-                    Smoke(cam.position + cam.forward * .25f - cam.up * .12f, cam.forward * (.6f + k * .6f) + Vector3.up * .1f, 3 + Mathf.RoundToInt(k * 9), .25f + k * .5f, .35f + k * .15f);
+                    Smoke(cam.position + cam.forward * .6f - cam.up * .18f, cam.forward * (.6f + k * .6f) + Vector3.up * .1f, 3 + Mathf.RoundToInt(k * 9), .25f + k * .5f, .35f + k * .15f);
                     AudioFx.Note(4, 0, 0, .5f + k * .6f, .035f); G.nightlife.smoke = Mathf.Min(1, G.nightlife.smoke + .02f + k * .03f);
                     if (puffHold > 3.4f) { coughCD = 3; for (int i = 0; i < 3; i++) AudioFx.Note(4, 0, 0, .18f, .16f, i * .28f); G.Toast("*cough cough*", "Easy, take smaller puffs"); }
                 }
@@ -895,6 +1036,9 @@ namespace Khaleej
             base.Stop();
             RenderSettings.fog = fog0; RenderSettings.fogColor = fogC0; RenderSettings.fogDensity = fogD0;
             dm?.Destroy(); if (root) Object.Destroy(root.gameObject); if (panel) Object.Destroy(panel.gameObject);
+            foreach (var p in puffs) if (p.m) Object.Destroy(p.m); puffs.Clear();
+            foreach (var r in sring) { if (r.m) Object.Destroy(r.m); } sring.Clear(); tOn = false;
+            foreach (var m in ownMats) if (m) Object.Destroy(m); ownMats.Clear();
             if (taxi) G.Later(.4f, () => { G.phone.Open("tawseel", null); G.Toast("Taws'eel", "Pick a ride home · leave the car parked"); });
             var f = v.Fwd; G.player.x = v.x + f.x * .8f; G.player.z = v.z + f.y * .8f; G.player.a = v.a;
         }

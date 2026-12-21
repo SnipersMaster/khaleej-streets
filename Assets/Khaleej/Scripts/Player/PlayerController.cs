@@ -10,6 +10,7 @@ namespace Khaleej
     {
         public float x, z, a, ey;
         public bool moving, running;
+        public bool walkBack;          // armed and stepping backwards: the walk plays in reverse
         public PoseDriver poser;
         public Transform view;
         Animation anim;
@@ -141,9 +142,9 @@ namespace Khaleej
             for (int i = 0; i < 3; i++)
             {
                 wts[i] = Mathf.MoveTowards(wts[i], i == want ? 1f : 0f, dt * 5f); mixer.SetInputWeight(i, wts[i]);
-                double tm = cps[i].GetTime(); if (tm > lens[i]) cps[i].SetTime(tm % lens[i]);    // loop whatever the clip's import settings
+                double tm = cps[i].GetTime(); if (tm > lens[i]) cps[i].SetTime(tm % lens[i]); else if (tm < 0) cps[i].SetTime(lens[i] + tm % lens[i]);   // played backwards too    // loop whatever the clip's import settings
             }
-            cps[1].SetSpeed(Mathf.Clamp(lastSp / 1.6f, .6f, 2.4f));
+            cps[1].SetSpeed(Mathf.Clamp(lastSp / 1.6f, .6f, 2.4f) * (walkBack ? -1 : 1));
             cps[2].SetSpeed(Mathf.Clamp(lastSp / 4.2f, .8f, 1.8f));
         }
 
@@ -218,7 +219,7 @@ namespace Khaleej
             }
             else if (m > .05f)
             {
-                running = (GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Joystick.magnitude > .92f) && life.hp > 20 && life.weight < 85 && !Combat.Aiming && Combat.Stance == 0;
+                running = (GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Joystick.magnitude > .92f) && life.hp > 20 && life.weight < 85 && !life.Winded && !Combat.Aiming && Combat.Stance == 0;
                 float yr = bird ? -Mathf.PI / 2 : camYaw;
                 float sp = (running ? 6.5f * (1 + life.fit * .0012f) : life.hp < 20 ? 2.4f : 3.4f) * (1 - life.weight * .0035f) * m * Combat.SpeedMul;
                 float fx = Mathf.Cos(yr), fz = Mathf.Sin(yr), rx = -fz, rz = fx;
@@ -226,7 +227,11 @@ namespace Khaleej
                 float dx = fx * mv.y + rx * mv.x, dz = fz * mv.y + rz * mv.x, l = Mathf.Sqrt(dx * dx + dz * dz);
                 dx /= l; dz /= l;
                 float ta = Mathf.Atan2(dz, dx);
-                a += Mathf.Clamp(World.AngDiff(ta, a), -10 * dt, 10 * dt);
+                // with a weapon out (and not sprinting) you keep facing where the camera looks and step back or
+                // sideways, like holding a rifle; turning round to walk towards the camera pointed the gun at it
+                bool strafe = Combat.Held != null && !running && !bird;
+                a += Mathf.Clamp(World.AngDiff(strafe ? camYaw : ta, a), -10 * dt, 10 * dt);
+                walkBack = strafe && dx * Mathf.Cos(a) + dz * Mathf.Sin(a) < -.3f;
                 float nx = x + dx * sp * dt, nz = z + dz * sp * dt;
                 // piers, causeways and island decks over the sea are walkable; landmark pools and fountains are not
                 // (try each axis alone so you slide along the rim instead of sticking to it)
@@ -242,6 +247,7 @@ namespace Khaleej
                 vx = dx * sp; vz = dz * sp;                                          // carried into a jump
             }
             else { moving = false; running = false; lastSp = 0; vx = vz = 0; }
+            if (!moving) walkBack = false;
             PushFromBodies();
         }
 
@@ -345,7 +351,7 @@ namespace Khaleej
             {
                 Play(moving && jy <= .02f ? (running && clipRun != null ? clipRun : clipWalk ?? clipIdle) : clipIdle);   // no walking in mid-air
                 if (current != null && anim[current] != null)
-                    anim[current].speed = current == clipWalk ? Mathf.Clamp(lastSp / 1.6f, .6f, 2.4f) : current == clipRun ? Mathf.Clamp(lastSp / 4.2f, .8f, 1.8f) : 1f;
+                    anim[current].speed = current == clipWalk ? Mathf.Clamp(lastSp / 1.6f, .6f, 2.4f) * (walkBack ? -1 : 1) : current == clipRun ? Mathf.Clamp(lastSp / 4.2f, .8f, 1.8f) : 1f;
             }
             else Blend(moving && jy <= .02f ? (running ? 2 : 1) : 0, dt);
         }

@@ -166,6 +166,14 @@ namespace Khaleej
                     sd = Mathf.Min(sd, Circle(p, new Vector2(94, 62), 3.5f));
                     accent = Box(p, new Vector2(58, 94), new Vector2(32, 7), 3);
                     break;
+                case "sihhati":      // a heart with a pulse line through it
+                    {
+                        float heart = Mathf.Min(Mathf.Min(Circle(p, new Vector2(48, 74), 19), Circle(p, new Vector2(80, 74), 19)), Tri(p, new Vector2(64, 28), new Vector2(31, 68), new Vector2(97, 68)));
+                        float pulse = Mathf.Min(Mathf.Min(Seg(p, new Vector2(30, 62), new Vector2(50, 62), 3.5f), Seg(p, new Vector2(50, 62), new Vector2(58, 80), 3.5f)),
+                                      Mathf.Min(Mathf.Min(Seg(p, new Vector2(58, 80), new Vector2(68, 44), 3.5f), Seg(p, new Vector2(68, 44), new Vector2(76, 62), 3.5f)), Seg(p, new Vector2(76, 62), new Vector2(98, 62), 3.5f)));
+                        sd = Mathf.Max(heart, -pulse); accent = 1e9f;
+                        break;
+                    }
                 default: sd = Circle(p, new Vector2(64, 64), 26); break;
             }
         }

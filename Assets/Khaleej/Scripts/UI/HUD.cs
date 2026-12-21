@@ -15,7 +15,7 @@ namespace Khaleej
         Canvas canvas; CanvasScaler scaler; RectTransform root;
         RectTransform tl, tr, br, btns, miniArrow, miniNorth, toastRt, mapPanel, menu, touchRoot, misRt, navRt, bigRt, notifRt, ringRt, cafeRt, miniInner;
         RawImage mini; UILines miniLines; Image miniMe; readonly List<Image> miniPins = new List<Image>();
-        Text loc, clock, money, lmk, spd, hint, toastT, toastS, starsT, mis, navI, navT, navS, bigT, bigS, notifT, ringName, wtL, hgL, carName;
+        Text loc, clock, money, spd, hint, toastT, toastS, starsT, mis, navI, navT, navS, bigT, bigS, notifT, ringName, wtL, hgL, carName;
         Image hpFill, hgFill, carHp, notifAv, ringAv; Text notifIni, ringIni;
         readonly List<Image> miniDots = new List<Image>();
         readonly Dictionary<string, (GameObject go, Text label)> buttons = new Dictionary<string, (GameObject, Text)>();
@@ -68,13 +68,15 @@ namespace Khaleej
             var mb = UIKit.MakeButton(tr, "Menu", () => g.OpenMenu(), new Vector2(96, 32), UIKit.Panel, 14);
             Pin((RectTransform)mb.transform, 0);
             clock = Chip(tr, 40, 30, 20); money = Chip(tr, 76, 36, 26); money.color = new Color(.62f, .94f, .66f);
-            hpFill = Bar(tr, 118, "♥", new Color(1, .35f, .35f), out wtL);
-            hgFill = Bar(tr, 144, "FOOD", new Color(.95f, .76f, .19f), out hgL);
-            enFill = Bar(tr, 170, "ZZZ", new Color(.55f, .75f, 1f), out enL);
-            var st = UIKit.R(tr, "stars", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, -196), new Vector2(150, 24));
+            // health, food and energy as three ring gauges (tap to open Sihhati, the health app)
+            var vit = UIKit.R(tr, "vitals", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, -118), new Vector2(190, 74));
+            UIKit.Img(vit, UIKit.Panel, UIKit.Round, true); vit.gameObject.AddComponent<Button>().onClick.AddListener(() => g.phone.Open("sihhati", null));
+            hpFill = Gauge(vit, 0, "♥", new Color(1, .35f, .35f), out wtL);
+            hgFill = Gauge(vit, 1, "◍", new Color(.95f, .76f, .19f), out hgL);
+            enFill = Gauge(vit, 2, "☾", new Color(.55f, .75f, 1f), out enL);
+            infoT = Chip(tr, 198, 24, 11); ((RectTransform)infoT.transform.parent).sizeDelta = new Vector2(190, 24);
+            var st = UIKit.R(tr, "stars", new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, -226), new Vector2(150, 24));
             starsT = UIKit.Label(st, "", 20, TextAnchor.MiddleRight, new Color(1, .85f, .3f), FontStyle.Bold);
-            lmk = Chip(tr, 222, 24, 13);
-            infoT = Chip(tr, 250, 24, 11); ((RectTransform)infoT.transform.parent).sizeDelta = new Vector2(190, 24);
 
             // ---- top centre: job and GPS ----
             misRt = UIKit.R(root, "mis", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -10), new Vector2(480, 46));
@@ -125,7 +127,10 @@ namespace Khaleej
             toastT = UIKit.Label(toastRt, "", 24, TextAnchor.UpperCenter, null, FontStyle.Bold);
             toastS = UIKit.Label(toastRt, "", 15, TextAnchor.LowerCenter);
             bigRt = UIKit.R(root, "big", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 40), new Vector2(700, 120));
+            bigBg = UIKit.Img(bigRt, new Color(.1f, .11f, .13f, .62f), UIKit.Round);     // a grey see-through panel so the words read over any scene
             bigT = UIKit.Label(bigRt, "", 48, TextAnchor.UpperCenter, new Color(1, .86f, .4f), FontStyle.Bold); bigS = UIKit.Label(bigRt, "", 18, TextAnchor.LowerCenter);
+            ((RectTransform)bigT.transform).offsetMin = new Vector2(24, 0); ((RectTransform)bigT.transform).offsetMax = new Vector2(-24, -12);
+            ((RectTransform)bigS.transform).offsetMin = new Vector2(28, 16); ((RectTransform)bigS.transform).offsetMax = new Vector2(-28, 0);
             bigRt.gameObject.SetActive(false);
             var hintRt = UIKit.R(root, "hint", new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, DeviceProfile.Touch ? 18 : 62), new Vector2(620, 30));
             UIKit.Img(hintRt, UIKit.Panel, UIKit.Round);
@@ -169,6 +174,36 @@ namespace Khaleej
             UIKit.Img(rt, UIKit.Panel, UIKit.Round);
             var t = UIKit.Label(rt, "", size, TextAnchor.MiddleRight, null, FontStyle.Bold); ((RectTransform)t.transform).offsetMax = new Vector2(-10, 0);
             return t;
+        }
+        /// A ring that empties as the value falls, the symbol inside, and a small reading under it.
+        Image Gauge(RectTransform parent, int i, string icon, Color col, out Text label)
+        {
+            var cell = UIKit.R(parent, "g" + i, new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, .5f), new Vector2(8 + i * 60, 0), new Vector2(54, 0));
+            var ring = UIKit.R(cell, "ring", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -5), new Vector2(42, 42));
+            UIKit.Img(ring, new Color(col.r, col.g, col.b, .22f), RingSprite);
+            var f = UIKit.Img(UIKit.R(ring, "f", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero), col, RingSprite);
+            f.type = Image.Type.Filled; f.fillMethod = Image.FillMethod.Radial360; f.fillOrigin = 2; f.fillClockwise = false;
+            UIKit.Label(ring, icon, 16, TextAnchor.MiddleCenter, col, FontStyle.Bold);
+            var lr = UIKit.R(cell, "v", new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), new Vector2(0, 4), new Vector2(10, 18));
+            label = UIKit.Label(lr, "", 11, TextAnchor.MiddleCenter, null, FontStyle.Bold);
+            return f;
+        }
+        static Sprite ringSprite;
+        /// A soft-edged ring (for gauges): 128 px, 12 px thick.
+        public static Sprite RingSprite
+        {
+            get
+            {
+                if (ringSprite) return ringSprite;
+                const int N = 128; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false); var px = new Color[N * N];
+                for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+                    {
+                        float d = new Vector2(x + .5f - N / 2f, y + .5f - N / 2f).magnitude, a = Mathf.Clamp01(7.5f - Mathf.Abs(d - (N / 2f - 9)));
+                        px[y * N + x] = new Color(1, 1, 1, a);
+                    }
+                tex.SetPixels(px); tex.Apply(); tex.wrapMode = TextureWrapMode.Clamp;
+                ringSprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(.5f, .5f), 100); return ringSprite;
+            }
         }
         Image Bar(RectTransform parent, float y, string icon, Color col, out Text label)
         {
@@ -331,7 +366,7 @@ namespace Khaleej
             var help = UIKit.R(col, "help", Vector2.zero, Vector2.zero, new Vector2(.5f, .5f), Vector2.zero, new Vector2(600, 150));
             UIKit.Label(help, DeviceProfile.Touch
                 ? "Left thumb: walk, steer and drive · Right side: drag to look\nGet in / Carjack: take a car · Brake: brake and drift (sprint on foot)\nPhone: Mirsal chats, calls, map, wallet · Buy: shops and food · Work: taxi, bus, water truck, police\nView: behind, driver seat, bird's-eye · Map: GPS · Minimap: tap for the big map"
-                : "WASD / arrows: walk, drive · E: get in / out · Space: handbrake · Shift: sprint\nV or C: switch view · P: phone · J: Mirsal · M or Tab: map · F: shops, food and activities · Q: vehicle work\nN: nitro · G: garage · L: flash · K: strobe · R: radio · Mouse drag: look around · Esc: menu", 14, TextAnchor.MiddleCenter);
+                : "WASD / arrows: walk, drive · E: get in / out · Space: handbrake · Shift: sprint\nV or C: switch view · P: phone · J: Mirsal · M or Tab: map · F: shops, food and activities · Q: vehicle work\nN: nitro · G: garage · L: flash · K: strobe · R: radio / reload · Mouse drag: look around · Esc: menu\nMouse wheel or 1-9: weapons · Left mouse: fire / punch · Right mouse: aim / guard · X: crouch, kneel, duck in a car · Z: lie down · F near a bench: sit", 14, TextAnchor.MiddleCenter);
             Row(col, ("Resume", () => g.CloseMenu()), ("Save game", () => Slots(g, true)), ("Load game", () => Slots(g, false)), ("New game", () => g.NewGame()));
             Row(col, ("Gulf life", () => { g.CloseMenu(); g.gulf.Open(); }), ("Credits", () => Credits()));
             Choice(col, "Graphics", new[] { "Low", "Medium", "High", "Ultra" }, () => (int)DeviceProfile.Quality, i => DeviceProfile.SetQuality((GfxQuality)i));
@@ -436,10 +471,22 @@ namespace Khaleej
             cheatRt.gameObject.SetActive(true); cheatTime = 4.2f; AudioFx.Chime();
         }
         public void Toast(string title, string sub) { toastT.text = title; toastS.text = sub ?? ""; toastTime = 2.6f; }
-        public void Big(string title, string sub) { bigT.text = title; bigS.text = sub ?? ""; bigRt.gameObject.SetActive(true); }
+        Image bigBg;
+        public void Big(string title, string sub)
+        {
+            bigT.text = title; bigS.text = sub ?? ""; bigRt.gameObject.SetActive(true);
+            // fit the panel to the words: as wide as the longer line (up to 760), as tall as the wrapped subtitle needs
+            float w = Mathf.Clamp(Mathf.Max(bigT.preferredWidth + 48, bigS.preferredWidth + 56), 320, 760);
+            bigRt.sizeDelta = new Vector2(w, 120); Canvas.ForceUpdateCanvases();
+            float h = 12 + 60 + (string.IsNullOrEmpty(bigS.text) ? 0 : bigS.preferredHeight + 10) + 16;
+            bigRt.sizeDelta = new Vector2(w, Mathf.Max(96, h));
+        }
         public void HideBig() { bigRt.gameObject.SetActive(false); }
+        readonly List<(Contact c, string text, Action onClick)> heldNotes = new List<(Contact, string, Action)>(); float noteResume;
         public void Notify(Contact c, string text, Action onClick)
         {
+            var gm = GameManager.I;
+            if (gm != null && gm.activities != null && gm.activities.Busy) { heldNotes.Add((c, text, onClick)); return; }   // after the activity
             notifAv.color = c.col; notifIni.text = c.name.Substring(c.name.StartsWith("Abu ") || c.name.StartsWith("Umm ") ? 4 : 0, 1);
             notifT.text = "<b>Mirsal · " + c.name + "</b>\n" + (text.Length > 90 ? text.Substring(0, 88) + "…" : text);
             notifClick = onClick; notifTime = 4.2f; notifRt.gameObject.SetActive(true);
@@ -449,20 +496,23 @@ namespace Khaleej
         public void Tick(float dt, GameManager g)
         {
             if (Screen.width != lastW || Screen.height != lastH) Rescale();
+            if (g.activities.Busy) noteResume = Time.unscaledTime + 3;
+            else if (heldNotes.Count > 0 && notifTime <= 0 && Time.unscaledTime > noteResume) { var hn = heldNotes[0]; heldNotes.RemoveAt(0); Notify(hn.c, hn.text, hn.onClick); }
             Vector2 p = g.Focus; float heading = g.FocusHeading; var c = g.playerCar; var L = g.life;
             if (Time.frameCount % 15 == 0) loc.text = World.PlaceName(p.x, p.y);
             clock.text = g.day.Clock;
             money.text = Rng.Money(g.money);
-            Fill(hpFill, L.hp / 100f, L.hp > 50 ? new Color(1, .35f, .35f) : L.hp > 25 ? new Color(1, .54f, .24f) : new Color(1, .16f, .16f)); wtL.text = Content.WeightStage(L.weight);
-            Fill(hgFill, L.hunger / 100f, L.hunger > 40 ? new Color(.95f, .76f, .19f) : L.hunger > 20 ? new Color(1, .54f, .24f) : new Color(1, .16f, .16f)); hgL.text = Content.HungerStage(L.hunger);
+            // the readings under the rings: health in %, food and energy as game hours left at a walk
+            string Left(float pct) { float h = pct / 100f * Life.FullBarSecs / Life.GameHour; return h >= 1 ? Mathf.RoundToInt(h) + "h" : Mathf.RoundToInt(h * 60) + "m"; }
+            hpFill.fillAmount = L.hp / 100f; hpFill.color = L.hp > 50 ? new Color(1, .35f, .35f) : L.hp > 25 ? new Color(1, .54f, .24f) : new Color(1, .16f, .16f); wtL.text = Mathf.RoundToInt(L.hp) + "%";
+            hgFill.fillAmount = L.hunger / 100f; hgFill.color = L.hunger > 40 ? new Color(.95f, .76f, .19f) : L.hunger > 20 ? new Color(1, .54f, .24f) : new Color(1, .16f, .16f); hgL.text = L.hunger <= 0 ? "Starving" : Left(L.hunger);
             int w = g.police.wanted;
             starsT.text = Police.Stars(w) + "<color=#ffffff40>" + Police.Stars(5 - w) + "</color>";
-            starsT.enabled = !(w > 0 && g.police.seen && Time.time % .5f < .2f);
-            lmk.text = "Landmarks " + g.found.Count + "/" + GameData.W.landmarks.Length;
+            starsT.enabled = w > 0 && !(g.police.seen && Time.time % .5f < .2f);   // no stars at all when nobody is after you
             if (g.daily != null)
             {
-                float en = g.daily.energy; Fill(enFill, en / 100f, en > 40 ? new Color(.55f, .75f, 1f) : en > 15 ? new Color(1, .54f, .24f) : new Color(1, .16f, .16f));
-                enL.text = en > 70 ? "Rested" : en > 40 ? "OK" : en > 15 ? "Tired" : "Exhausted";
+                float en = g.daily.energy; enFill.fillAmount = en / 100f; enFill.color = en > 40 ? new Color(.55f, .75f, 1f) : en > 15 ? new Color(1, .54f, .24f) : new Color(1, .16f, .16f);
+                enL.text = en <= 0 ? "Sleep!" : Left(en);
                 if (Time.frameCount % 20 == 0)
                 {
                     var np = g.daily.NextPrayer;
@@ -495,12 +545,12 @@ namespace Khaleej
             SetBtn("car", lab == "" ? null : touch ? lab : lab + " (E)");
             string ol = VehicleParts.Hint(g); SetBtn("open", ol == null ? null : touch ? ol : ol + " (O)");
             string al = g.ActLabel();
-            SetBtn("act", al == null ? null : touch ? al : al + " (F)");
+            SetBtn("act", al == null ? null : touch ? al : al + " (" + (g.activities.Gaming && g.activities.game.TakesOver ? g.activities.game.ActKey : "F") + ")");
             bool wt = c != null && Jobs.IsWork(c.type) && (g.jobs.mission == null || g.jobs.mission.work != null);
             SetBtn("work", !wt ? null : g.jobs.mission != null && g.jobs.mission.work != null ? (touch ? "Stop" : "Stop (Q)") : (touch ? Content.Work[c.type].Split(' ')[0] : Content.Work[c.type] + " (Q)"));
             int badge = g.phone.Unread + g.phone.MissedUnseen;
             SetBtn("phone", g.phone.open ? "Put away" : (badge > 0 ? "Phone (" + badge + ")" : "Phone") + (touch ? "" : " (P)"));
-            SetBtn("view", touch ? "View" : "View (V)");
+            SetBtn("view", g.activities.game != null && !g.activities.game.ViewButton ? null : touch ? "View" : "View (V)");
             { var wl = Combat.Label(g); SetBtn("wpn", wl == null ? null : touch ? wl.Split(' ')[0] : wl + " (T)"); SetBtn("aim", touch && Combat.Held != null ? "Aim" : null); SetBtn("fire", !touch ? null : Combat.Held != null ? "Fire" : g.playerCar == null && PedNear(g) ? "Punch" : null); SetBtn("kneel", !touch ? null : g.playerCar != null ? (Hide.Ducked ? "Sit up" : g.playerCar.Speed < 3 ? "Duck" : null) : Combat.Stance == 1 ? "Stand" : Combat.Held != null ? "Kneel" : "Crouch"); SetBtn("prone", touch && g.playerCar == null ? (Combat.Stance == 2 ? "Stand" : "Prone") : null); SetBtn("reload", touch && Combat.Held != null ? "Reload" : null); }
             SetBtn("map", "Map");
             SetBtn("brake", g.activities.Flying ? "Boost" : g.activities.Ranging ? "Steady" : g.activities.Gaming && g.activities.game.BrakeLabel != null ? g.activities.game.BrakeLabel : c != null ? "Brake" : "Run");
@@ -512,7 +562,7 @@ namespace Khaleej
             string h = g.Hint();
             hint.text = h ?? ""; hint.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(h) && !g.phone.open);
 
-            var ah = g.activities.hud ?? g.tawseel.Hud; actRt.gameObject.SetActive(ah != null && !g.phone.open); if (ah != null) actT.text = ah;
+            var ah = g.activities.hud ?? g.tawseel.Hud; actRt.gameObject.SetActive(ah != null && !g.phone.open); if (ah != null) { actT.text = ah; int ln = 1; foreach (char ch in ah) if (ch == '\n') ln++; actRt.sizeDelta = new Vector2(560, 16 + ln * 19); }   // grow with the lines so nothing spills
             if (fadeA > 0) { fadeA = Mathf.Max(0, fadeA - dt * 2.2f); var fc = fadeImg.color; fc.a = fadeA; fadeImg.color = fc; }
             if (cheatTime > 0) { cheatTime -= dt; if (cheatTime <= 0) cheatRt.gameObject.SetActive(false); }
             toastTime -= dt; float ta = Mathf.Clamp01(toastTime / .4f);
@@ -540,7 +590,8 @@ namespace Khaleej
             var tg = g.nav.Target(g);
             if (!tg.HasValue || !g.nav.Instruction(g, out var n) || g.phone.open) { navRt.gameObject.SetActive(false); return; }
             navRt.gameObject.SetActive(true);
-            navRt.anchoredPosition = new Vector2(0, misRt.gameObject.activeSelf ? -62 : -10);
+            float navY = misRt.gameObject.activeSelf ? -62 : -10; if (actRt.gameObject.activeSelf) navY = Mathf.Min(navY, -10 - actRt.sizeDelta.y - 6);   // below an activity's HUD, never on top of it
+            navRt.anchoredPosition = new Vector2(0, navY);
             string Fm(float d) => d >= 1000 ? (d / 1000f).ToString("0.0") + " km" : Mathf.Max(10, Mathf.RoundToInt(d / 10) * 10) + " m";
             int mins = Mathf.Max(1, Mathf.RoundToInt(n.eta / 60));
             navI.text = n.turn == "left" ? "<" : n.turn == "right" ? ">" : n.d < 60 ? "!" : "^";

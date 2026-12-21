@@ -6,6 +6,8 @@
 // The run: tap F to shift in the green band. The meter is the ATV's front wheel lifting or the buggy's
 // rear tyres spinning: hold Down to lean over the bars / feather the throttle, which costs some drive.
 // A full meter flips the ATV (race over) or buries the buggy's tyres (you lose a chunk of speed).
+// The day is a 3-round bracket: win round 1 and the semi-final to race the final against the venue's
+// champion. Out in the semi and you get your bet back; runner-up pays 2x; winning the final pays 5x and the trophy.
 using UnityEngine;
 
 namespace Khaleej
@@ -16,9 +18,9 @@ namespace Khaleej
     {
         public static readonly SandVenue[] All =
         {
-            new SandVenue { id = "wahiba", n = "Wahiba Sands drag strip", ar = "رمال وهيبة", country = "Oman", x = 4570, z = 2340, a = 0, len = 150, sand = new Color(.86f, .58f, .36f) },
+            new SandVenue { id = "wahiba", n = "Wahiba Sands drag strip", ar = "رمال وهيبة", country = "Oman", x = 5092, z = 2679, a = Mathf.PI, len = 150, sand = new Color(.86f, .58f, .36f) },
             new SandVenue { id = "liwa", n = "Tal Moreeb sand drags, Liwa", ar = "تل مرعب · ليوا", country = "UAE", x = 4005, z = 2320, a = 0, len = 200, sand = new Color(.9f, .75f, .5f) },
-            new SandVenue { id = "redsands", n = "Red Sands drags, Thumamah", ar = "الرمال الحمراء · الثمامة", country = "Saudi Arabia", x = 2445, z = 1650, a = 0, len = 200, sand = new Color(.8f, .48f, .3f) },
+            new SandVenue { id = "redsands", n = "Red Sands drags, Thumamah", ar = "الرمال الحمراء · الثمامة", country = "Saudi Arabia", x = 1650, z = 1600, a = 150 * Mathf.Deg2Rad, len = 200, sand = new Color(.8f, .48f, .3f) },
         };
         public static SandVenue At(float x, float z) { SandVenue b = null; float bd = 40; foreach (var v in All) { var e = Entry(v); float d = Rng.Dist(e.x, e.y, x, z); if (d < bd) { bd = d; b = v; } } return b; }
         public static Vector2 F(SandVenue v) => new Vector2(Mathf.Cos(v.a), Mathf.Sin(v.a));
@@ -40,7 +42,7 @@ namespace Khaleej
                 var root = new GameObject("SandDrag " + v.id).transform; float L = v.len, a = v.a;
                 Color dark = v.sand * .86f, berm = v.sand * 1.04f;
                 // two packed lanes (a little darker), the start and finish lines
-                foreach (float side in new[] { -4f, 4f }) Box(root, P(v, L / 2 + 15, side), .02f, a, new Vector3(5.5f, .03f, L + 60), dark);
+                foreach (float side in new[] { -4f, 4f }) Box(root, P(v, L / 2 + 15, side), .02f, a, new Vector3(5.5f, .03f, L + 60), dark).GetComponent<Renderer>().sharedMaterial = Mats.Floor(dark);
                 Box(root, P(v, 0, 0), .04f, a, new Vector3(18, .03f, .35f), Color.white);
                 // finish: chequered banner between two poles
                 foreach (float side in new[] { -10f, 10f }) Box(root, P(v, L, side), 3.5f, a, new Vector3(.25f, 7, .25f), new Color(.3f, .3f, .32f));
@@ -93,7 +95,8 @@ namespace Khaleej
             public float et, trap, lane, topV, acc, skill;
             public int Gears => atv ? 5 : 4;
         }
-        Kart me, rival; int phase, bet = 100; bool pickAtv = true; float treeT, greenAt, t, inputCD, crashT; Transform root; Renderer[] tree = new Renderer[5]; string msg; float msgT;
+        Kart me, rival; int phase, bet = 100, round = 1; Color myCol = new Color(.55f, .85f, .15f);
+        static readonly string[] RoundN = { "", "Round 1", "Semi-final", "Final" }; bool pickAtv = true; float treeT, greenAt, t, inputCD, crashT; Transform root; Renderer[] tree = new Renderer[5]; string msg; float msgT;
         static readonly float[] AtvTop = { 0, .32f, .5f, .67f, .84f, 1f }, BuggyTop = { 0, .38f, .6f, .8f, 1f };
         const int AtvRent = 60, BuggyRent = 150;
         static float best = 99;
@@ -197,10 +200,10 @@ namespace Khaleej
             {
                 if (phase == 0) return "<b>🏜️ " + V.n + "</b> · " + (pickAtv ? "<b>[ATV $" + AtvRent + "]</b> buggy $" + BuggyRent : "ATV $" + AtvRent + " <b>[Buggy $" + BuggyRent + "]</b>") + " (left/right) · bet <b>$" + bet + "</b> (up/down) · " + V.len + " m" + (best < 90 ? " · your best " + best.ToString("0.00") + " s" : "");
                 string band = me.atv ? "55–72%" : "68–85%";
-                if (phase == 1) return "<b>🏜️ Staged</b> · hold " + (DeviceProfile.Touch ? "Rev" : "F") + " · revs " + Bar(me.rev, 12, InBand(me, me.rev) ? "#7dff9a" : me.rev > Hi(me) ? "#ff5a3c" : "#ffd34d") + " · launch band " + band;
+                if (phase == 1) return "<b>🏜️ " + RoundN[round] + " · staged</b> · hold " + (DeviceProfile.Touch ? "Rev" : "F") + " · revs " + Bar(me.rev, 12, InBand(me, me.rev) ? "#7dff9a" : me.rev > Hi(me) ? "#ff5a3c" : "#ffd34d") + " · launch band " + band;
                 string rpm = Bar(me.rpm, 10, me.rpm > .82f && me.rpm < .96f ? "#7dff9a" : me.rpm >= .96f ? "#ff5a3c" : "#ffd34d");
                 string m = (me.atv ? "front " : "spin ") + Bar(me.meter, 8, me.meter > .7f ? "#ff5a3c" : me.meter > .4f ? "#ffd34d" : "#7dff9a");
-                return "<b>Gear " + me.gear + "</b> " + rpm + " · " + m + " (hold Down: " + (me.atv ? "lean" : "feather") + ") · " + Mathf.RoundToInt(me.v * 3.6f) + " km/h · " + Mathf.RoundToInt(Mathf.Min(me.s, V.len)) + "/" + V.len + " m" + (msgT > 0 ? " · " + msg : "");
+                return "<b>" + RoundN[round] + " · gear " + me.gear + "</b> " + rpm + " · " + m + " (hold Down: " + (me.atv ? "lean" : "feather") + ") · " + Mathf.RoundToInt(me.v * 3.6f) + " km/h · " + Mathf.RoundToInt(Mathf.Min(me.s, V.len)) + "/" + V.len + " m" + (msgT > 0 ? " · " + msg : "");
             }
         }
         void Msg(string s) { msg = s; msgT = 1.6f; }
@@ -219,7 +222,8 @@ namespace Khaleej
                 if (inputCD <= 0 && Mathf.Abs(mv.x) > .5f)
                 {
                     pickAtv = mv.x < 0 ? true : false; inputCD = .25f;
-                    Object.Destroy(me.root.gameObject); me = Build(pickAtv, -4, pickAtv ? new Color(.55f, .85f, .15f) : new Color(.95f, .45f, .05f), "Peds/ped_tourist_0");
+                    myCol = pickAtv ? new Color(.55f, .85f, .15f) : new Color(.95f, .45f, .05f);
+                    Object.Destroy(me.root.gameObject); me = Build(pickAtv, -4, myCol, "Peds/ped_tourist_0");
                 }
                 if (inputCD <= 0 && Mathf.Abs(mv.y) > .5f) { bet = Mathf.Clamp(bet + (mv.y > 0 ? 50 : -50), 50, 500); inputCD = .22f; }
                 Place(me);
@@ -228,10 +232,7 @@ namespace Khaleej
                     int rent = pickAtv ? AtvRent : BuggyRent;
                     if (G.money < bet + rent) { Msg("Not enough money · rent $" + rent + " + bet $" + bet); G.Toast("Not enough money", "Rent $" + rent + " + bet $" + bet); return; }
                     G.money -= bet + rent; G.phone.AddTxn(-rent, (pickAtv ? "ATV" : "Buggy") + " rental · " + V.n); G.phone.AddTxn(-bet, "Sand drag bet");
-                    rival = Build(pickAtv, 4, Rng.Pick(new[] { new Color(.85f, .1f, .1f), new Color(.1f, .35f, .9f), new Color(.95f, .85f, .1f), Color.white }), Rng.Pick(new[] { "Peds/ped_thobe_0", "Peds/ped_thobe_2", "Peds/ped_tourist_2" }));
-                    rival.skill = Mathf.Clamp01(.45f + bet / 1000f + Rng.MR(-.15f, .2f));
-                    rival.acc *= Rng.MR(.95f, 1.03f) * (1 + (rival.skill - .5f) * .04f); rival.react = Rng.MR(.32f, .18f + (1 - rival.skill) * .35f);
-                    phase = 1; treeT = 0; greenAt = Rng.MR(2.6f, 3.8f); tree[0].enabled = true; AudioFx.Chime();
+                    SpawnRival(); Stage();
                 }
                 return;
             }
@@ -258,6 +259,30 @@ namespace Khaleej
             if (me.done && rival.done && me.v < 2 && rival.v < 2) Result();
             else if (me.done && (rival.done || rival.crashed) && t > me.et + 4) Result();
             else if (t > 40) Result();
+        }
+
+        /// The rival for this round: each round of the bracket brings a stronger one, the final the venue's champion.
+        void SpawnRival()
+        {
+            rival = Build(pickAtv, 4, Rng.Pick(new[] { new Color(.85f, .1f, .1f), new Color(.1f, .35f, .9f), new Color(.95f, .85f, .1f), Color.white }), Rng.Pick(new[] { "Peds/ped_thobe_0", "Peds/ped_thobe_2", "Peds/ped_tourist_2" }));
+            rival.skill = Mathf.Clamp01(.3f + round * .17f + bet / 2000f + Rng.MR(-.1f, .1f));
+            rival.acc *= Rng.MR(.95f, 1.02f) * (1 + (rival.skill - .5f) * .06f); rival.react = Rng.MR(.32f, .18f + (1 - rival.skill) * .35f);
+        }
+        void Stage()
+        {
+            phase = 1; treeT = 0; t = 0; greenAt = Rng.MR(2.6f, 3.8f);
+            tree[4].sharedMaterial = Mats.Emit(new Color(.2f, 1, .3f));
+            for (int i = 0; i < 5; i++) tree[i].enabled = i == 0; AudioFx.Chime();
+            Msg("<b>" + RoundN[round] + "</b>" + (round == 3 ? " · against the " + V.n.Split(' ')[0] + " champion" : ""));
+        }
+        void NextRound()
+        {
+            round++;
+            Object.Destroy(me.root.gameObject); Object.Destroy(rival.root.gameObject);
+            foreach (var gr in sand) if (gr.tr) Object.Destroy(gr.tr.gameObject); sand.Clear();
+            me = Build(pickAtv, -4, myCol, "Peds/ped_tourist_0"); SpawnRival(); crashT = 0;
+            G.Toast("Through to the " + RoundN[round].ToLowerInvariant(), round == 3 ? "One more win for the trophy" : "Next rival is quicker");
+            Stage();
         }
 
         void Launch(Kart k)
@@ -333,7 +358,11 @@ namespace Khaleej
             bool win = !me.crashed && me.done && (!rival.done || rival.crashed || me.et < rival.et);
             if (me.done && !me.crashed && me.et < best) best = me.et;
             string sum = (me.crashed ? "Flipped · " : "") + "you " + (me.done && !me.crashed ? me.et.ToString("0.00") + " s @ " + Mathf.RoundToInt(me.trap) + " km/h" : "DNF") + " · rival " + (rival.crashed ? "flipped" : rival.done ? rival.et.ToString("0.00") + " s" : "DNF");
-            Finish(win, win ? "🏜️ You win the sand drag!" : me.crashed ? "Upside down in the sand" : "Beaten in the sand", sum, win ? bet * 2 : 0, win ? 2 : 0);
+            if (win && round < 3) { NextRound(); return; }
+            int pay = win ? bet * 5 : round == 3 ? bet * 2 : round == 2 ? bet : 0;
+            string title = win ? "🏆 " + V.n.Split(',')[0] + " champion!" : me.crashed ? "Upside down in the sand" : "Out in the " + RoundN[round].ToLowerInvariant();
+            if (win) sum += " · the trophy is yours"; else if (pay > 0) sum += " · " + (round == 3 ? "runner-up" : "semi-finalist") + " prize";
+            Finish(win, title, RoundN[round] + " · " + sum, pay, win ? 5 : round == 3 ? 2 : 0);
         }
 
         public override void PlaceCamera(float dt, Camera cam)

@@ -198,6 +198,7 @@ namespace Khaleej
         void Hide(SF s) { if (s.inst != null) { Object.Destroy(s.inst); s.inst = null; } var go = G.world.ChunkAt(s.x, s.z); if (go != null) Collapse(go, s); }
         public void OnChunkLoaded(GameObject go, int cx, int cz)
         {
+            if (grid.TryGetValue(cx + cz * 64, out var T0)) HideBakedTrees(go, T0);
             Forecourts(); foreach (var st in forecourts) if (Key(st.x, st.z) == cx + cz * 64) PlaceStation(go, st);
             if (!grid.TryGetValue(cx + cz * 64, out var L)) return;
             foreach (var s in L) if (s.down) Collapse(go, s);
@@ -322,6 +323,65 @@ namespace Khaleej
                     bool inCanopy = Mathf.Abs(dx) < 9.2f && Mathf.Abs(dz) < 6.7f, inShop = f.shop && Mathf.Abs(dx) < 5.8f && dz > 5.7f && dz < 9.3f;
                     if (!inCanopy && !inShop) continue;
                     wv.y = gy - .6f; v[i] = tr.InverseTransformPoint(wv); hit = true;
+                }
+                if (!hit) continue;
+                if (!owned.Contains(mesh)) { mesh = Object.Instantiate(mesh); owned.Add(mesh); mf.sharedMesh = mesh; }
+                mesh.vertices = v; mesh.RecalculateBounds();
+            }
+        }
+
+        // The map chunks were baked with simple low-poly palms and trees at the same spots where the detailed models
+        // now stand, so two different trees showed in one place. Each baked trunk and crown is its own connected
+        // piece centred on the tree: sink those pieces (before the detailed models and station prefabs are added).
+        void HideBakedTrees(GameObject go, List<SF> L)
+        {
+            var trees = new List<SF>();
+            foreach (var s in L) if (!s.down && (s.k == "palm" || s.k == "tree") && Prefab(s.k) != null) trees.Add(s);
+            if (trees.Count == 0) return;
+            const float R = 5.5f, Cen = 1.2f;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = mf.sharedMesh; if (mesh == null || !mesh.isReadable) continue;
+                var tr = mf.transform; var wb = mesh.bounds;
+                // skip meshes nowhere near a tree
+                bool near = false;
+                foreach (var s in trees)
+                {
+                    var lp = tr.InverseTransformPoint(Coords.U(s.x, 0, s.z));
+                    if (wb.SqrDistance(new Vector3(lp.x, wb.center.y, lp.z)) < R * R * 4) { near = true; break; }
+                }
+                if (!near) continue;
+                var v = mesh.vertices; var tri = mesh.triangles; int n = v.Length;
+                var wv = new Vector3[n]; for (int i = 0; i < n; i++) wv[i] = tr.TransformPoint(v[i]);
+                // connected pieces: vertices joined by triangles, or sitting on the same spot (split normals)
+                var par = new int[n]; for (int i = 0; i < n; i++) par[i] = i;
+                int Find(int a) { while (par[a] != a) { par[a] = par[par[a]]; a = par[a]; } return a; }
+                void Join(int a, int b) { a = Find(a); b = Find(b); if (a != b) par[a] = b; }
+                var weld = new Dictionary<Vector3Int, int>(n);
+                for (int i = 0; i < n; i++)
+                {
+                    var k = new Vector3Int(Mathf.RoundToInt(v[i].x * 500), Mathf.RoundToInt(v[i].y * 500), Mathf.RoundToInt(v[i].z * 500));
+                    if (weld.TryGetValue(k, out var o)) Join(i, o); else weld[k] = i;
+                }
+                for (int i = 0; i + 2 < tri.Length; i += 3) { Join(tri[i], tri[i + 1]); Join(tri[i], tri[i + 2]); }
+                var pieces = new Dictionary<int, List<int>>();
+                for (int i = 0; i < n; i++) { int r = Find(i); if (!pieces.TryGetValue(r, out var pl)) pieces[r] = pl = new List<int>(); pl.Add(i); }
+                bool hit = false;
+                foreach (var pc in pieces.Values)
+                {
+                    if (pc.Count > 600) continue;
+                    float mx = 0, mz = 0, top = -1e9f; foreach (int i in pc) { mx += wv[i].x; mz += wv[i].z; top = Mathf.Max(top, wv[i].y); }
+                    mx /= pc.Count; mz /= pc.Count;
+                    foreach (var s in trees)
+                    {
+                        var c = Coords.U(s.x, 0, s.z); float gy = World.WalkY(s.x, s.z);
+                        if (top < gy + .6f || (mx - c.x) * (mx - c.x) + (mz - c.z) * (mz - c.z) > Cen * Cen) continue;
+                        bool inside = true; foreach (int i in pc) { float dx = wv[i].x - c.x, dz = wv[i].z - c.z; if (dx * dx + dz * dz > R * R) { inside = false; break; } }
+                        if (!inside) continue;
+                        var sink = tr.InverseTransformPoint(Coords.U(s.x, gy - .5f, s.z));
+                        foreach (int i in pc) v[i] = sink;
+                        hit = true; break;
+                    }
                 }
                 if (!hit) continue;
                 if (!owned.Contains(mesh)) { mesh = Object.Instantiate(mesh); owned.Add(mesh); mf.sharedMesh = mesh; }

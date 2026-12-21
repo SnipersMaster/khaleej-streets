@@ -129,13 +129,13 @@ namespace Khaleej
             statusTime.text = ph.Clock;
             StatusColours();
             refreshT -= dt;
-            var tw = GameManager.I.tawseel; string key = ph.view + "|" + ph.chatWith + "|" + walAll + "|" + lugSel + "|" + (tw.sel != null ? tw.sel.n : "") + "|" + tw.stage;
+            var tw = GameManager.I.tawseel; string key = ph.view + "|" + ph.chatWith + "|" + exploreSel + "|" + walAll + "|" + lugSel + "|" + (tw.sel != null ? tw.sel.n : "") + "|" + tw.stage;
             // the page under a finger stays put: a live page (distances, timers) is rebuilt once a second, but never while
             // the list is being dragged or is still gliding, and the rebuilt list comes back at the same scroll position
             var sr = content.GetComponentInChildren<ScrollRect>();
             bool busy = sr != null && (sr.velocity.sqrMagnitude > 4f || GameInput.Scroll != 0 || PointerHeld());
             if (busy) lastTouch = Time.unscaledTime;
-            bool live = ph.view == "home" || ph.view == "explore" || ph.view == "lugma" || (ph.view == "tawseel" && tw.Active) || ph.view == "call";
+            bool live = ph.view == "home" || ph.view == "explore" || ph.view == "sihhati" || ph.view == "lugma" || (ph.view == "tawseel" && tw.Active) || ph.view == "call";
             if (key != built || (refreshT <= 0 && live && Time.unscaledTime - lastTouch > 1.5f))
             {
                 bool same = key == built && ph.view != "chat";
@@ -290,6 +290,8 @@ namespace Khaleej
                 case "call": Call(); break;
                 case "map": Map(); break;
                 case "explore": Explore(); break;
+                case "exploredetail": ExploreDetail(); break;
+                case "sihhati": Sihhati(); break;
                 case "lugma": Lugma(); break;
                 case "tawseel": Tawseel(); break;
                 case "wallet": Wallet(); break;
@@ -313,6 +315,7 @@ namespace Khaleej
             App(grid, "explore", "Explore", GameData.Hex(0xd0525a), 0, true);
             App(grid, "lugma", "Lugma", GameData.Hex(0xe8601f), ph.deliv != null ? 1 : 0, true);
             App(grid, "tawseel", "Taws'eel", GameData.Hex(0x12b886), GameManager.I.tawseel.Active ? 1 : 0, true);
+            App(grid, "sihhati", "Sihhati", GameData.Hex(0xe5484d), GameManager.I.life.hp < 30 || GameManager.I.life.hunger < 20 ? 1 : 0, true);
             { int imp = 0; foreach (var r in GameManager.I.owner.cars) if (r.impound) imp++; App(grid, "sayyarati", "Sayyarati", GameData.Hex(0x1f4e9c), imp, true); }
             // page dots
             var dots = UIKit.R(content, "dots", new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 100), new Vector2(40, 8));
@@ -619,14 +622,10 @@ namespace Khaleej
                 {
                     bool f = g.found.Contains(l.n);
                     var row = Row(card, -1, 56); row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(12, 12, 10, 10); LE(row, minH: 58);
-                    Tile(row, f ? GameData.Hex(0xf2b705) : GameData.Hex(0xb8bfc8), f ? "★" : "☆", 32);
+                    Thumb(row, "L:" + l.n, l.n, f ? GameData.Hex(0xf2b705) : GameData.Hex(0xb8bfc8), f ? "★" : "☆");
                     var t = T(row, "<b>" + l.n + "</b>" + (string.IsNullOrEmpty(l.desc) ? "" : "\n<size=11>" + l.desc + "</size>") + "\n<size=11><color=#6b7480>" + (f ? "Discovered · " : "") + (Dd(l) / 1000f).ToString("0.0") + " km away</color></size>", 13, Ink); LE(t, fw: 1);
-                    var ll = l;
-                    Btn(row, "Go", GameData.Hex(0x1a73e8), Color.white, () =>
-                    {
-                        g.waypoint = g.jobs.ReachPt(new Place(ll.x, ll.z, ll.n, "")).P; g.nav.Update(g, true, 0);
-                        g.Toast("Navigating to " + ll.n, "Follow the blue route"); ph.Close();
-                    }, 48, 30, 12);
+                    var ll = l; Chevron(row);
+                    row.gameObject.AddComponent<Button>().onClick.AddListener(() => { exploreSel = "L:" + ll.n; ph.Show("exploredetail", null); });
                 }
             }
         }
@@ -677,18 +676,149 @@ namespace Khaleej
                 foreach (var a in ls)
                 {
                     var row = Row(card, -1, 56); row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(12, 12, 10, 10); LE(row, minH: 58);
-                    Tile(row, GameData.Hex(a.col), ActGlyph(a.k), 32);
+                    Thumb(row, "A:" + Activities.VKey(a), a.n, GameData.Hex(a.col), ActGlyph(a.k));
                     string what = ActWhat(a.k);
                     var t = T(row, "<b>" + a.n + "</b>" + (what.Length > 0 ? "\n<size=11>" + what + "</size>" : "") +
                                    "\n<size=11><color=#6b7480>" + (Dd(a) / 1000f).ToString("0.0") + " km away</color></size>", 13, Ink); LE(t, fw: 1);
-                    var aa = a;
-                    Btn(row, "Go", GameData.Hex(0x1a73e8), Color.white, () =>
-                    {
-                        g.waypoint = g.jobs.ReachPt(new Place(aa.x, aa.z, aa.n, "")).P; g.nav.Update(g, true, 0);
-                        g.Toast("Navigating to " + aa.n, "Follow the blue route"); ph.Close();
-                    }, 48, 30, 12);
+                    var aa = a; Chevron(row);
+                    row.gameObject.AddComponent<Button>().onClick.AddListener(() => { exploreSel = "A:" + Activities.VKey(aa); ph.Show("exploredetail", null); });
                 }
             }
+        }
+
+        // ---------------- Explore: one place ----------------
+        public static string exploreSel;
+        /// A list thumbnail: the place's photo if there is one, else a coloured tile with a symbol.
+        void Thumb(Transform row, string key, string name, Color col, string glyph)
+        {
+            var tex = Postcards.Get(key, name);
+            if (tex == null) { Tile(row, col, glyph, 32); return; }
+            var rt = UIKit.R(row, "th", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); LE(rt, 64, 36);
+            UIKit.Img(rt, Color.black, PhoneArt.Round(6));
+            var ri = UIKit.R(rt, "img", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, new Vector2(-2, -2)).gameObject.AddComponent<RawImage>(); ri.texture = tex; ri.raycastTarget = false;
+        }
+        static string Compass(float dx, float dz)
+        {
+            // game space: x east, z south
+            float a = Mathf.Atan2(-dz, dx) * Mathf.Rad2Deg; string[] n = { "east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east" };
+            return n[((Mathf.RoundToInt(a / 45f) % 8) + 8) % 8];
+        }
+        void ExploreDetail()
+        {
+            var g = GameManager.I; var p = g.Focus; var red = GameData.Hex(0xb83a4b);
+            string key = exploreSel ?? ""; string name = null, ar = null, about = null, city; float x = 0, z = 0; bool known = false; Color col = red; string glyph = "★";
+            if (key.StartsWith("L:"))
+            {
+                var l = System.Array.Find(GameData.W.landmarks, q => "L:" + q.n == key); if (l == null) { ph.Show("explore", null); return; }
+                name = l.n; about = l.desc; x = l.x; z = l.z; known = g.found.Contains(l.n); col = known ? GameData.Hex(0xf2b705) : GameData.Hex(0x8a94a0);
+            }
+            else
+            {
+                var a = g.activities.Points.Find(q => "A:" + Activities.VKey(q) == key); if (a == null) { ph.Show("explore", null); return; }
+                name = a.n; ar = a.ar; about = g.activities.About(a) ?? ActWhat(a.k); x = a.x; z = a.z; known = g.activities.Visited(a); col = GameData.Hex(a.col); glyph = ActGlyph(a.k);
+            }
+            int ci = World.CityAt(x, z); city = ci >= 0 ? GameData.W.cities[ci].n : "Near " + World.NearestCity(x, z);
+            Header(name, city, "explore", red, Color.white);
+            var L = ScrollBody();
+            // the picture
+            var pic = UIKit.R(L, "pic", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); LE(pic, ph: 186);
+            UIKit.Img(pic, Color.Lerp(col, Color.black, .25f), PhoneArt.Round(14));
+            var tex = Postcards.Get(key, name);
+            if (tex != null)
+            {
+                var ri = UIKit.R(pic, "img", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, new Vector2(-6, -6)).gameObject.AddComponent<RawImage>(); ri.texture = tex; ri.raycastTarget = false;
+            }
+            else
+            {
+                T(pic, glyph, 54, new Color(1, 1, 1, .85f), FontStyle.Bold, TextAnchor.MiddleCenter);
+                var cap = T(pic, known ? "A photo is taken the next time you're here in daylight" : "Visit it in daylight to take a photo", 11, new Color(1, 1, 1, .85f), FontStyle.Normal, TextAnchor.LowerCenter);
+                ((RectTransform)cap.transform).offsetMin = new Vector2(10, 10); ((RectTransform)cap.transform).offsetMax = new Vector2(-10, 0);
+            }
+            // the facts
+            var card = Box(L, true, 6, new RectOffset(14, 14, 12, 12), Color.white);
+            T(card, "<b>" + name + "</b>" + (string.IsNullOrEmpty(ar) ? "" : "  <color=#6b7480>" + ar + "</color>"), 17, Ink);
+            float d = Rng.Dist(x, z, p.x, p.y);
+            T(card, "<color=#6b7480>" + city + " · " + (d / 1000f).ToString("0.0") + " km " + Compass(x - p.x, z - p.y) + " of you</color>", 12, Ink);
+            string st = key.StartsWith("L:") ? (known ? "<color=#2b8a3e>★ Discovered</color>" : "<color=#b8860b>Not discovered yet · $150 tourism bonus when you find it</color>")
+                                             : (known ? "<color=#2b8a3e>✓ You've been here · Taws'eel can bring you back</color>" : "<color=#b8860b>Not visited yet</color>");
+            T(card, st, 12, Ink);
+            if (!string.IsNullOrEmpty(about)) T(card, about, 13, Ink);
+            // getting there
+            var tw = g.tawseel; float fx = x, fz = z; string fn = name;
+            Btn(L, "Navigate here", GameData.Hex(0x1a73e8), Color.white, () =>
+            {
+                g.waypoint = g.jobs.ReachPt(new Place(fx, fz, fn, "")).P; g.nav.Update(g, true, 0);
+                g.Toast("Navigating to " + fn, "Follow the blue route"); ph.Close();
+            }, -1, 44, 14);
+            Btn(L, known ? "Ride there with Taws'eel" : "Send to Taws'eel", GameData.Hex(0x12b886), Color.white, () =>
+            {
+                tw.Send(fn, fx, fz); ph.Show("tawseel", null);
+            }, -1, 44, 14);
+            if (!known) { var n2 = T(L, "Taws'eel only goes to places you've been. Sending a place here lets you ride there once.", 11, Sub); ((RectTransform)n2.transform).offsetMin = new Vector2(6, 0); }
+        }
+
+        // ---------------- Sihhati · صحتي: health ----------------
+        void Sihhati()
+        {
+            var g = GameManager.I; var Lf = g.life; Color Acc = GameData.Hex(0xe5484d);
+            Header("Sihhati · صحتي", "Your health", "home", Acc, Color.white);
+            var L = ScrollBody(50, GameData.Hex(0xf6f1f1));
+            float hr = Life.FullBarSecs / Life.GameHour;   // game hours a full bar lasts at a walk
+            string Hours(float pct) { float h = pct / 100f * hr; return h >= 1 ? Mathf.RoundToInt(h) + " h" : Mathf.Max(1, Mathf.RoundToInt(h * 60)) + " min"; }
+            // summary
+            var top = Box(L, false, 12, new RectOffset(14, 14, 12, 12), Color.white); LE(top, ph: 96);
+            foreach (var (n, v, c) in new[] { ("Health", Lf.hp, new Color(1, .35f, .35f)), ("Food", Lf.hunger, new Color(.95f, .7f, .15f)), ("Energy", g.daily != null ? g.daily.energy : 100, new Color(.4f, .65f, 1f)) })
+            {
+                var cell = Box(top, true, 2, new RectOffset(0, 0, 0, 0)); LE(cell, fw: 1);
+                var ringRt = UIKit.R(cell, "ring", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); LE(ringRt, ph: 58);
+                var holder = UIKit.R(ringRt, "h", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(56, 56));
+                var bgI = UIKit.Img(holder, new Color(c.r, c.g, c.b, .18f), HUD.RingSprite);
+                var fgI = UIKit.Img(UIKit.R(holder, "f", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero), c, HUD.RingSprite);
+                fgI.type = Image.Type.Filled; fgI.fillMethod = Image.FillMethod.Radial360; fgI.fillOrigin = 2; fgI.fillClockwise = true; fgI.fillAmount = Mathf.Clamp01(v / 100f);
+                T(holder, Mathf.RoundToInt(v) + "%", 13, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+                T(cell, n, 11, Sub, FontStyle.Normal, TextAnchor.UpperCenter);
+            }
+            void Stat(RectTransform card, string glyph, Color c, string title, string value, string note, float k)
+            {
+                var row = Row(card, -1, 56); row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(12, 12, 10, 10); LE(row, minH: 62);
+                Tile(row, c, glyph, 32);
+                var col2 = Box(row, true, 4, new RectOffset(0, 0, 0, 0)); LE(col2, fw: 1);
+                var tt = T(col2, "<b>" + title + "</b>   <color=#6b7480>" + value + "</color>", 13, Ink); LE(tt, ph: 18);
+                if (k >= 0)
+                {
+                    var bar = UIKit.R(col2, "bar", Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); LE(bar, ph: 6); UIKit.Img(bar, new Color(0, 0, 0, .07f), PhoneArt.Round(3));
+                    UIKit.Img(UIKit.R(bar, "f", Vector2.zero, new Vector2(Mathf.Clamp01(k), 1), new Vector2(0, .5f), Vector2.zero, Vector2.zero), c, PhoneArt.Round(3));
+                }
+                if (note != null) T(col2, "<size=11><color=#6b7480>" + note + "</color></size>", 11, Ink);
+            }
+            Section(L, "Body");
+            var bc = ListCard(L);
+            Stat(bc, "♥", new Color(1, .35f, .35f), "Health", Mathf.RoundToInt(Lf.hp) + "%", Lf.hp >= 99 ? "In good shape" : "Heals with food (up to 30% by itself), or at a hospital for $" + Lf.HealCost, Lf.hp / 100f);
+            Stat(bc, "◍", new Color(.95f, .7f, .15f), "Food", Content.HungerStage(Lf.hunger) + " · " + Mathf.RoundToInt(Lf.hunger) + "%",
+                 "Lasts about " + Hours(Lf.hunger) + " more at a walk (a full stomach lasts " + Hours(100) + "); sprinting burns it twice as fast", Lf.hunger / 100f);
+            if (g.daily != null) Stat(bc, "☾", new Color(.4f, .65f, 1f), "Energy", Mathf.RoundToInt(g.daily.energy) + "%",
+                 "Lasts about " + Hours(g.daily.energy) + " more (full: " + Hours(100) + ") · karak or coffee +30% · sleep at home or a camp", g.daily.energy / 100f);
+            Section(L, "Fitness");
+            var fc = ListCard(L);
+            Stat(fc, "⚡", new Color(.2f, .75f, .45f), "Stamina", Mathf.RoundToInt(Lf.stamina) + "%" + (Lf.Winded ? " · out of breath" : ""),
+                 "Sprint for " + Mathf.RoundToInt(Lf.SprintSecs) + " s on a full tank · it comes back when you walk or stand", Lf.stamina / 100f);
+            Stat(fc, "✊", new Color(.85f, .45f, .2f), "Strength", Mathf.RoundToInt(Lf.strength) + " / 100",
+                 "Heavy punches land " + Mathf.RoundToInt(Lf.strength / 2) + "% of the time · weights and boxing at the gym build it, so does every fight", Lf.strength / 100f);
+            Stat(fc, "♣", new Color(.3f, .6f, .9f), "Fitness", Mathf.RoundToInt(Lf.fit) + " / 100", "Faster sprints, longer stamina, slower hunger · train at the gym", Lf.fit / 100f);
+            Stat(fc, "⚖", new Color(.55f, .5f, .7f), "Weight", Content.WeightStage(Lf.weight), "Heavier means slower · eating when you're full adds weight, running and the gym take it off", 1 - Lf.weight / 100f);
+            // quick help
+            Section(L, "Nearby");
+            var hc = Box(L, false, 8, new RectOffset(0, 0, 0, 0)); LE(hc, ph: 42);
+            Btn(hc, "Nearest food", GameData.Hex(0xe8601f), Color.white, () =>
+            {
+                FoodData best = null; float bd = 1e9f; var pp = g.Focus; foreach (var f in Content.Life.food) { float dd = Rng.Dist(f.x, f.z, pp.x, pp.y); if (dd < bd) { bd = dd; best = f; } }
+                if (best != null) { g.waypoint = g.jobs.ReachPt(new Place(best.x, best.z, "Food", "")).P; g.nav.Update(g, true, 0); g.Toast("Navigating to food", (bd / 1000f).ToString("0.0") + " km"); ph.Close(); }
+            }, -1, 40, 13);
+            Btn(hc, "Nearest hospital", Acc, Color.white, () =>
+            {
+                PointData best = null; float bd = 1e9f; var pp = g.Focus; foreach (var h in Content.Life.hosp) { float dd = Rng.Dist(h.x, h.z, pp.x, pp.y); if (dd < bd) { bd = dd; best = h; } }
+                if (best != null) { g.waypoint = g.jobs.ReachPt(new Place(best.x, best.z, "Hospital", "")).P; g.nav.Update(g, true, 0); g.Toast("Navigating to the hospital", (bd / 1000f).ToString("0.0") + " km"); ph.Close(); }
+            }, -1, 40, 13);
         }
 
         // ---- Taws'eel · توصيل ride hailing ----
@@ -746,17 +876,21 @@ namespace Khaleej
                 foreach (var d in arr)
                 {
                     var dd = d; var row = Row(card, 54, 56);
-                    Tile(row, d.ic == "home" ? GameData.Hex(0xb8952a) : d.ic == "pin" ? GameData.Hex(0xff3b30) : d.ic == "city" ? GameData.Hex(0x1aa3b8) : d.ic == "star" ? GameData.Hex(0xf2b705) : GameData.Hex(0x8a94a0),
-                         d.ic == "home" ? "⌂" : d.ic == "pin" ? "●" : d.ic == "city" ? "▦" : "★", 32);
+                    Tile(row, d.ic == "home" ? GameData.Hex(0xb8952a) : d.ic == "pin" ? GameData.Hex(0xff3b30) : d.ic == "city" ? GameData.Hex(0x1aa3b8) : d.ic == "star" ? GameData.Hex(0xf2b705) : d.ic == "act" ? GameData.Hex(0xe07b39) : GameData.Hex(0x8a94a0),
+                         d.ic == "home" ? "⌂" : d.ic == "pin" ? "●" : d.ic == "city" ? "▦" : d.ic == "act" ? "▲" : "★", 32);
                     var t = T(row, "<b>" + d.n + "</b>\n<size=11><color=#6b7480>" + d.sub + "</color></size>", 13, Ink); LE(t, fw: 1);
                     var km = T(row, (d.d / 1000f).ToString("0.0") + " km", 11, Sub, FontStyle.Normal, TextAnchor.MiddleRight); LE(km, 46);
                     Chevron(row);
                     row.gameObject.AddComponent<Button>().onClick.AddListener(() => tw.sel = dd);
                 }
             }
-            Sec("Saved", all.FindAll(d => d.ic == "pin" || d.ic == "home"));
-            var cs = all.FindAll(d => d.ic == "city"); cs.Sort((a, b) => a.d.CompareTo(b.d)); Sec("Cities", cs);
-            var ls = all.FindAll(d => d.ic == "star" || d.ic == "sight"); ls.Sort((a, b) => a.d.CompareTo(b.d)); Sec("Landmarks", ls);
+            Sec("Sent from Explore", all.FindAll(d => d.ic == "pin"));
+            Sec("Homes", all.FindAll(d => d.ic == "home"));
+            var cs = all.FindAll(d => d.ic == "city"); cs.Sort((a, b) => a.d.CompareTo(b.d)); Sec("Cities you've been to", cs);
+            var ls = all.FindAll(d => d.ic == "star"); ls.Sort((a, b) => a.d.CompareTo(b.d)); Sec("Landmarks you've discovered", ls);
+            var ac = all.FindAll(d => d.ic == "act"); ac.Sort((a, b) => a.d.CompareTo(b.d)); Sec("Activities you've been to", ac);
+            var note = Box(L, true, 0, new RectOffset(14, 14, 10, 10), GameData.Hex(0xe6fcf5));
+            T(note, "Taws'eel only goes to places you have already been. To go somewhere new, open it in <b>Explore</b> and tap <b>Send to Taws'eel</b>.", 12, Tl);
         }
 
         // ---------------- Lugma (food delivery) ----------------

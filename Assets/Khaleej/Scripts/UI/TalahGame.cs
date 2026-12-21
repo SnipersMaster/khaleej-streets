@@ -169,11 +169,12 @@ namespace Khaleej
                 if (thrAvg > .9f) { float k = 1 - dt * 1.3f; c.vx *= k; c.vz *= k; if (Time.frameCount % 4 == 0) Fx.Puff(c.x, .4f + Activities.DuneH(c.x, c.z), c.z, 0xd9b77a, .4f, 1.4f, 1); }
                 else if (thrAvg > .25f) { c.vx += D.c * 2.6f * dt; c.vz += D.s * 2.6f * dt; }
             }
-            for (int gi = 0; gi < 2; gi++) if ((flags & (1 << gi)) == 0 && pct >= (gi + 1) * 33) { flags |= 1 << gi; G.Toast("🚩 Flag " + (gi + 1) + "/2", gi == 0 ? "Keep your momentum" : "Nearly there · ease off near the top"); AudioFx.Chime(); }
+            for (int gi = 0; gi < 2; gi++) if ((flags & (1 << gi)) == 0 && pct >= (gi + 1) * 33) { flags |= 1 << gi; Activities.CheerT = 2.5f; for (int ci = 0; ci < 4; ci++) AudioFx.Note(4, 0, 0, .25f, .05f, ci * .12f); G.Toast("🚩 Flag " + (gi + 1) + "/2", gi == 0 ? "Keep your momentum" : "Nearly there · ease off near the top"); AudioFx.Chime(); }
 
             if (pct >= 99 && !topped)
             {
                 topped = true; cur = 100;
+                Activities.CheerT = 4;
                 if (sp < 9) G.Toast("Stopped at the flag!", "A perfect Tal'ah · the crowd goes wild"); else G.Toast("Over the top!", "You made it · a bit fast");
                 EndRun(sp < 9 ? 110 : 100); return;
             }

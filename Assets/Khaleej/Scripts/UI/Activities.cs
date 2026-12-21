@@ -39,7 +39,11 @@ namespace Khaleej
             public List<Stash> st; public List<Drone> dr; public Falcon fal; public Action cleanup; public GameObject g; public Transform wm, cm; public Vector3 p0; public bool hasP0; public List<Transform> ppl;
             // challenge state: wheelspin, launch, gates, drift zones, slosh, winch tension, current
             public float dig, goT = -1, slosh, tension, snapCD, stopT, cur2; public int gates, cones; public bool launched; public List<Zone> zones; public List<Cone> coneL; public Ring ring;
+            // Tafheet: tandem lead car, clip rails, smoke show, crowd hype
+            public bool tandem; public Car lead; public float leadS, leadDir = 1, smoke, showT, hype, near6, target = 6000; public int clipsHit; public List<Clip> clips; public List<Fan> fans;
         }
+        public class Clip { public float x, z, cd; public bool down; public Transform g; public float vy, vx, vz; }
+        public class Fan { public Transform t; public float x, z, nx, nz, ph; }
         public class Zone { public float x, z, t; public bool done; public Transform ring; }
         public class Cone { public float x, z; public bool down; public Transform g; public float vy, vx, vz; }
         public class Ring { public Transform t; }
@@ -51,6 +55,9 @@ namespace Khaleej
         public FalconFlight flight; public ShootingRange range;
         public List<ActPoint> Points => acts;
         public bool Ranging => act != null && act.k == "range" && range != null && range.Active;
+        /// Any activity under way (a built-in one, a mini-game, the range, falconry): phone calls, messages and
+        /// side jobs wait until it is over.
+        public bool Busy => act != null || game != null || Ranging;   // (falconry hunts run as an act too)
         public MiniGame game;
         public bool Gaming => act != null && act.k == "game" && game != null && game.Active;
         public bool TakesOver => Flying || Ranging || (Gaming && game.TakesOver);
@@ -59,6 +66,8 @@ namespace Khaleej
         public bool Flying => act != null && act.k == "flight" && flight != null && flight.Active;
         public Act act; public ActPoint near; public float rep; public bool falcon; public int chopStage; public List<int> chopGot = new List<int>();
         readonly List<ActPoint> acts = new List<ActPoint>(); readonly List<Transform> rings = new List<Transform>();
+        /// The Tal'ah spectators jump and cheer while this runs down (a flag passed, a stop at the top).
+        public static float CheerT;
         readonly List<Transform> crowd = new List<Transform>(); GameObject[] crates; Transform falconT; Transform[] falconWings;
         ActsFile D; GameManager G => GameManager.I;
         static readonly string[] KDROP = { "an office tower", "a night shift at the hospital", "a majlis in the old town", "the taxi stand", "a villa party", "security guards at the mall" };
@@ -66,6 +75,9 @@ namespace Khaleej
         public Activities()
         {
             D = ActsFile.Load(); DUNE = D.dune;
+            // chop-shop parts must be reachable: on the rebuilt map one sat 6 m inside a building block and two on the
+            // carriageway, so the hunt could never be finished. Nudge each to the nearest open, off-road spot.
+            if (D.chop != null && D.chop.parts != null) foreach (var pt in D.chop.parts) Reachable(pt);
             if (D.acts != null) acts.AddRange(D.acts);
             // desert shooting range in the sand south-west of Dubai
             if (!acts.Exists(q => q.k == "range")) acts.Add(new ActPoint { k = "range", x = 4885, z = 1785, n = "Desert shooting range", ar = "ميدان الرماية", col = 0xc0392b });
@@ -80,6 +92,7 @@ namespace Khaleej
             acts.Add(new ActPoint { k = "sandboard", x = top.x - 4, z = top.y, n = "Sandboarding", ar = "التزلج على الرمال", col = 0xf2a541 });
             acts.Add(new ActPoint { k = "drag", x = 3155, z = 2085, n = "Desert drag strip", ar = "سباق التسارع", col = 0x9b2335 });
             // Oman: paragliding off the Jebel Shams ridge, and the VIP helicopter transfer from Muscat to the Burj Al Arab
+            Paraglide.Lay();          // the launch, rings and landing field come from the Jebel Shams terrain
             acts.Add(new ActPoint { k = "paraglide", x = Paraglide.Base.x, z = Paraglide.Base.y, n = "Jebel Shams paragliding", ar = "الطيران الشراعي", col = 0x3fa7d6 });
             acts.Add(new ActPoint { k = "heli", x = HeliFlight.Pad0.x - 12, z = HeliFlight.Pad0.y, n = "Muscat heliport", ar = "مهبط المروحيات", col = 0x34495e });
             // the Muttrah cable car: board at any of its three stations
@@ -91,8 +104,25 @@ namespace Khaleej
             // ATV and buggy sand drags in the big sand deserts
             foreach (var sv in SandDrags.All) { var e = SandDrags.Entry(sv); acts.Add(new ActPoint { k = "sanddrag", x = e.x, z = e.y, n = sv.n, ar = sv.ar, col = 0xd9822b }); }
             var root = new GameObject("Activities").transform;
-            if (DUNE != null) { var pf = Resources.Load<GameObject>("Acts/dune"); if (pf) { var g = UnityEngine.Object.Instantiate(pf, root, false); StripColliders(g); } }
-            var pp = Resources.Load<GameObject>("Acts/actprops"); if (pp) StripColliders(UnityEngine.Object.Instantiate(pp, root, false));
+            // Acts/dune.glb and Acts/actprops.glb were modelled in absolute map coordinates. They predate the 5.6 x 3.2 km
+            // map, so on the rebuilt map they stood in the wrong place (a phantom 42 m dune and mountain, and an invisible
+            // dune where the Tal'ah run really is). Use them only if they still sit on their activity; otherwise the
+            // dune is built from DuneH itself, so what you see is exactly what you drive on.
+            if (DUNE != null)
+            {
+                var pf = Resources.Load<GameObject>("Acts/dune"); GameObject g = pf ? UnityEngine.Object.Instantiate(pf, root, false) : null;
+                if (g != null) StripColliders(g);
+                var mid = new Vector2(DUNE.x + DUNE.c * DUNE.L * .6f, DUNE.z + DUNE.s * DUNE.L * .6f);
+                if (g != null && !Covers(g, mid.x, mid.y)) { UnityEngine.Object.Destroy(g); g = null; Debug.LogWarning("[Khaleej] Acts/dune.glb is not at the Tal'ah dune (old map?) · building the dune from its height field"); }
+                if (g == null) DuneMesh(root);
+            }
+            var pp = Resources.Load<GameObject>("Acts/actprops");
+            if (pp)
+            {
+                var g = UnityEngine.Object.Instantiate(pp, root, false); StripColliders(g);
+                bool here = (D.fcamp != null && Covers(g, D.fcamp.x, D.fcamp.z)) || (D.chop != null && Covers(g, D.chop.x, D.chop.z)) || (DUNE != null && Covers(g, DUNE.x, DUNE.z));
+                if (!here) { UnityEngine.Object.Destroy(g); Debug.LogWarning("[Khaleej] Acts/actprops.glb does not reach any activity (old map?) · not shown"); }
+            }
             foreach (var A in acts)
             {
                 var ring = MakeRing(GameData.Hex(A.col)); ring.SetParent(root, false);
@@ -114,6 +144,55 @@ namespace Khaleej
             ("Ad Dimaniyat Islands boat", "جزر الديمانيات", "Port Sultan Qaboos · Mutrah", new Vector2(5426, 2254), new Vector2(5426, 2259), Mathf.PI / 2),
             ("Boat back to Mutrah", "العودة إلى مطرح", "Ad Dimaniyat Islands", new Vector2(5460, 1996), new Vector2(5472, 1985.6f), -Mathf.PI * .23f),
         };
+        static void Reachable(XZ p)
+        {
+            bool Ok(float x, float z) { int t = World.TAt(x, z); return t != World.ROAD && t != World.SEA && !World.PointBlocked(x, z, .7f); }
+            if (Ok(p.x, p.z)) return;
+            for (float r = 1.5f; r <= 40; r += 1.5f)
+                for (int k = 0; k < 24; k++)
+                {
+                    float a = k * Mathf.PI / 12, x = p.x + Mathf.Cos(a) * r, z = p.z + Mathf.Sin(a) * r;
+                    if (Ok(x, z)) { p.x = x; p.z = z; return; }
+                }
+        }
+        /// True when the model's renderers cover the map point (game x, z), with a little slack.
+        static bool Covers(GameObject g, float x, float z)
+        {
+            var u = Coords.U(x, 0, z); bool any = false;
+            foreach (var r in g.GetComponentsInChildren<Renderer>())
+            {
+                var b = r.bounds; any = true;
+                if (u.x > b.min.x - 15 && u.x < b.max.x + 15 && u.z > b.min.z - 15 && u.z < b.max.z + 15) return true;
+            }
+            return !any;
+        }
+        /// The Tal'ah dune as a mesh of its own height field (DuneH), on a 2 m grid over the run.
+        static void DuneMesh(Transform parent)
+        {
+            var Dn = DUNE; const float st = 2f; float u0 = -2, u1 = Dn.L + 60, v0 = -Dn.W / 2 - 2, v1 = Dn.W / 2 + 2;
+            int nu = Mathf.CeilToInt((u1 - u0) / st) + 1, nv = Mathf.CeilToInt((v1 - v0) / st) + 1;
+            var vs = new Vector3[nu * nv]; var cs = new Color[nu * nv]; Color sand = new Color(.86f, .64f, .42f), crest = new Color(.93f, .75f, .53f);
+            for (int i = 0; i < nu; i++)
+                for (int j = 0; j < nv; j++)
+                {
+                    float u = u0 + i * st, v = v0 + j * st, x = Dn.x + u * Dn.c - v * Dn.s, z = Dn.z + u * Dn.s + v * Dn.c;
+                    float h = DuneH(x, z); vs[i * nv + j] = Coords.U(x, h > 0 ? h : World.WalkY(x, z) - .05f, z);
+                    cs[i * nv + j] = Color.Lerp(sand, crest, Mathf.Clamp01(h / Dn.H)) * (.96f + .04f * Mathf.Sin(u * .9f + v * .3f));
+                }
+            var tri = new int[(nu - 1) * (nv - 1) * 6]; int k = 0;
+            for (int i = 0; i < nu - 1; i++)
+                for (int j = 0; j < nv - 1; j++)
+                {
+                    int a = i * nv + j, b = a + 1, c = a + nv, d = c + 1;
+                    tri[k++] = a; tri[k++] = b; tri[k++] = c; tri[k++] = b; tri[k++] = d; tri[k++] = c;
+                }
+            var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, vertices = vs, colors = cs, triangles = tri };
+            m.RecalculateNormals(); m.RecalculateBounds();
+            // the winding depends on the map's mirrored x: flip it if the normals came out pointing down
+            if (m.normals.Length > 0 && m.normals[nv / 2].y < 0) { for (int q = 0; q < tri.Length; q += 3) { int tmp = tri[q + 1]; tri[q + 1] = tri[q + 2]; tri[q + 2] = tmp; } m.triangles = tri; m.RecalculateNormals(); }
+            var go = new GameObject("Tal'ah dune"); go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = m; go.AddComponent<MeshRenderer>().sharedMaterial = Mats.Solid(sand);
+        }
         static void StripColliders(GameObject g) { foreach (var c in g.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c); }
         static Transform MakeRing(Color c)
         {
@@ -126,6 +205,21 @@ namespace Khaleej
         }
 
         // ---------------- dune (Tal'ah) terrain ----------------
+        /// Ground kept clear for an activity: the camel track, the drag strip, the sand-drag strips, the firing range,
+        /// the heliport pad and the paraglide landing field. No trees grow here and no people or herds are spawned here.
+        public static bool Reserved(float x, float z)
+        {
+            if (CamelRace.InTrack(x, z) || ShootingRange.InLane(x, z)) return true;
+            if (DragRace.SX != 0 && x > DragRace.SX - 30 && x < DragRace.SX + 530 && Mathf.Abs(z - DragRace.SZ) < 14) return true;
+            foreach (var v in SandDrags.All)
+            {
+                float dx = x - v.x, dz = z - v.z, s = dx * Mathf.Cos(v.a) + dz * Mathf.Sin(v.a), side = -dx * Mathf.Sin(v.a) + dz * Mathf.Cos(v.a);
+                if (s > -25 && s < v.len + 60 && Mathf.Abs(side) < 16) return true;
+            }
+            if (Rng.Dist(x, z, HeliFlight.Pad0.x, HeliFlight.Pad0.y) < 18) return true;
+            return Rng.Dist(x, z, Paraglide.Target.x, Paraglide.Target.y) < 40;
+        }
+
         public static float DuneH(float x, float z)
         {
             var D = DUNE; if (D == null) return 0; float dx = x - D.x, dz = z - D.z; if (Mathf.Abs(dx) > D.L + 60 || Mathf.Abs(dz) > D.L + 60) return 0;
@@ -144,8 +238,18 @@ namespace Khaleej
 
         // ---------------- proximity, labels ----------------
         static bool Night(float tod) => tod >= .9167f || tod < .1667f;
+        /// Activities you have been to (Taws'eel only takes you to places you have visited).
+        public readonly HashSet<string> visited = new HashSet<string>();
+        public static string VKey(ActPoint a) => a.k + "@" + Mathf.RoundToInt(a.x) + "," + Mathf.RoundToInt(a.z);
+        public bool Visited(ActPoint a) => visited.Contains(VKey(a));
         void NearTick()
         {
+            if (Time.frameCount % 30 == 0)
+            {
+                var fp = G.Focus;
+                int ci = World.CityAt(fp.x, fp.y); if (ci >= 0) visited.Add("city@" + ci);
+                foreach (var A in acts) if (Rng.Dist(A.x, A.z, fp.x, fp.y) < 30 && visited.Add(VKey(A))) { if (G.tSec > 5) G.Toast("New place: " + A.n, "Taws'eel can bring you back here any time"); }
+            }
             near = null; if (act != null || G.jobs.mission != null) return; var c = G.playerCar; var p = G.Focus;
             foreach (var A in acts) if (Rng.Dist(A.x, A.z, p.x, p.y) < (c != null ? 9 : 5)) { near = A; break; }
             if (near == null && Night(G.day.tod) && c != null)
@@ -159,23 +263,30 @@ namespace Khaleej
             switch (near.k) { case "talah": return "Tal'ah"; case "tafheet": return "Tafheet"; case "chop": return "Chop-shop"; case "wadi": return "Wadi"; case "falcon": return "Falcons"; case "karak": return "Karak run"; case "range": return "Range $50"; case "camel": return "Race $100"; case "dhow": return "Dhow $50"; case "dunebash": return "Dune tour"; case "sandboard": return "Board $20"; case "drag": return "Drag race"; case "paraglide": return "Fly $80"; case "heli": return "VIP flight"; case "cable": return "Ride $15"; case "ferry": return "Boat $30";case "lounge": return "Go in"; case "sanddrag": return "Sand drag"; }
             return null;
         }
+        /// What an activity is about, for Explore (the same words as the hint at its marker).
+        public string About(ActPoint a)
+        {
+            var keepNear = near; var keepAct = act; near = a; act = null;
+            string s; try { s = Hint(G); } finally { near = keepNear; act = keepAct; }
+            return s?.Replace(" · press F", "");
+        }
         public string Hint(GameManager g)
         {
             if (act != null) return null; if (near == null) return null; string f = DeviceProfile.Touch ? "" : " · press F";
             switch (near.k)
             {
                 case "talah": return "Tal'ah dune climb · طلعة · practice or the gathering against two rivals · pick a line, shift at the base, feather the crest (4x4 only)" + f;
-                case "tafheet": return "Tafheet drift trial · تفحيط · drift through 4 rings, mind the cones · 6,000 points in 90 s" + f;
+                case "tafheet": return "Tafheet drift trial · تفحيط · score attack or tandem behind Bu Rashid · rings, rail clips and a smoke show · 90 s" + f;
                 case "chop": return "Abu Jassim's chop-shop · 5 rare parts: sneak past the watchmen at night or haggle by day, then build a 350 km/h sleeper" + f;
                 case "wadi": return "Wadi rescue · إنقاذ الوادي · 3 tourists stranded in a flash flood · dodge debris, throw the hook, winch through the surges, buoy anyone who falls in (4x4 + winch, snorkel advised)" + f;
                 case "falcon": return (falcon ? "Falconry camp · start a hunt" : "Falconry camp · buy a saker falcon ($6,000)") + f;
-                case "camel": return "Camel race track · سباق الهجن · 2 laps against 4 rivals · tap on the stride beat · $100 entry, $1,500 to the winner" + f;
-                case "dhow": return "Dhow trip · cast nets for fish, then dive for pearls on one breath · $50 boat hire" + f;
-                case "dunebash": return "Dune bashing · take tourists over the dunes in a 4x4 · gates, thrills and tips · don't roll it" + f;
-                case "sandboard": return "Sandboarding · ride down the big dune, jump and spin · $20 board hire" + f;
-                case "drag": return "Desert drag strip · quarter mile against a rival · bet $100-$1,000 · launch on green, shift in the green band" + f;
-                case "paraglide": return "Jebel Shams paragliding · الطيران الشراعي · shuttle to the ridge, ride thermals through 5 rings, land on the Muscat beach target · $80" + f;
-                case "heli": return "Muscat heliport · fly a VIP from Oman to the helipad on the Burj Al Arab · land slow and level · $3,000+" + f;
+                case "camel": return "Camel race track · سباق الهجن · robot jockeys, worked by radio from your 4x4 · pick 1 of 3 camels · whip on the stride, call, draft · 2 laps · $100 entry, $1,500 to the winner" + f;
+                case "dhow": return "Dhow trip · a fishing trip or a pearling trip · graded pearls fetch the most at Souq Waqif · $50 boat hire" + f;
+                case "dunebash": return "Dune bashing · a family or a thrill tour over the dunes in a 4x4 · requests from the back seat, a photo stop at sunset · don't roll it" + f;
+                case "sandboard": return "Sandboarding · slalom or freestyle down the big dune · grabs, spins and combos · 3 runs · $20 board hire" + f;
+                case "drag": return "Desert drag strip · quarter mile · 3 rivals to beat in turn ($100 / $400 / $800) · burnout to warm the tyres, launch on green, shift in the green band" + f;
+                case "paraglide": return "Jebel Shams paragliding · الطيران الشراعي · shuttle to the ridge, ride thermals through 5 rings, land on the target in the field below · $80" + f;
+                case "heli": return "Muscat heliport · fly a VIP from Oman to the helipad on the Burj Al Arab · he'll ask for things on the way · flare for a soft landing · $3,000+" + f;
                 case "cable": return near.n + " · " + near.ar + " · ride over old Mutrah · $15 a ride" + f;
                 case "ferry": return near.n + " · " + near.ar + " · reserve boat · under an hour · $30" + f;
                 case "sanddrag":
@@ -188,7 +299,7 @@ namespace Khaleej
                         var lv = Lounges.At(near.x, near.z); if (lv == null) return null; string cl = Lounges.Closed(lv);
                         return lv.n + " · " + lv.ar + " · shisha, " + Lounges.ShowName(lv) + (lv.bar ? ", licensed bar" : ", no alcohol") + " · " + (cl ?? "open till 03:00") + f;
                     }
-                case "range": return "Desert shooting range · ميدان الرماية · precision, steel plates and skeet · $50 a session" + f;
+                case "range": return "Desert shooting range · ميدان الرماية · precision (read the wind flag), steel plates and skeet · $50 a session" + f;
                 case "karak": return "Late-night karak run · pick 3 orders (near, far or a rush against a rival) · steady the cup, hand it over at the window" + f;
             }
             return null;
@@ -197,6 +308,7 @@ namespace Khaleej
         {
             if (act != null && (act.k == "flight" || act.k == "range" || (act.k == "game" && game != null && game.TakesOver))) return true;          // the strike is read by the flight itself
             if (act != null && act.k == "drones") { FalconRelease(); return true; }
+            if (act != null && act.k == "tafheet") { TafSmoke(); return true; }             // F: the smoke show (when the meter is full)
             if (near == null) return false; Start(near); return true;
         }
 
@@ -231,12 +343,11 @@ namespace Khaleej
                         return;
                     }
                 case "tafheet":
-                    var T = D.taf; if (T == null) return; var car = c;
-                    if (car == null) { car = G.traffic.Spawn("sedan", A.x, A.z, T.h == 1 ? 0 : Mathf.PI / 2, Driver.Player, GameData.Hex(0xf4f4f2)); car.keep = true; G.playerCar = car; G.lastCar = car; }
-                    car.x = T.pts0[0]; car.z = T.pts0[1]; car.a = T.h == 1 ? 0 : Mathf.PI / 2; car.vx = car.vz = 0; G.rig.camYaw = car.a;
-                    bool wb = car.type == "sedan" && Mathf.Abs(car.col.r - .957f) < .02f && Mathf.Abs(car.col.b - .949f) < .02f;
-                    act = new Act { k = "tafheet", t = 90, lastA = car.a, wb = wb, car = car }; TafCourse(act, T);
-                    G.Toast("Tafheet drift trial", "Drift through the 4 rings for ×2 · don't hit the cones · 6,000 points · radars over 150 km/h"); return;
+                    if (D.taf == null) return;
+                    Choice("Tafheet · تفحيط", "Drift trial on the strip · 90 s", GameData.Hex(0xd04a2a), new List<ChoiceItem> {
+                        new ChoiceItem("Score attack", "On your own · drift through the 4 rings, clip the rails, fill the smoke meter · 6,000 points", "Free", true, () => TafStart(A, false)),
+                        new ChoiceItem("Tandem with Bu Rashid", "Chase his lead car and stay within 6 m while you both slide (×1.5) · 8,000 points", "Free", true, () => TafStart(A, true)) });
+                    return;
                 case "chop": ChopTalk(); return;
                 case "wadi":
                     if (c == null || c.s.four != 1) { G.Toast("Wadi rescue needs a 4x4", "With a snorkel and a winch from Al-Khaleej Garage"); return; }
@@ -247,12 +358,21 @@ namespace Khaleej
                 case "range":
                     if (c != null) { G.Toast("Park and walk up to the bench", "Shooting is done on foot"); return; }
                     if (G.police.wanted > 0) { G.Toast("The range officer turns you away", "Not while the police are after you"); return; }
-                    if (G.money < 50) { G.Toast("A session costs $50", "Rifle, ammunition, ear and eye protection included"); return; }
-                    G.money -= 50; G.phone.AddTxn(-50, "Shooting range session");
-                    G.player.x = A.x; G.player.z = A.z;
-                    range = new ShootingRange(); range.Begin(A.x, A.z); var rg = range;
-                    act = new Act { k = "range", cleanup = () => { rg.Stop(); G.rig.camYaw = G.player.a; } };
-                    return;
+                    {
+                        void Go(bool duel)
+                        {
+                            int cost = duel ? 50 + ShootingRange.Bet : 50; if (act != null) return;
+                            if (G.money < cost) { G.Toast("Not enough money", duel ? "$50 session + $200 bet" : "A session costs $50"); return; }
+                            G.money -= cost; G.phone.AddTxn(-cost, duel ? "Range duel: session + bet" : "Shooting range session");
+                            G.player.x = A.x; G.player.z = A.z;
+                            range = new ShootingRange(); range.Begin(A.x, A.z, duel); var rg = range;
+                            act = new Act { k = "range", cleanup = () => { rg.Stop(); G.rig.camYaw = G.player.a; } };
+                        }
+                        Choice("Desert shooting range · ميدان الرماية", "Rifle, ammunition, ear and eye protection included", GameData.Hex(0x8a5a2a), new List<ChoiceItem> {
+                            new ChoiceItem("Session", "Precision (read the wind flag), steel plates and skeet · medals pay out", "$50", G.money >= 50, () => Go(false)),
+                            new ChoiceItem("Duel with Abu Fahad", "Precision, one shot each in turn, 10 rounds apiece · winner takes the $200 bet ×2", "$250", G.money >= 250, () => Go(true)) });
+                        return;
+                    }
                 case "karak": if (c == null) { G.Toast("You need a car for karak runs", null); return; } KarakRun.Offer(nearFood, null); return;
                 case "camel":
                     if (c != null) { G.Toast("Park up and walk to the paddock", null); return; }
@@ -260,15 +380,22 @@ namespace Khaleej
                     Play(new CamelRace(), "camel"); return;
                 case "dhow":
                     if (c != null) { G.Toast("Walk down the jetty to the dhow", null); return; }
-                    if (!Pay(50, "Dhow hire")) return;
-                    Play(new DhowPearl(), "dhow"); return;
+                    Choice("Dhow trip · $50 boat hire", "Choose the trip", GameData.Hex(0x3a8fb0), new List<ChoiceItem> {
+                        new ChoiceItem("Fishing trip", "Cast the net on the moving schools · 8 casts · sold at the fish market", "$50", G.money >= 50, () => { if (Pay(50, "Dhow hire")) Play(new DhowPearl(false), "dhow"); }),
+                        new ChoiceItem("Pearling", "3 dives on one breath each · jellyfish, and a moray guarding the richest bed · pearls are graded", "$50", G.money >= 50, () => { if (Pay(50, "Dhow hire")) Play(new DhowPearl(true), "dhow"); }) });
+                    return;
                 case "dunebash":
                     if (c == null || c.s.four != 1) { G.Toast("Dune bashing needs a 4x4", "Bring an SUV or pickup with four-wheel drive"); return; }
-                    Play(new DuneBash(), "dunebash"); return;
+                    Choice("Dune bashing · تطعيس", "Three tourists in the back · pick the tour", GameData.Hex(0xe08a2a), new List<ChoiceItem> {
+                        new ChoiceItem("Family tour", "Gentle: keep it smooth and level · a comfort meter and tips for a smooth ride", "Free", true, () => Play(new DuneBash(true), "dunebash")),
+                        new ChoiceItem("Thrill tour", "Big crests and slides · the thrill meter fills the tip · don't roll it", "Free", true, () => Play(new DuneBash(false), "dunebash")) });
+                    return;
                 case "sandboard":
                     if (c != null) { G.Toast("Walk up to the top of the dune", null); return; }
-                    if (!Pay(20, "Sandboard hire")) return;
-                    Play(new Sandboard(A.x, A.z), "sandboard"); return;
+                    Choice("Sandboarding · $20 board hire", "Three runs, the best one counts · hike back up between runs", GameData.Hex(0xe0a040), new List<ChoiceItem> {
+                        new ChoiceItem("Slalom", "Pass between the flags down the dune against the clock · a missed gate costs 3 s", "$20", G.money >= 20, () => { if (Pay(20, "Sandboard hire")) Play(new Sandboard(A.x, A.z, true), "sandboard"); }),
+                        new ChoiceItem("Freestyle", "Jump the ridges, spin, grab the board in the air, chain tricks for a combo", "$20", G.money >= 20, () => { if (Pay(20, "Sandboard hire")) Play(new Sandboard(A.x, A.z, false), "sandboard"); }) });
+                    return;
                 case "drag":
                     if (c == null || c.s.heavy == 1 || c.type == "bus" || c.type.StartsWith("truck")) { G.Toast("Bring a car to the strip", "No trucks or buses"); return; }
                     if (G.police.wanted > 0) { G.Toast("Not with the police on your tail", null); return; }
@@ -296,8 +423,10 @@ namespace Khaleej
                     }
                 case "paraglide":
                     if (c != null) { G.Toast("Park up and take the shuttle on foot", null); return; }
-                    if (!Pay(80, "Paragliding shuttle & wing")) return;
-                    Play(new Paraglide(), "paraglide"); return;
+                    Choice("Jebel Shams paragliding · $80", "Shuttle to the rim · pick a route", GameData.Hex(0x3c8fd0), new List<ChoiceItem> {
+                        new ChoiceItem("Easy rings", "5 rings on the way down, then land on the target", "$80", G.money >= 80, () => { if (Pay(80, "Paragliding shuttle & wing")) Play(new Paraglide(false), "paraglide"); }),
+                        new ChoiceItem("Cross-country", "No rings: fly as far as you can from the rim, thermal to thermal · paid by distance", "$80", G.money >= 80, () => { if (Pay(80, "Paragliding shuttle & wing")) Play(new Paraglide(true), "paraglide"); }) });
+                    return;
                 case "heli":
                     if (c != null) { G.Toast("Park up and walk onto the helipad", null); return; }
                     if (G.police.wanted > 0) { G.Toast("Not with the police on your tail", null); return; }
@@ -321,22 +450,92 @@ namespace Khaleej
         }
 
         // ---------------- per frame ----------------
+        // Navigation during activities: your own route (map, minimap and the arrows on the road) is put away when
+        // an activity starts and comes back when it ends. A route the activity sets itself (gates, a sight to fly
+        // past, parts to collect) shows as usual.
+        Vector2? userWp; bool navHeld;
+        public Vector2? UserWp => navHeld ? userWp : G.waypoint;
+        void NavTick()
+        {
+            bool busy = Busy;
+            if (!busy)
+            {
+                if (navHeld) { navHeld = false; G.waypoint = userWp; G.nav.Update(G, true, 0); }
+                else userWp = G.waypoint;
+            }
+            else if (!navHeld)
+            {
+                navHeld = true;
+                if (G.waypoint == userWp) { G.waypoint = null; G.nav.Update(G, true, 0); }   // still yours: hide it; changed: the activity's own
+            }
+        }
         public void Tick(float dt)
         {
-            ChoiceKeys(); NearTick(); DuneCarPhysics(dt); DuneField.CarPhysics(dt); FalconTick(dt);
-            if (crowd.Count > 0 && Time.frameCount % 3 == 0) for (int i = 0; i < crowd.Count; i++) { var q = crowd[i]; if (q && Rng.Dist(DUNE.x, DUNE.z, G.Focus.x, G.Focus.y) < 300) q.localScale = new Vector3(1, 1 + Mathf.Sin(G.tSec * 6 + i) * .03f, 1); }
+            NavTick(); ChoiceKeys(); NearTick(); DhowPearl.MerchantTick(G); DuneCarPhysics(dt); DuneField.CarPhysics(dt); FalconTick(dt);
+            if (CheerT > 0) CheerT -= dt;
+            if (crowd.Count > 0 && Time.frameCount % 3 == 0) for (int i = 0; i < crowd.Count; i++) { var q = crowd[i]; if (q && Rng.Dist(DUNE.x, DUNE.z, G.Focus.x, G.Focus.y) < 300) { q.localScale = new Vector3(1, 1 + Mathf.Sin(G.tSec * 6 + i) * .03f, 1); var qp = q.position; qp.y = CheerT > 0 ? Mathf.Abs(Mathf.Sin(G.tSec * 9 + i * 1.3f)) * .35f : 0; q.position = qp; } }
             var A = act; if (A == null) return;
             switch (A.k) { case "tafheet": Taf(A, dt); break; case "speed": Speed(A, dt); break; case "stash": case "drones": FalconAct(A, dt); break; case "flight": FlightAct(A, dt); break; case "range": RangeAct(A, dt); break; case "game": GameAct(A, dt); break; }
         }
 
         // ---------------- Tafheet ----------------
+        // Score attack or tandem. Drifting scores by speed × slip angle; chains raise the multiplier, the 4 rings
+        // double it, clipping a rail post (sliding close past it without touching) gives a bonus and hypes the crowd,
+        // a full smoke meter lets you start a 5 s "smoke show" (×2, F), and in tandem staying within 6 m of Bu Rashid's
+        // lead car while you both slide scores ×1.5. Hype pushes the crowd to the edge of the strip and adds to the pay.
+        void TafStart(ActPoint P, bool tandem)
+        {
+            var T = D.taf; if (T == null || act != null) return; var car = G.playerCar;
+            if (car == null) { car = G.traffic.Spawn("sedan", P.x, P.z, T.h == 1 ? 0 : Mathf.PI / 2, Driver.Player, GameData.Hex(0xf4f4f2)); car.keep = true; G.playerCar = car; G.lastCar = car; }
+            car.x = T.pts0[0]; car.z = T.pts0[1]; car.a = T.h == 1 ? 0 : Mathf.PI / 2; car.vx = car.vz = 0; G.rig.camYaw = car.a;
+            bool wb = car.type == "sedan" && Mathf.Abs(car.col.r - .957f) < .02f && Mathf.Abs(car.col.b - .949f) < .02f;
+            act = new Act { k = "tafheet", t = 90, lastA = car.a, wb = wb, car = car, tandem = tandem, target = tandem ? 8000 : 6000 }; TafCourse(act, T);
+            if (tandem)
+            {
+                float ux = (T.pts1[0] - T.pts0[0]) / T.len, uz = (T.pts1[1] - T.pts0[1]) / T.len;
+                var L = G.traffic.Spawn("sports", T.pts0[0] + ux * 14, T.pts0[1] + uz * 14, car.a, Driver.None, GameData.Hex(0x1a1a1a));
+                L.keep = true; L.responder = true; act.lead = L; act.leadS = 14;          // responder: nothing else drives it, the trial does
+                var A0 = act; var old = A0.cleanup; A0.cleanup = () => { old?.Invoke(); if (A0.lead != null) G.traffic.Remove(A0.lead); };
+            }
+            G.Toast(tandem ? "Tandem with Bu Rashid" : "Tafheet score attack", (tandem ? "Stay within 6 m of the black car while you both slide · " : "") + "rings ×2 · clip the rail posts · F when the smoke meter is full · " + act.target.ToString("N0") + " points · radars over 150 km/h");
+        }
+        public bool TafSmoke()
+        {
+            var A = act; if (A == null || A.k != "tafheet" || A.smoke < 1) return false;
+            A.smoke = 0; A.showT = 5; A.hype = Mathf.Min(1, A.hype + .15f); G.Toast("Smoke show!", "×2 for 5 seconds"); G.rig.Shake(.25f); return true;
+        }
+        // Bu Rashid's lead car: runs the length of the strip weaving through the rings, sideways, and waits for you.
+        void TafLead(Act A, float dt, Car me)
+        {
+            var L = A.lead; if (L == null) return; var T = D.taf;
+            float ux = (T.pts1[0] - T.pts0[0]) / T.len, uz = (T.pts1[1] - T.pts0[1]) / T.len, nx = -uz, nz = ux;
+            float gap = Rng.Dist(L.x, L.z, me.x, me.z), sp = gap > 28 ? 5 : gap > 14 ? 13 : 18;              // ease off when you fall behind
+            A.leadS += A.leadDir * sp * dt;
+            if (A.leadS > T.len - 12) { A.leadS = T.len - 12; A.leadDir = -1; } else if (A.leadS < 12) { A.leadS = 12; A.leadDir = 1; }
+            float side = Mathf.Sin(A.leadS / T.len * Mathf.PI * 4 - Mathf.PI / 2) * 2.5f;                  // through the alternating rings
+            float dside = Mathf.Cos(A.leadS / T.len * Mathf.PI * 4 - Mathf.PI / 2) * 2.5f * Mathf.PI * 4 / T.len * A.leadDir;
+            float x = T.pts0[0] + ux * A.leadS + nx * side, z = T.pts0[1] + uz * A.leadS + nz * side;
+            float vx = (x - L.x) / Mathf.Max(dt, 1e-3f), vz = (z - L.z) / Mathf.Max(dt, 1e-3f);
+            float travel = Mathf.Atan2(uz * A.leadDir + nz * dside, ux * A.leadDir + nx * dside);
+            float yaw = travel + Mathf.Clamp(-dside * 9, -.7f, .7f) + .45f * Mathf.Sign(Mathf.Sin(G.tSec * 1.3f) + .001f);   // sideways, flicking from lock to lock
+            L.x = x; L.z = z; L.vx = vx; L.vz = vz; L.a += World.AngDiff(yaw, L.a) * Mathf.Min(1, dt * 4);
+            if (Time.frameCount % 3 == 0) Fx.Puff(L.x - Mathf.Cos(L.a) * L.s.L / 2, .3f, L.z - Mathf.Sin(L.a) * L.s.L / 2, 0x2b2b2b, .5f, 1.6f, 1.2f);
+        }
         void Taf(Act A, float dt)
         {
             var c = G.playerCar; if (c == null || c != A.car) { End(false, "Tafheet", "You left the car", 0, 0); return; }
             A.t -= dt; float sp = c.Speed, va = Mathf.Atan2(c.vz, c.vx), slip = Mathf.Abs(World.AngDiff(c.a, va)); if (slip > Mathf.PI / 2) slip = Mathf.PI - slip;
-            if (sp > 14 && slip > .3f)
+            bool drifting = sp > 14 && slip > .3f;
+            if (A.tandem) TafLead(A, dt, c);
+            bool tandemOn = A.tandem && A.lead != null && drifting && Rng.Dist(c.x, c.z, A.lead.x, A.lead.z) < 6;
+            if (tandemOn) A.near6 += dt;
+            if (A.showT > 0) A.showT -= dt;
+            float k = (A.showT > 0 ? 2 : 1) * (tandemOn ? 1.5f : 1) * (A.wb ? 1.25f : 1);
+            if (drifting)
             {
-                A.combo += dt; A.spin += Mathf.Abs(World.AngDiff(c.a, A.lastA)); A.score += sp * slip * dt * 13 * A.mult * (A.wb ? 1.25f : 1);
+                A.combo += dt; A.spin += Mathf.Abs(World.AngDiff(c.a, A.lastA)); A.score += sp * slip * dt * 13 * A.mult * k;
+                A.smoke = Mathf.Min(1, A.smoke + dt / 7);                                                    // 7 s of sliding fills the meter
+                if (tandemOn) A.hype = Mathf.Min(1, A.hype + dt * .04f);
                 if (A.spin > Mathf.PI && !A.did180) { A.did180 = true; A.score += 800 * A.mult; G.Toast("Full 180!", "+" + 800 * A.mult); }
             }
             else
@@ -344,22 +543,39 @@ namespace Khaleej
                 if (A.combo > 1.1f) { A.mult = Mathf.Min(5, A.mult + 1); G.Toast("Drift chain ×" + A.mult, null); } else if (A.combo == 0 && sp < 8) A.mult = 1;
                 A.combo = 0; A.spin = 0; A.did180 = false;
             }
+            A.hype = Mathf.Max(0, A.hype - dt * .02f);
             A.lastA = c.a;
             // drift rings: sliding inside one doubles the score; 1.5 s in a ring clears it for a bonus
-            bool drifting = sp > 14 && slip > .3f; float zoneK = 1;
+            float zoneK = 1;
             if (A.zones != null)
                 foreach (var Z in A.zones)
                 {
                     if (Z.done || Rng.Dist(c.x, c.z, Z.x, Z.z) > 10) continue;
-                    if (drifting) { zoneK = 2; Z.t += dt; if (Z.t >= 1.5f) { Z.done = true; A.score += 600 * A.mult; VehicleFactory.SetColour(Z.ring.GetComponent<Renderer>().sharedMaterial, new Color(.3f, 1, .45f)); G.Toast("Ring cleared!", "+" + 600 * A.mult); AudioFx.Chime(); } }
+                    if (drifting) { zoneK = 2; Z.t += dt; if (Z.t >= 1.5f) { Z.done = true; A.score += 600 * A.mult; A.hype = Mathf.Min(1, A.hype + .1f); VehicleFactory.SetColour(Z.ring.GetComponent<Renderer>().sharedMaterial, new Color(.3f, 1, .45f)); G.Toast("Ring cleared!", "+" + 600 * A.mult); } }
                 }
-            if (drifting && zoneK > 1) A.score += sp * slip * dt * 13 * A.mult;     // the second half of the ×2
+            if (drifting && zoneK > 1) A.score += sp * slip * dt * 13 * A.mult * k;     // the second half of the ×2
+            // rail posts: slide past within 2.6 m for a clip bonus; touch one and it flies
+            if (A.clips != null)
+                foreach (var K in A.clips)
+                {
+                    if (K.down) { K.vy -= 20 * dt; K.x += K.vx * dt; K.z += K.vz * dt; var cp = K.g.position; cp = Coords.U(K.x, Mathf.Max(0, cp.y + K.vy * dt), K.z); K.g.position = cp; K.g.Rotate(300 * dt, 0, 200 * dt); continue; }
+                    K.cd -= dt;
+                    if (c.InBox(K.x, K.z, .3f)) { K.down = true; K.vy = 5; K.vx = c.vx * .7f; K.vz = c.vz * .7f; A.score = Mathf.Max(0, A.score - 200); A.hype = Mathf.Max(0, A.hype - .1f); G.Toast("Hit the rail! −200", null); continue; }
+                    if (drifting && K.cd <= 0 && c.InBox(K.x, K.z, 2.6f)) { K.cd = 4; A.clipsHit++; int b = Mathf.RoundToInt(300 * A.mult * k); A.score += b; A.hype = Mathf.Min(1, A.hype + .12f); G.Toast("Clip!", "+" + b); }
+                }
             // cones: clip one and it costs points
             if (A.coneL != null)
                 foreach (var K in A.coneL)
                 {
                     if (K.down) { K.vy -= 20 * dt; K.x += K.vx * dt; K.z += K.vz * dt; var cp = K.g.position; cp = Coords.U(K.x, Mathf.Max(0, cp.y + K.vy * dt), K.z); K.g.position = cp; K.g.Rotate(400 * dt, 0, 300 * dt); continue; }
                     if (c.InBox(K.x, K.z, .35f)) { K.down = true; K.vy = 6; K.vx = c.vx * .8f; K.vz = c.vz * .8f; A.cones++; A.score = Mathf.Max(0, A.score - 250); G.Toast("Cone! −250", null); }
+                }
+            // the crowd: hype draws them in towards the strip, and they jump about
+            if (A.fans != null)
+                foreach (var f in A.fans)
+                {
+                    if (!f.t) continue; float inK = A.hype * 4.5f, hop = A.hype > .3f ? Mathf.Abs(Mathf.Sin(G.tSec * (5 + A.hype * 4) + f.ph)) * .25f * A.hype : 0;
+                    float x = f.x + f.nx * inK, z = f.z + f.nz * inK; f.t.position = Coords.U(x, World.WalkY(x, z) + hop, z);
                 }
             var T = D.taf;
             foreach (var r in new[] { T.rad0, T.rad1 })
@@ -369,10 +585,13 @@ namespace Khaleej
                     End(false, "Radar flash!", "Caught at " + Mathf.RoundToInt(sp * 3.6f) + " km/h · $500 fine", 0, 0); return;
                 }
             int cleared = 0; if (A.zones != null) foreach (var Z in A.zones) if (Z.done) cleared++;
-            hud = "<b>Tafheet</b> · " + Mathf.RoundToInt(A.score).ToString("N0") + " pts · ×" + A.mult + (zoneK > 1 ? " <color=#7dff9a>×2 RING</color>" : "") + " · rings " + cleared + "/4" + (A.combo > 0 ? " · drifting " + A.combo.ToString("0.0") + "s" : "") + " · " + FmtT(A.t) + (A.wb ? " · white sedan bonus" : "");
-            if (sp > 12 && slip > .3f && Time.frameCount % 3 == 0) Fx.Puff(c.x - Mathf.Cos(c.a) * c.s.L / 2, .3f, c.z - Mathf.Sin(c.a) * c.s.L / 2, 0xd9d9d9, .5f, 1.6f, 1.2f);
-            if (A.score >= 6000) { End(true, "Tafheet king!", Mathf.RoundToInt(A.score).ToString("N0") + " points", 2500, 4); return; }
-            if (A.t <= 0) End(A.score > 2000, "Tafheet over", Mathf.RoundToInt(A.score).ToString("N0") + " points", Mathf.RoundToInt(A.score / 4), A.score > 2000 ? 1 : 0);
+            string Bar(float v, string col) { int n = Mathf.RoundToInt(Mathf.Clamp01(v) * 8); return "<color=" + col + ">" + new string('█', n) + "</color>" + new string('░', 8 - n); }
+            hud = "<b>Tafheet" + (A.tandem ? " tandem" : "") + "</b> · " + Mathf.RoundToInt(A.score).ToString("N0") + "/" + A.target.ToString("N0") + " · ×" + A.mult + (zoneK > 1 ? " <color=#7dff9a>×2 RING</color>" : "") + (tandemOn ? " <color=#9ad0ff>×1.5 TANDEM</color>" : "") + (A.showT > 0 ? " <color=#ffd34d>×2 SMOKE SHOW</color>" : "") +
+                  "\nrings " + cleared + "/4 · clips " + A.clipsHit + " · smoke " + (A.smoke >= 1 ? "<color=#ffd34d>FULL · F</color>" : Bar(A.smoke, "#dddddd")) + " · crowd " + Bar(A.hype, "#ff8a3c") + " · " + FmtT(A.t);
+            if (drifting && Time.frameCount % (A.showT > 0 ? 1 : 3) == 0) Fx.Puff(c.x - Mathf.Cos(c.a) * c.s.L / 2, .3f, c.z - Mathf.Sin(c.a) * c.s.L / 2, 0xd9d9d9, A.showT > 0 ? .9f : .5f, A.showT > 0 ? 2.6f : 1.6f, 1.2f);
+            float payK = 1 + A.hype * .5f;
+            if (A.score >= A.target) { End(true, A.tandem ? "Tandem kings!" : "Tafheet king!", Mathf.RoundToInt(A.score).ToString("N0") + " points · crowd " + Mathf.RoundToInt(A.hype * 100) + "%" + (A.tandem ? " · " + Mathf.RoundToInt(A.near6) + " s on his door" : ""), Mathf.RoundToInt((A.tandem ? 3500 : 2500) * payK), A.tandem ? 5 : 4); return; }
+            if (A.t <= 0) End(A.score > A.target / 3, "Tafheet over", Mathf.RoundToInt(A.score).ToString("N0") + " points · crowd " + Mathf.RoundToInt(A.hype * 100) + "%", Mathf.RoundToInt(A.score / 4 * payK), A.score > A.target / 3 ? 1 : 0);
         }
 
         void TafCourse(Act A, TafData T)
@@ -392,6 +611,31 @@ namespace Khaleej
                     cone.transform.localScale = new Vector3(.4f, .35f, .4f); cone.transform.position = Coords.U(cx, World.ElevAt(cx, cz) + .35f, cz); cone.GetComponent<Renderer>().sharedMaterial = coneM;
                     A.coneL.Add(new Cone { x = cx, z = cz, g = cone.transform });
                 }
+            }
+            // rail posts between the rings: red and white, one side then the other; slide past close for a clip
+            A.clips = new List<Clip>(); var postM = Mats.Solid(new Color(.85f, .12f, .1f)); var postW = Mats.Solid(new Color(.95f, .95f, .93f));
+            for (int i = 0; i < 5; i++)
+            {
+                float f = .08f + i * .21f, side = i % 2 == 0 ? -6.5f : 6.5f;
+                for (int j = -1; j <= 1; j++)
+                {
+                    float x = x0 + ux * (L * f + j * 3) + nx * side, z = z0 + uz * (L * f + j * 3) + nz * side;
+                    var post = GameObject.CreatePrimitive(PrimitiveType.Cube); UnityEngine.Object.Destroy(post.GetComponent<Collider>()); post.transform.SetParent(root.transform, false);
+                    post.transform.localScale = new Vector3(.35f, 1.1f, .35f); post.transform.position = Coords.U(x, World.ElevAt(x, z) + .55f, z); post.GetComponent<Renderer>().sharedMaterial = (i + j) % 2 == 0 ? postM : postW;
+                    A.clips.Add(new Clip { x = x, z = z, g = post.transform });
+                }
+            }
+            // the crowd along both sides of the strip
+            A.fans = new List<Fan>();
+            for (int i = 0; i < 18; i++)
+            {
+                float f = .1f + (i / 2) * .095f + Rng.MR(-.02f, .02f), side = (i % 2 == 0 ? 1 : -1) * Rng.MR(18f, 21f);
+                float x = x0 + ux * L * f + nx * side, z = z0 + uz * L * f + nz * side;
+                var q = Peds.MakeView(i % 4 == 0 ? "tourist" : i % 4 == 1 ? "worker" : "thobe", 300 + i); if (q == null) break;
+                q.SetParent(root.transform, false); q.position = Coords.U(x, World.WalkY(x, z), z);
+                float tnx = -nx * Mathf.Sign(side), tnz = -nz * Mathf.Sign(side);
+                q.rotation = Coords.Heading(Mathf.Atan2(tnz, tnx));
+                A.fans.Add(new Fan { t = q, x = x, z = z, nx = tnx, nz = tnz, ph = i * 1.7f });
             }
             A.cleanup = () => UnityEngine.Object.Destroy(root);
         }
@@ -465,13 +709,16 @@ namespace Khaleej
         }
         public bool FalconPanelOpen => falP;
         public void CloseFalconPanel() { if (falP) UnityEngine.Object.Destroy(falP.gameObject); choiceItems = null; }
-        void Pick(ChoiceItem it) { if (!it.en) return; CloseFalconPanel(); it.go?.Invoke(); }
+        /// The frame a choice was picked (its number key must not also switch weapons).
+        public static int PickFrame = -1;
+        void Pick(ChoiceItem it) { if (!it.en) return; PickFrame = Time.frameCount; CloseFalconPanel(); it.go?.Invoke(); }
         void ChoiceKeys()
         {
             if (!falP || choiceItems == null) return;
             for (int i = 0; i < choiceItems.Count && i < 4; i++)
                 if (GameInput.KeyDown(KeyCode.Alpha1 + i) || GameInput.KeyDown(KeyCode.Keypad1 + i)) { Pick(choiceItems[i]); return; }
-        }        void FalconStart(string mode)
+        }
+        void FalconStart(string mode)
         {
             if (falconT == null)
             {
@@ -564,7 +811,7 @@ namespace Khaleej
             if (b == null) { G.Toast("No drone in range", "Get within 170 m"); return; }
             A.fal.tgt = b; G.Toast("🦅 Strike!", null);
         }
-        public bool ActLabelOverride(out string s) { s = act != null && act.k == "drones" ? "Release" : act != null && act.k == "flight" ? "Strike" : act != null && act.k == "range" ? "Fire" : Gaming && game.ActLabel != null ? game.ActLabel : null; return s != null; }
+        public bool ActLabelOverride(out string s) { s = act != null && act.k == "tafheet" ? (act.smoke >= 1 ? "Smoke show" : null) : act != null && act.k == "drones" ? "Release" : act != null && act.k == "flight" ? "Strike" : act != null && act.k == "range" ? "Fire" : Gaming && game.ActLabel != null ? game.ActLabel : null; return s != null; }
 
         bool Pay(int amount, string what) { if (G.money < amount) { G.Toast(what + " costs $" + amount, null); return false; } G.money -= amount; G.phone.AddTxn(-amount, what); return true; }
 
@@ -590,6 +837,15 @@ namespace Khaleej
             if (!R.Done) return;
             int s = R.score; range = null;
             if (!R.Finished) { End(false, "Left the range", "Score " + s, 0, 0); return; }
+            if (R.H2H)
+            {
+                int me = R.stageScore[0], him = R.rival;
+                if (R.rivalShots < 10 || R.shotsTaken < 10) { End(false, "Duel abandoned", "You " + me + " · Abu Fahad " + him + " · he keeps the bet", 0, 0); return; }
+                if (me > him) End(true, "🏆 You beat Abu Fahad", me + " to " + him + " · he pays up", ShootingRange.Bet * 2, 3);
+                else if (me == him) End(true, "A tie with Abu Fahad", me + " each · bets returned", ShootingRange.Bet, 1);
+                else End(false, "Abu Fahad wins", him + " to your " + me + " · \"Same time next week?\"", 0, 0);
+                return;
+            }
             string medal = s >= 1000 ? "🥇 Gold" : s >= 750 ? "🥈 Silver" : s >= 450 ? "🥉 Bronze" : null;
             int pay = s >= 1000 ? 600 : s >= 750 ? 300 : s >= 450 ? 120 : 0;
             End(medal != null, medal != null ? medal + " at the range" : "Range session over",

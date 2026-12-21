@@ -24,6 +24,17 @@ namespace Khaleej
             // so car paint, glass and metal pick up a real sky; dimmed at night in Tick
             var refl = Resources.Load<Cubemap>("World/desert_sky");
             if (refl != null) { RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom; RenderSettings.customReflectionTexture = refl; }
+            // and a sky for each part of the day from the resources library (CC0 HDRIs, 1K cubemaps): ambientCG
+            // MorningSkyHDRI011B at sunrise, Poly Haven Qwantani Dusk 2 at sunset, ambientCG NightSkyHDRI004 at night
+            skies = new[] { refl, Resources.Load<Cubemap>("World/sky_morning"), Resources.Load<Cubemap>("World/sky_dusk"), Resources.Load<Cubemap>("World/sky_night") };
+        }
+        readonly Cubemap[] skies; int skyNow = -1; float skyCheck;
+        void PickSky()
+        {
+            float e = Elev; int k = e < -.06f ? 3 : Mathf.Abs(e) < .28f ? (tod < .5f ? 1 : 2) : 0;
+            if (skies == null || skies[k] == null) k = 0;
+            if (k == skyNow || skies == null || skies[k] == null) return;
+            skyNow = k; RenderSettings.customReflectionTexture = skies[k];
         }
 
         public bool Night => Elev < .05f;
@@ -57,7 +68,8 @@ namespace Khaleej
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(.12f, .15f, .25f), new Color(.85f, .92f, 1f), day) * .9f;
             RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.1f, .1f, .16f), new Color(.8f, .74f, .62f), day) * .8f;
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(.06f, .05f, .05f), new Color(.6f, .48f, .32f), day) * .7f;
-            RenderSettings.reflectionIntensity = Mathf.Lerp(.08f, 1f, day);
+            if (Time.unscaledTime > skyCheck) { skyCheck = Time.unscaledTime + 2f; PickSky(); }
+            RenderSettings.reflectionIntensity = skyNow == 3 ? .7f : Mathf.Lerp(.08f, 1f, day);   // the night sky map is already dark
             var cam = Camera.main;
             if (cam != null) { cam.backgroundColor = sky; if (RenderSettings.skybox == null) cam.clearFlags = CameraClearFlags.SolidColor; }
             if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure")) RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(.15f, 1.2f, day));

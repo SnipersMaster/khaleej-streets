@@ -197,6 +197,7 @@ namespace Khaleej
             for (int k = 0; k < 5; k++)
             {
                 float a = Rng.MR(0, 6.28f), d = Rng.MR(70, 220), x = tg.x + Mathf.Cos(a) * d, z = tg.y + Mathf.Sin(a) * d; int t = World.TAt(x, z), ci = World.CityAt(x, z);
+                if (Activities.Reserved(x, z)) continue;      // never on a race track, strip or range
                 if (t == World.PAVE && ci >= 0 && hum < (DeviceProfile.Touch ? 18 : 26) && !World.PointBlocked(x, z, 1))
                 {
                     float r = Random.value; string kind = ci == 5 && r < .25f ? "tourist" : r < .45f ? "thobe" : r < .7f ? "abaya" : r < .88f ? "worker" : "tourist";

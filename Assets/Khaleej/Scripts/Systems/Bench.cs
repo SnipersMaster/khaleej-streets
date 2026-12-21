@@ -33,6 +33,28 @@ namespace Khaleej
 
         static float MB(long b) => b / 1048576f;
 
+        // "uilog": on every mouse press and release, log where the pointer is and what the UI raycast hits there
+        static bool uiLog;
+        void UiLogTick()
+        {
+            bool dn = false, up = false; Vector2 pos = Vector2.zero;
+#if ENABLE_INPUT_SYSTEM
+            var m = UnityEngine.InputSystem.Mouse.current; if (m != null) { dn = m.leftButton.wasPressedThisFrame; up = m.leftButton.wasReleasedThisFrame; pos = m.position.ReadValue(); }
+#else
+            dn = Input.GetMouseButtonDown(0); up = Input.GetMouseButtonUp(0); pos = Input.mousePosition;
+#endif
+            if (!dn && !up) return;
+            var es = UnityEngine.EventSystems.EventSystem.current; string top = es == null ? "no EventSystem" : "";
+            if (es != null)
+            {
+                var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+                es.RaycastAll(new UnityEngine.EventSystems.PointerEventData(es) { position = pos }, hits);
+                for (int i = 0; i < Mathf.Min(4, hits.Count); i++) top += hits[i].gameObject.name + " > ";
+                top += " | selected " + (es.currentSelectedGameObject ? es.currentSelectedGameObject.name : "-") + " | module " + (es.currentInputModule ? es.currentInputModule.GetType().Name : "-");
+            }
+            Debug.Log($"[Khaleej] bench: ui {(dn ? "down" : "up")} at {pos} frame {Time.frameCount} hits {top}");
+        }
+
         System.Collections.IEnumerator PhoneTest(GameManager g)
         {
             // editor test: open Explore, scroll part way, then check what the pointer would hit and that the list stays put
@@ -65,6 +87,7 @@ namespace Khaleej
         {
             float dt = Time.unscaledDeltaTime; t += dt; win += dt; frames++; worst = Mathf.Max(worst, dt);
             var g = GameManager.I;
+            if (uiLog) UiLogTick();
             if (GameInput.KeyDown(KeyCode.F9) && g != null && g.playerCar == null) { stage = 0; stageT = 0; Hop(g); }
 #if UNITY_EDITOR
             // traffic at the Mutrah roundabout (3470,590): every 2 s, each car within 60 m and why it is holding
@@ -252,6 +275,37 @@ namespace Khaleej
                     }
                     else if (txt.StartsWith("qcmd ") && g != null) Debug.Log("[Khaleej] bench: qanas " + g.shops.BenchQanas(txt.Substring(5)));
                     else if (txt == "qleave" && g != null) g.shops.Close();
+                    else if (txt.StartsWith("phone ") && g != null)
+                    {
+                        // phone <view> [explore key]: open a phone app page (e.g. phone exploredetail L:Royal Opera House Muscat)
+                        var pa = txt.Substring(6).Split(new[] { ' ' }, 2); if (pa.Length > 1) PhoneUI.exploreSel = pa[1];
+                        g.phone.Open(pa[0], null); g.phone.Show(pa[0], null); Debug.Log("[Khaleej] bench: phone " + pa[0]);
+                    }
+                    else if (txt == "phoneclose" && g != null) g.phone.Close();
+                    else if (txt == "camelend") CamelRace.BenchEnd = true;
+                    else if (txt == "uilog") { uiLog = !uiLog; Debug.Log("[Khaleej] bench: uilog " + uiLog); }
+                    else if (txt.StartsWith("tp ") && g != null)
+                    {
+                        // tp x z: put the player on foot at a game position
+                        var tq = txt.Substring(3).Split(' ');
+                        if (tq.Length >= 2 && float.TryParse(tq[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tx) && float.TryParse(tq[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tz))
+                        { if (g.playerCar != null) g.ExitCar(true); g.player.x = tx; g.player.z = tz; Debug.Log("[Khaleej] bench: tp " + tx + "," + tz); }
+                    }
+                    else if (txt.StartsWith("act ") && g != null)
+                    {
+                        // act <key>: stand on an activity's marker (paraglide, heli, dunebash, sandboard, camel, ...)
+                        var ak = txt.Substring(4).Trim(); var ap = g.activities.Points.Find(q => q.k == ak);
+                        if (ap != null) { if (g.playerCar != null) g.ExitCar(true); g.player.x = ap.x; g.player.z = ap.z; }
+                        Debug.Log("[Khaleej] bench: act " + ak + (ap != null ? " at " + ap.x.ToString("0") + "," + ap.z.ToString("0") : " not found"));
+                    }
+                    else if (txt.StartsWith("spawncar ") && g != null)
+                    {
+                        // spawncar <type|4x4>: park a car beside the player (not owned, not saved)
+                        var want = txt.Substring(9).Trim(); string ty = null;
+                        foreach (var kv in GameData.Specs) if (want == "4x4" ? kv.Value.four == 1 && kv.Value.noEnter == 0 : kv.Key == want) { ty = kv.Key; break; }
+                        if (ty != null) { var sc = g.owner.SpawnBeside(ty, Color.white, null); sc.fuel = 1; }
+                        Debug.Log("[Khaleej] bench: spawncar " + (ty ?? "none for " + want));
+                    }
                     else if (txt == "range" && g != null)
                     {
                         var rp = g.activities.Points.Find(q => q.k == "range");

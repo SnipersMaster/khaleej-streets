@@ -398,7 +398,12 @@ namespace Khaleej
         public static int CityAt(float x, float z)
         {
             int tx = Mathf.FloorToInt(x / TS), ty = Mathf.FloorToInt(z / TS);
-            return Inb(tx, ty) ? CID[I(tx, ty)] : -1;
+            int c = Inb(tx, ty) ? CID[I(tx, ty)] : -1; if (c >= 0) return c;
+            // the city id is only stored on road tiles since the map rebuild: inside a city's blocks (a plaza, a
+            // pavement, a landmark) use the city's rectangle, so places there aren't called "desert near" the city
+            var cs = GameData.W.cities;
+            for (int i = 0; i < cs.Length; i++) if (tx >= cs[i].x0 && tx <= cs[i].x1 && ty >= cs[i].y0 && ty <= cs[i].y1) return i;
+            return -1;
         }
         public static bool IsCore(int x, int y) => IsRoad(x, y) && IsRoad(x - 1, y) && IsRoad(x + 1, y) && IsRoad(x, y - 1) && IsRoad(x, y + 1) && Inb(x, y) && CID[I(x, y)] >= 0;
         public static bool Offroad(float x, float z) { int t = TAt(x, z); return t == SAND || t == GRASS || t == BEACH; }

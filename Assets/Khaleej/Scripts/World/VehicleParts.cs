@@ -91,12 +91,14 @@ namespace Khaleej
         /// "Open door" / "Close trunk" for the button, or null when nothing is in reach.
         public static string Hint(GameManager g)
         {
+            if (g.activities != null && g.activities.Busy) return null;     // no "Open hood" in the middle of an activity
             var p = Find(g); if (p == null) return null;
             return (p.target > .5f ? "Close " : "Open ") + Label(p.n);
         }
 
         public static bool Toggle(GameManager g)
         {
+            if (g.activities != null && g.activities.Busy) return false;
             var p = Find(g); if (p == null) return false;
             p.target = p.target > .5f ? 0f : 1f; return true;
         }

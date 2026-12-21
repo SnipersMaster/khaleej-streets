@@ -161,3 +161,31 @@ late") that change the tip, and a gusty **landing flare** at the pad.
 2. Tal'ah, Karak run, Chop-shop (the thinnest)
 3. Tafheet, Dune bashing, Sandboarding
 4. Add-ons for the "good" activities (camel, dhow, drag, sand drags, range, paragliding, heli, lounge)
+
+---
+
+## Status (16 Dec 2026)
+
+Steps 1 and 2 were done earlier. This pass built step 3 (Tafheet, Dune bashing, Sandboarding) and most of step 4,
+then played each activity in Unity. Three add-ons from step 4 are still to do: camel choice and rival tactics (6),
+drag-strip burnout and rivals (10), and the sand-drag bracket (11).
+
+| Activity | Built | Play-tested |
+|---|---|---|
+| Tafheet | Score attack or tandem behind Bu Rashid's lead car (×1.5 within 6 m); clip posts (+300 / −200); a smoke meter filled by drifting, then F for a 5 s ×2 "smoke show"; a crowd whose hype raises the pay | Tandem: the lead car, clip posts, fans and HUD all work; the run ends and cleans up after 1:30. A drift score was not tested (the test tool can't hold two keys at once). |
+| Dune bashing | Family tour (comfort meter, stricter roll limit) or thrill tour; passenger requests (jump, slide, faster, smooth, feeling sick); a sunset photo stop with a tip | Family tour starts and requests appear ("Keep it smooth, I'm filming!"). Abandoning works. The full route to a payout was not finished. |
+| Sandboarding | Slalom (two-pole gates, +3 s per miss) or freestyle (grabs, combo up to ×4, edge catch); 3 runs with a hike back up | Both modes paid out. **Fixed:** the slalom used the 15 m slip face, so a run lasted 4 s with free points. It now runs down the long windward side: 5 real gates, 2.6 m wide. |
+| Dhow | Fishing (8 casts) or pearling (3 dives, jellyfish, moray, graded pearls, sell or keep for the Souq Waqif merchant) | Both played to the end. **Fixed:** the fishing camera sat behind the sail; it now looks down from high up, off to one side. Still untested: pearl grading and the merchant (no pearl was found), and the moray. |
+| Paragliding | Cross-country distance mode ($1.2 a metre), dust devils, shifting wind, spiral dive | XC flown and paid. **Fixed:** the HUD showed "rings 0/0 · target" in XC. |
+| Heli VIP | Requests: fly past a landmark, fly low, hurry (+$400 to +$600, −$200 if missed); rough air near the pad; feather-landing bonus | A "low" request was met (+$400); a missed request took −$200. **Fixed:** the second HUD line spilled over the navigation banner. |
+| Shooting range | Head-to-head duel vs Abu Fahad, $200 bet, alternate shots | 10 shots each, paid correctly. |
+| Lounge | Smoke rings (tap on the beat), tawla vs Abu Salem with the doubling cube | Tawla played through, and the cube works. **Fixed:** the side panel didn't refresh each turn. Rings and puffs now start further from the camera. |
+| Tal'ah | The crowd cheers at flags and at the top | Runs fine with no errors. |
+
+**General fix:** an activity's HUD box now grows with its lines, and the navigation banner moves below it, so they never overlap.
+
+**Test tools added to Bench:** `act <key>` puts the player on an activity marker; `spawncar <type|4x4>` parks a car beside the player.
+
+**Not yet played this pass** (unchanged older activities): camel race, drag strip, sand drags, chop-shop, karak run, wadi rescue, falconry.
+
+**Still to build:** the camel, drag-strip and sand-drag add-ons above.

@@ -327,8 +327,8 @@ namespace Khaleej
             float score = Mathf.Min(1, wkTaps / wkGoal) * (Lf.hunger < 20 ? .4f : 1);
             float burn = e.burn * score * (e.id == "run" && Own("eq:run") ? 1.25f : 1);
             float fit = e.fit * score * (e.id == "lift" && Own("eq:lift") ? 1.25f : 1) * (e.id == "box" && Own("eq:box") ? 1.25f : 1) * (Own("eq:watch") ? 1.1f : 1);
-            Lf.weight = Mathf.Max(0, Lf.weight - burn); Lf.fit = Mathf.Min(100, Lf.fit + fit * (1 - Lf.fit / 140)); Lf.hunger = Mathf.Max(0, Lf.hunger - e.hunger * (Own("eq:shaker") ? .7f : 1)); Lf.hp = Mathf.Min(100, Lf.hp + 2 * score);
-            wkResult = "<b>" + (score > .85f ? "Great workout!" : score > .5f ? "Good effort" : "Light session") + "</b>\nWeight −" + burn.ToString("0.0") + " · Fitness +" + fit.ToString("0.0") + " · you feel hungrier";
+            Lf.weight = Mathf.Max(0, Lf.weight - burn); Lf.fit = Mathf.Min(100, Lf.fit + fit * (1 - Lf.fit / 140)); float str = fit * (e.id == "lift" || e.id == "box" ? 1.3f : .35f); Lf.strength = Mathf.Min(100, Lf.strength + str * (1 - Lf.strength / 140)); Lf.hunger = Mathf.Max(0, Lf.hunger - e.hunger * (Own("eq:shaker") ? .7f : 1)); Lf.hp = Mathf.Min(100, Lf.hp + 2 * score);
+            wkResult = "<b>" + (score > .85f ? "Great workout!" : score > .5f ? "Good effort" : "Light session") + "</b>\nWeight −" + burn.ToString("0.0") + " · Fitness +" + fit.ToString("0.0") + " · Strength +" + str.ToString("0.0") + " · you feel hungrier";
             dirty = true;
         }
 

@@ -372,6 +372,51 @@ namespace Khaleej
                 if (ch) r.sharedMaterials = ms;
             }
         }
+        // ---------------- photo-scanned surfaces for props and activity scenery ----------------
+        static readonly Dictionary<string, Material> surfaces = new Dictionary<string, Material>();
+        static Shader buildSh; static bool buildShTried;
+        /// A world-space (triplanar) photo-scanned surface tinted with colour c, on the BuildingPBR shader with one
+        /// material in all three slots: "coral" (coral-stone fort wall), "metal" (tread plate), "wood" (planks),
+        /// "plaster", "stone" or "concrete". Scale-free, so it works on stretched primitives. Falls back to Solid.
+        public static Material Surface(Color c, string kind)
+        {
+            string key = kind + ColorUtility.ToHtmlStringRGB(c);
+            if (surfaces.TryGetValue(key, out var m) && m) return m;
+            if (!buildShTried) { buildShTried = true; buildSh = Resources.Load<Shader>("Shaders/BuildingPBR"); if (buildSh != null && !buildSh.isSupported) buildSh = null; }
+            string a, n; Vector4 mean; float tile, det; float grime = 1;
+            switch (kind)
+            {
+                case "coral": a = "act_coral_a"; n = "act_coral_n"; mean = new Vector4(.3555f, .3054f, .2174f); tile = 2.6f; det = .85f; break;
+                case "metal": a = "act_metal_a"; n = "act_metal_n"; mean = new Vector4(.0494f, .0339f, .0125f); tile = 1.1f; det = .35f; grime = .3f; break;
+                case "wood": a = "act_wood_a"; n = "act_wood_n"; mean = new Vector4(.4213f, .1247f, .0039f); tile = 1.6f; det = .55f; grime = .5f; break;
+                case "stone": a = "pbr_stone_a"; n = "pbr_stone_n"; mean = new Vector4(.37f, .29f, .16f); tile = 2.2f; det = .6f; break;
+                case "concrete": a = "pbr_concrete_a"; n = "pbr_concrete_n"; mean = new Vector4(.44f, .43f, .39f); tile = 3; det = .6f; break;
+                default: a = "pbr_plaster_a"; n = "pbr_plaster_n"; mean = new Vector4(.84f, .83f, .76f); tile = 2.5f; det = .6f; break;
+            }
+            var ta = Resources.Load<Texture2D>("World/pbr/" + a); var tn = Resources.Load<Texture2D>("World/pbr/" + n);
+            if (buildSh == null || ta == null) return surfaces[key] = Solid(c);
+            m = new Material(buildSh) { name = "Surface " + key };
+            foreach (var slot in new[] { "_PlasterA", "_StoneA", "_ConcA" }) m.SetTexture(slot, ta);
+            if (tn != null) foreach (var slot in new[] { "_PlasterN", "_StoneN", "_ConcN" }) m.SetTexture(slot, tn);
+            foreach (var mv in new[] { "_MeanPlaster", "_MeanStone", "_MeanConc" }) m.SetVector(mv, mean);
+            m.SetVector("_Tiles", new Vector4(tile, tile, tile, tile)); m.SetVector("_Detail", new Vector4(det, det, det, .9f));
+            m.SetVector("_Grime", new Vector4(1.2f * grime, .3f * grime, .12f * grime, 120)); m.SetColor("_BaseColor", c);
+            return surfaces[key] = m;
+        }
+        /// A flat ground surface: scanned sand (with mud and rock patches) or asphalt, tinted, on GroundPBR. For the top
+        /// faces of track beds, aprons and service roads; sampled in world space, so any size of quad or box works.
+        public static Material Floor(Color c, bool asphalt = false)
+        {
+            string key = (asphalt ? "asph" : "sand") + ColorUtility.ToHtmlStringRGB(c);
+            if (surfaces.TryGetValue(key, out var m) && m) return m;
+            if (!pbrTried) GroundPBR(Texture2D.whiteTexture, Solid(Color.white));   // makes pbrBase if it can
+            if (pbrBase == null) return surfaces[key] = Solid(c);
+            var bm = new Texture2D(1, 1, TextureFormat.RGBA32, false); bm.SetPixel(0, 0, new Color(c.r, c.g, c.b, 1)); bm.Apply();
+            var ty = new Texture2D(1, 1, TextureFormat.RGBA32, false, true); ty.SetPixel(0, 0, asphalt ? new Color(0, 0, 1, 0) : new Color(1, 0, 0, 0)); ty.Apply();
+            m = new Material(pbrBase) { name = "Floor " + key }; m.SetTexture("_BaseMap", bm); m.SetTexture("_TypeMap", ty);
+            return surfaces[key] = m;
+        }
+
         /// Plain lit colour (cached per colour).
         public static Material Solid(Color c)
         {

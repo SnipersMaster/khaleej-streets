@@ -44,6 +44,19 @@ namespace Khaleej
             { "Salalah", (new[] { "Al Haffa", "Al Dahariz", "Al Hisn", "Raysut" }, new[] { "Al Saada", "Awqad", "Al Wadi", "New Salalah", "Al Qouf" }) },
         };
 
+        /// Stand-ins: a district with no landmark of its own name, and the landmark that marks it.
+        static readonly Dictionary<string, string> Stand = new Dictionary<string, string>
+        {
+            { "Old Muscat", "Al Jalali Fort" }, { "Qurum", "Royal Opera House Muscat" },
+        };
+        static string Norm(string s) => s.ToLowerInvariant().Replace("muttrah", "mutrah").Replace("'", "");
+        static Vector2? Anchor(string district)
+        {
+            var W = GameData.W; string key = Stand.TryGetValue(district, out var s) ? Norm(s) : Norm(district);
+            foreach (var l in W.landmarks) { string ln = Norm(l.n); if (ln == key || ln.StartsWith(key + " ") || ln.EndsWith(" " + key)) return new Vector2(l.x, l.z); }
+            return null;
+        }
+
         public static List<D> All
         {
             get
@@ -68,11 +81,21 @@ namespace Khaleej
                             cells.Add((new Vector2(sx / land * World.TS, sy / land * World.TS), sea));
                         }
                     cells.Sort((a, b) => b.sea.CompareTo(a.sea));
+                    // names with a landmark of that name (or a known stand-in) go on that landmark, so the label sits where
+                    // the place really is in the game; the rest are spread over the city's cells as before, away from them
+                    var placed = new List<Vector2>(); var coast = new List<string>(nm.coast); var inland = new List<string>(nm.inland);
+                    var allNames = new List<string>(nm.coast); allNames.AddRange(nm.inland);
+                    foreach (var n in allNames)
+                    {
+                        var at = Anchor(n); if (!at.HasValue) continue;
+                        list.Add(new D { n = n, p = at.Value, city = ci }); placed.Add(at.Value); coast.Remove(n); inland.Remove(n);
+                    }
                     int ic = 0, ii = 0;
                     for (int k = 0; k < cells.Count; k++)
                     {
-                        string n = cells[k].sea > 4 && ic < nm.coast.Length ? nm.coast[ic++] : ii < nm.inland.Length ? nm.inland[ii++] : ic < nm.coast.Length ? nm.coast[ic++] : null;
-                        if (n != null) list.Add(new D { n = n, p = cells[k].p, city = ci });
+                        var cp = cells[k].p; if (placed.Exists(q => (q - cp).magnitude < 140)) continue;
+                        string n = cells[k].sea > 4 && ic < coast.Count ? coast[ic++] : ii < inland.Count ? inland[ii++] : ic < coast.Count ? coast[ic++] : null;
+                        if (n != null) { list.Add(new D { n = n, p = cp, city = ci }); placed.Add(cp); }
                     }
                 }
                 return list;
@@ -140,6 +163,9 @@ namespace Khaleej
         void PinAt(float x, float z, string kind, string name, float size)
         {
             var lp = Local(x, z); if (!OnMap(lp, 20)) return;
+            // no pin stacked on top of another: where places crowd together (Mutrah's souq, fort, corniche and cable
+            // car are a short walk apart) the first, more important pin shows and the rest wait until you zoom in
+            for (int i = 0; i < hits.Count; i++) if ((hits[i].local - lp).sqrMagnitude < size * size * .5f) return;
             Image d;
             if (pinN < pins.Count) d = pins[pinN];
             else { var r = UIKit.R(pinLayer, "pin", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, 0), Vector2.zero, Vector2.zero); d = UIKit.Img(r, Color.white, null); d.raycastTarget = false; pins.Add(d); }
@@ -189,6 +215,8 @@ namespace Khaleej
 
             // ---- pins: the important ones from far out, everything once you zoom in ----
             pinN = 0; hits.Clear(); bool all = zoom >= 2.2f; float ps = zoom < 2.2f ? 16 : zoom < 5 ? 22 : 28;
+            // homes first so no other pin hides them; your own home shows even zoomed right out. The pin is the house door.
+            if (Catalog.Shops?.mans != null) foreach (var h in Catalog.Shops.mans) { bool own = g.shops.Owned(h); if (own || all) PinAt(h.x, h.z, "home", (own ? "Your home · " : "Home for sale · ") + h.name + " · " + h.city, ps * (own ? 1.15f : 1)); }
             foreach (var l in W.landmarks) PinAt(l.x, l.z, g.found.Contains(l.n) ? "landmark_found" : "landmark", l.n, ps * (all ? 1 : .85f));
             foreach (var h in Content.Life.hosp) PinAt(h.x, h.z, "hospital", "Hospital · " + (h.city ?? World.NearestCity(h.x, h.z)), ps);
             foreach (var st in StreetFurniture.Stations) PinAt(st.x, st.y, "fuel", "Fuel station · " + World.NearestCity(st.x, st.y), ps);
@@ -196,7 +224,7 @@ namespace Khaleej
             if (Catalog.Shops?.qanas != null) foreach (var q in Catalog.Shops.qanas) PinAt(q.x, q.z, "qanas", "Al Qanas · sporting arms · " + q.city, ps);
             if (all)
             {
-                foreach (var sh in W.shops) if (sh.type != "food" && sh.type != "activity" && sh.type != "hospital") PinAt(sh.x, sh.z, sh.type, ShopName(sh, g), ps);
+                foreach (var sh in W.shops) if (sh.type != "food" && sh.type != "activity" && sh.type != "hospital" && sh.type != "home") PinAt(sh.x, sh.z, sh.type, ShopName(sh, g), ps);
                 foreach (var f in Content.Life.food) PinAt(f.x, f.z, Content.Food.ContainsKey(f.k) ? f.k : "coffee", Content.Food.TryGetValue(f.k, out var F) ? F.n : "Café", ps);
             }
             for (int i = pinN; i < pins.Count; i++) if (pins[i].gameObject.activeSelf) pins[i].gameObject.SetActive(false);

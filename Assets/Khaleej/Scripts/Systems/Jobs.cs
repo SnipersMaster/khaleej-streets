@@ -371,6 +371,7 @@ namespace Khaleej
         public void Run(float dt)
         {
             var m = mission; if (m == null) return;
+            if (G.activities.Busy) return;     // the job (and its clock) waits while you're in an activity
             { var s0 = m.stages[m.i]; if (s0.k == "chase" && m.suspect != null) s0.t = new Place(m.suspect.x, m.suspect.z, "the suspect", ""); }
             var st = m.stages[m.i]; var tg = Cam; var car = G.playerCar; float sp = car != null ? car.Speed : 99, d = Rng.Dist(st.t.x, st.t.z, tg.x, tg.y);
             m.t = st.t;

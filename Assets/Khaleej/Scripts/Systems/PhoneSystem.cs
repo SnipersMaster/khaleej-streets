@@ -44,8 +44,12 @@ namespace Khaleej
         public int Unread { get { int n = 0; foreach (var v in unread.Values) n += v; return n; } }
         public int MissedUnseen { get { int n = 0; foreach (var c in calls) if (c.missed && !c.seen) n++; return n; } }
 
+        // held back while an activity is under way, delivered a few seconds after it ends
+        readonly List<(string cid, Msg m)> heldMsgs = new List<(string, Msg)>();
+        (string cid, Mission offer, float t)? heldRing; float resumeAt; bool wasBusy;
         public void PushMsg(string cid, Msg m)
         {
+            if (m.from == "them" && G.activities != null && G.activities.Busy) { heldMsgs.Add((cid, m)); return; }
             m.at = Clock;
             if (!chats.TryGetValue(cid, out var L)) { L = new List<Msg>(); chats[cid] = L; }
             L.Add(m);
@@ -146,6 +150,22 @@ namespace Khaleej
         {
             if (G.day.tod < lastTod) dayN++; lastTod = G.day.tod;
             if (!welcomed && G.tSec > 4) { welcomed = true; PushMsg("majid", new Msg { from = "them", text = "Ahlan cousin! Welcome to the Gulf. Keep your phone close, people will message you on Mirsal when they need a driver." }); nextEvent = G.tSec + 14; }
+            // an activity holds calls, messages and new offers; open offers don't expire meanwhile
+            bool busy = G.activities.Busy;
+            if (busy)
+            {
+                if (ringing != null && inCall == null) { heldRing = ringing; ringing = null; changed?.Invoke(); }
+                nextEvent = Mathf.Max(nextEvent, G.tSec + 12);
+                foreach (var L in chats.Values) foreach (var m in L) if (m.offer != null && m.offer.state == "open") m.offer.exp += dt;
+                if (heldRing != null) heldRing.Value.offer.exp += dt;
+                wasBusy = true;
+            }
+            else if (wasBusy) { wasBusy = false; resumeAt = G.tSec + 3; }
+            if (!busy && G.tSec >= resumeAt)
+            {
+                if (heldRing != null && ringing == null && inCall == null) { var h = heldRing.Value; heldRing = null; ringing = (h.cid, h.offer, G.tSec); changed?.Invoke(); }
+                if (heldMsgs.Count > 0) { var hm = heldMsgs[0]; heldMsgs.RemoveAt(0); PushMsg(hm.cid, hm.m); resumeAt = G.tSec + 1.2f; }   // one at a time
+            }
             if (ringing != null && G.tSec - ringing.Value.t > 14) MissCall();
             if (welcomed && G.jobs.mission == null && ringing == null && inCall == null && G.lockT <= 0 && G.tSec > nextEvent)
             {

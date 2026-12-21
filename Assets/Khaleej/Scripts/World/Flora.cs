@@ -78,7 +78,7 @@ namespace Khaleej
                 int k = (int)(double)p[i]; float x = (float)(double)p[i + 1], z = (float)(double)p[i + 2], a = (float)(double)p[i + 3], s = (float)(double)p[i + 4];
                 if (k < 0 || k >= kinds.Length) continue;
                 float r = kinds[k].r * Mathf.Max(.6f, s);
-                if (World.PointBlocked(x, z, r) || Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || ShootingRange.InLane(x, z)) { skipped++; continue; }
+                if (World.PointBlocked(x, z, r) || Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || Activities.Reserved(x, z)) { skipped++; continue; }
                 World.AddCircle(x, z, r);
                 int key = Key(x, z);
                 if (!cells.TryGetValue(key, out var c)) cells[key] = c = new Cell();
@@ -89,7 +89,7 @@ namespace Khaleej
                 for (int i = 0; i + 3 < g.Count; i += 4)
                 {
                     int t = (int)(double)g[i]; float x = (float)(double)g[i + 1], z = (float)(double)g[i + 2], r = (float)(double)g[i + 3];
-                    if (Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || ShootingRange.InLane(x, z) || (t != 0 && World.PointBlocked(x, z, 1.2f))) continue;
+                    if (Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || Activities.Reserved(x, z) || (t != 0 && World.PointBlocked(x, z, 1.2f))) continue;
                     int key = Key(x, z);
                     if (!cells.TryGetValue(key, out var c)) cells[key] = c = new Cell();
                     (c.graw ??= new List<(int, float, float, float)>()).Add((t, x, z, r)); ng++;

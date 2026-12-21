@@ -13,7 +13,8 @@ namespace Khaleej
         GameObject meshGo; Mesh mesh;
         static int[] prev; static int[] queue;
 
-        public Vector2? Target(GameManager g) => g.jobs.mission != null ? g.jobs.mission.t.P : g.waypoint;
+        // during an activity a job's route is hidden (the job waits); only a route the activity sets itself shows
+        public Vector2? Target(GameManager g) => g.jobs.mission != null && !g.activities.Busy ? g.jobs.mission.t.P : g.waypoint;
 
         public static Vector2Int RoadTileOf(float x, float z) { var r = World.NearestRoad(x, z); return new Vector2Int(Mathf.FloorToInt(r.x / World.TS), Mathf.FloorToInt(r.y / World.TS)); }
 

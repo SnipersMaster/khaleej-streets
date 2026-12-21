@@ -21,7 +21,7 @@ namespace Khaleej
             cd -= dt; guardT -= dt;
             bool can = free && Combat.Held == null && g.playerCar == null && !PoliceOps.Cuffing && g.knockT <= 0 && !g.phone.open && !Sitting.On;
             if (can && GameInput.Held(Btn.Aim)) guardT = .15f;
-            if (can && (GameInput.Down(Btn.Fire) || BenchPunch) && cd <= 0 && PunchK <= 0) { BenchPunch = false; PunchK = .001f; hitDone = false; Hand = 1 - Hand; cd = .42f; AudioFx.Note(1, 300, 160, .08f, .12f); }
+            if (can && (GameInput.FireTap || BenchPunch) && cd <= 0 && PunchK <= 0) { BenchPunch = false; PunchK = .001f; hitDone = false; Hand = 1 - Hand; cd = .42f; AudioFx.Note(1, 300, 160, .08f, .12f); }
             if (PunchK > 0)
             {
                 PunchK += dt / .36f;
@@ -61,7 +61,11 @@ namespace Khaleej
 
         static void Hit(GameManager g, Ped p, float fx, float fz)
         {
-            p.fists--; p.flinch = 1; if (!World.PointBlocked(p.x + fx * .35f, p.z + fz * .35f, .25f)) { p.x += fx * .35f; p.z += fz * .35f; }   // knocked back, but never into a wall AudioFx.Note(1, 220, 90, .1f, .45f); g.Shake(.12f);
+            // a strong hero sometimes lands a heavy punch that counts double; every punch that lands builds a little strength
+            bool heavy = Random.value < g.life.strength / 200f;
+            p.fists -= heavy ? 2 : 1; p.flinch = 1; g.life.strength = Mathf.Min(100, g.life.strength + .15f * (1 - g.life.strength / 140));
+            if (!World.PointBlocked(p.x + fx * .35f, p.z + fz * .35f, .25f)) { p.x += fx * .35f; p.z += fz * .35f; }   // knocked back, but never into a wall
+            AudioFx.Note(1, heavy ? 160 : 220, 90, .1f, heavy ? .6f : .45f); g.Shake(heavy ? .22f : .12f);
             Fx.Puff(p.x, g.player.ey + 1.4f, p.z, new Color(.9f, .85f, .8f, .5f), .03f, .1f, .2f);
             if (p.goal != null) { if (p.mate != null) Routines.Clear(p.mate); Routines.Clear(p); }
             Last = "person " + p.kind + " (" + p.fists + " left)";

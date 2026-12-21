@@ -22,6 +22,19 @@ namespace Khaleej
         public Car car; public Tier tier; public Dest dest; public int fare; public string stage; public bool Riding;
         List<Vector2> path; int pi; public float len, done; float t, wt, stuck; Vector2? prevWp;
         public Dest sel;   // destination picked in the app, waiting for a ride choice
+        /// Places sent from Explore (not visited yet): each stays until you ride there.
+        public readonly List<Dest> sent = new List<Dest>();
+        public void Send(string n, float x, float z)
+        {
+            if (!sent.Exists(s => s.n == n)) sent.Insert(0, new Dest { n = n, sub = "Sent from Explore", x = x, z = z, ic = "pin" });
+            sel = new Dest { n = n, sub = "Sent from Explore", x = x, z = z, ic = "pin", d = Rng.Dist(x, z, G.Focus.x, G.Focus.y) };
+        }
+        public string[] SentSave() => sent.ConvertAll(s => s.n + "|" + s.x.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + s.z.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        public void SentLoad(string[] a)
+        {
+            sent.Clear(); if (a == null) return;
+            foreach (var s in a) { var p = s.Split('|'); if (p.Length == 3 && float.TryParse(p[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) && float.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z)) sent.Add(new Dest { n = p[0], sub = "Sent from Explore", x = x, z = z, ic = "pin" }); }
+        }
         GameManager G => GameManager.I;
         public bool Active => car != null;
 
@@ -30,10 +43,13 @@ namespace Khaleej
         {
             var p = G.Focus; var o = new List<Dest>();
             void D(string n, string sub, float x, float z, string ic) => o.Add(new Dest { n = n, sub = sub, x = x, z = z, ic = ic, d = Rng.Dist(x, z, p.x, p.y) });
-            if (G.waypoint.HasValue) D("Your map pin", "Marked on the map", G.waypoint.Value.x, G.waypoint.Value.y, "pin");
+            // Taws'eel only knows places you have been to: your homes, cities you have visited, landmarks you have
+            // discovered and activities you have reached. Explore can send any other place here ("pin": one trip each).
+            foreach (var s in sent) D(s.n, "Sent from Explore", s.x, s.z, "pin");
             foreach (var h in Catalog.Shops.mans) if (G.homes.Exists(q => q.city == h.city)) D(h.name, "Home · " + h.city, h.x, h.z, "home");
-            foreach (var c in GameData.W.cities) D(c.n, "City centre", (c.x0 + c.x1) / 2f * World.TS, (c.y0 + c.y1) / 2f * World.TS, "city");
-            foreach (var l in GameData.W.landmarks) { int ci = World.CityAt(l.x, l.z); D(l.n, ci >= 0 ? GameData.W.cities[ci].n : "Landmark", l.x, l.z, G.found.Contains(l.n) ? "star" : "sight"); }
+            for (int i = 0; i < GameData.W.cities.Length; i++) { var c = GameData.W.cities[i]; if (G.activities.visited.Contains("city@" + i)) D(c.n, "City centre", (c.x0 + c.x1) / 2f * World.TS, (c.y0 + c.y1) / 2f * World.TS, "city"); }
+            foreach (var l in GameData.W.landmarks) { if (!G.found.Contains(l.n)) continue; int ci = World.CityAt(l.x, l.z); D(l.n, ci >= 0 ? GameData.W.cities[ci].n : "Landmark", l.x, l.z, "star"); }
+            foreach (var a in G.activities.Points) { if (!G.activities.Visited(a)) continue; int ci = World.CityAt(a.x, a.z); D(a.n, "Activity · " + (ci >= 0 ? GameData.W.cities[ci].n : World.NearestCity(a.x, a.z)), a.x, a.z, "act"); }
             return o;
         }
         public static Route MakeRoute(float ax, float az, float bx, float bz)
@@ -62,7 +78,7 @@ namespace Khaleej
             car = G.traffic.Spawn(T.type, e.x, e.y, a0, Driver.None, col);
             if (car == null) { G.Toast("No drivers available", "Try again in a moment"); return; }
             car.keep = true; car.locked = false; car.parked = false; car.spd = 0; car.vx = car.vz = 0;
-            tier = T; dest = d; fare = f; path = r.pts; pi = path.Count - 1; len = r.len; done = r.len; t = 0; stuck = 0; prevWp = G.waypoint; sel = null;
+            sent.RemoveAll(s => s.n == d.n); tier = T; dest = d; fare = f; path = r.pts; pi = path.Count - 1; len = r.len; done = r.len; t = 0; stuck = 0; prevWp = G.waypoint; sel = null;
             stage = "ride"; Riding = true;
             float mins = 3 + r.len / T.cruise / 60f;                                   // pickup plus the drive at the tier's cruising speed
             G.day.tod = (G.day.tod + mins / 1440f) % 1;

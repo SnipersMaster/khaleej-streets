@@ -1,10 +1,12 @@
-// Desert shooting range (ميدان الرماية): a sporting range outside Dubai with three stages, shot from
+// Desert shooting range (ميدان الرماية): a sporting range in the desert near Nakhal (Al Batinah) with three stages, shot from
 // the bench in first person.
 //   1. Precision: 10 rounds at a 25 m bullseye, scored 1 to 10 per shot.
 //   2. Steel plates: knock down 6 plates from 12 to 33 m against the clock; misses cost points.
 //   3. Skeet: 10 clay targets thrown from the trap houses, 2 shells each.
 // The aim sways with your breathing (hold Shift / Steady to hold your breath), every shot kicks,
 // and the rifle reloads after 5 rounds. Medals pay out by total score.
+// Head-to-head: a precision duel against Abu Fahad, a range regular, for a bet. You take turns, one shot each,
+// 10 rounds apiece at the 25 m bullseye in the same wind; the higher total takes the pot.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,9 +18,13 @@ namespace Khaleej
         class Plate { public Transform t; public Vector3 p; public bool down; public float fall; }
         class Clay { public Transform t; public Vector3 p, v; public bool hit, gone; public int shells = 2; }
 
+        public int shotsTaken => shots;
+        public bool H2H; public int rival, rivalShots; float rivalT; public const int Bet = 200;
         public bool Active, Done, Finished; public int score, stage = -1; public int[] stageScore = new int[3];
         public static readonly string[] StageNames = { "Precision", "Steel plates", "Skeet" };
         Transform root, board, gun, gunR, gunS; Vector3 eye, fwd0, right0; float y0, baseYaw;
+        /// Stage 1 crosswind: -1..1 (left..right), shown by the flag half-way down the lane; it drifts the shot.
+        float wind; Transform flag, flagCloth;
         WStats sR, sS; bool ownR, ownS, pistol; string nameR, nameS;     // the weapons on the bench (Al Qanas or rental)
         WStats S => stage == 2 ? sS : sR;
         float yaw, pitch, breath = 1, recoil, shotCD, reloadT, stageT, introT, swayX, swayY;
@@ -53,14 +59,19 @@ namespace Khaleej
         static float LaneAngle(float gx, float gz)
         {
             if (!float.IsNaN(laneA)) return laneA;
-            float best = -1, ba = 0;
+            // score each of 8 directions over the whole footprint (hall, lane and side berms, 28 m wide), not just the
+            // centre line: on the rebuilt map the old test picked a lane whose side berms sat on a road
+            float best = float.MinValue, ba = 0;
             for (int k = 0; k < 8; k++)
             {
-                float a = k * Mathf.PI / 4, clear = 0;
-                for (float d = 4; d <= 70; d += 3) { float x = gx + Mathf.Cos(a) * d, z = gz + Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA || World.PointBlocked(x, z, 2)) break; clear = d; }
-                // the hall sits behind the firing line: keep it off roads and out of the sea
-                for (float d = 1; d <= 7; d += 2) { float x = gx - Mathf.Cos(a) * d, z = gz - Mathf.Sin(a) * d; int t = World.TAt(x, z); if (t == World.ROAD || t == World.SEA) clear -= 25; }
-                if (clear > best) { best = clear; ba = a; }
+                float a = k * Mathf.PI / 4, c = Mathf.Cos(a), s = Mathf.Sin(a), score = 0;
+                for (float al = -8; al <= 70; al += 3)
+                    for (float sd = -14; sd <= 14; sd += 3)
+                    {
+                        float x = gx + al * c - sd * s, z = gz + al * s + sd * c; int t = World.TAt(x, z);
+                        if (t == World.ROAD || t == World.SEA) score -= 3; else if (World.PointBlocked(x, z, .5f)) score -= 1;
+                    }
+                if (score > best) { best = score; ba = a; }
             }
             return laneA = ba;
         }
@@ -83,8 +94,9 @@ namespace Khaleej
             eye = gpos + Vector3.up * 1.55f + fwd0 * .4f;
         }
 
-        public void Begin(float gx, float gz)
+        public void Begin(float gx, float gz, bool h2h = false)
         {
+            H2H = h2h; rival = 0; rivalShots = 0; rivalT = 0;
             Scenery(gx, gz); Lay(gx, gz);
             root = new GameObject("ShootingRangeSession").transform;
             // the rifle in your hands
@@ -202,6 +214,7 @@ namespace Khaleej
             foreach (var p in plates) if (p.t) Object.Destroy(p.t.gameObject); plates.Clear();
             foreach (var c in clays) if (c.t) Object.Destroy(c.t.gameObject); clays.Clear();
             if (board) { Object.Destroy(board.gameObject); board = null; }
+            if (flag) { Object.Destroy(flag.gameObject); Object.Destroy(flagCloth.gameObject); flag = flagCloth = null; wind = 0; }
             if (stage > 2) { Finished = true; Done = true; return; }
             gun = stage == 2 ? gunS : gunR;
             yaw = 0; pitch = stage == 2 ? 8 : 0; mag = stage == 2 ? sS.mag : sR.mag; reloadT = 0; shots = 0; introT = 2.2f; stageT = 0;
@@ -210,8 +223,12 @@ namespace Khaleej
                 if (Prop("target_stand", Flat(0, 25), Quaternion.LookRotation(-fwd0)) == null) At(Flat(0, 25) + Vector3.up * .6f, new Vector3(.08f, 1.2f, .08f), new Color(.4f, .3f, .2f));
                 board = GameObject.CreatePrimitive(PrimitiveType.Quad).transform; Object.Destroy(board.GetComponent<Collider>()); board.SetParent(root, false);
                 board.position = Flat(0, 25) + Vector3.up * 1.6f; board.rotation = Quaternion.LookRotation(fwd0); board.localScale = Vector3.one * 1.1f; board.GetComponent<Renderer>().sharedMaterial = BoardMat();
-                stageT = 70;
-                G.BigMsg("Stage 1 · Precision", "10 rounds at 25 m · hold " + (DeviceProfile.Touch ? "Steady" : "Shift") + " to hold your breath · " + (DeviceProfile.Touch ? "Fire" : "click / F") + " to shoot", 2);
+                stageT = H2H ? 150 : 70;
+                // a wind flag half-way down the lane: read it and aim into the wind
+                wind = Rng.MR(-1f, 1f); var fp = Flat(3.2f, 12);
+                flag = At(fp + Vector3.up * 1.6f, new Vector3(.05f, 3.2f, .05f), new Color(.55f, .55f, .58f), PrimitiveType.Cylinder);
+                flagCloth = At(fp + Vector3.up * 2.9f, new Vector3(.03f, .45f, 1), new Color(.95f, .3f, .1f));
+                G.BigMsg("Stage 1 · Precision", "10 rounds at 25 m · watch the wind flag and aim into the wind · hold " + (DeviceProfile.Touch ? "Steady" : "Shift") + " to hold your breath · " + (DeviceProfile.Touch ? "Fire" : "click / F") + " to shoot", 2);
             }
             else if (stage == 1)
             {
@@ -248,11 +265,11 @@ namespace Khaleej
                 if (stage < 0 || stage > 2) return null;
                 int b = Mathf.RoundToInt(breath * 6);
                 string br = "<color=#7fd1ff>" + new string('■', b) + "</color><color=#ffffff40>" + new string('■', 6 - b) + "</color>";
-                string info = stage == 0 ? "shot " + shots + "/10 · " + stageScore[0] + " pts" :
+                string info = stage == 0 ? (H2H ? "you " + stageScore[0] + " · Abu Fahad " + rival + " · " + (rivalT > 0 ? "<color=#ffd34d>his turn</color>" : "your shot " + Mathf.Min(10, shots + 1) + "/10") + " · wind " : "shot " + shots + "/10 · " + stageScore[0] + " pts · wind ") + (wind < -.08f ? "← " : wind > .08f ? "→ " : "") + Mathf.RoundToInt(Mathf.Abs(wind) * 14) + " km/h" :
                               stage == 1 ? "plates " + CountDown() + "/6 · " + Mathf.CeilToInt(Mathf.Max(0, stageT)) + " s" :
                               "clay " + Mathf.Min(10, clayN) + "/10 · hits " + clayHits;
                 string ammo = reloadT > 0 ? "<color=#ffd34d>reloading…</color>" : (stage == 2 ? "shells " : "rounds ") + mag;
-                return "<b>🎯 " + StageNames[stage] + "</b> · " + (stage == 2 ? nameS : nameR) + " · " + info + " · " + ammo + " · breath " + br + " · total " + score + (lastMsgT > 0 ? " · " + lastMsg : "");
+                return "<b>🎯 " + (H2H ? "Duel with Abu Fahad" : StageNames[stage]) + "</b> · " + (stage == 2 ? nameS : nameR) + " · " + info + " · " + ammo + " · breath " + br + " · total " + score + (lastMsgT > 0 ? " · " + lastMsg : "");
             }
         }
         int CountDown() { int n = 0; foreach (var p in plates) if (p.down) n++; return n; }
@@ -287,6 +304,17 @@ namespace Khaleej
 
             if (stage == 0)
             {
+                // the wind shifts a little; the flag streams out with it and flutters
+                wind = Mathf.Clamp(wind + (Mathf.PerlinNoise(Time.time * .15f, 9.3f) - .5f) * dt * .4f, -1, 1);
+                if (flagCloth)
+                {
+                    float sg = wind < 0 ? -1 : 1, len = .25f + Mathf.Abs(wind) * .9f, droop = (1 - Mathf.Abs(wind)) * 55;
+                    var top = flag.position + Vector3.up * 1.5f;
+                    var dir = Quaternion.AngleAxis(Mathf.Sin(Time.time * (6 + Mathf.Abs(wind) * 8)) * 6, Vector3.up) * (right0 * sg * Mathf.Cos(droop * Mathf.Deg2Rad) - Vector3.up * Mathf.Sin(droop * Mathf.Deg2Rad));
+                    flagCloth.position = top + dir * (len / 2) - Vector3.up * .22f; flagCloth.rotation = Quaternion.LookRotation(dir); flagCloth.localScale = new Vector3(.03f, .45f, len);
+                }
+                if (H2H && rivalT > 0) { rivalT -= dt; if (rivalT <= 0) RivalShot(); }
+                if (H2H) { stageT -= dt; if (shots >= 10 && rivalShots >= 10 && rivalT <= 0 && shotCD <= 0) { Finished = true; Done = true; return; } if (stageT <= 0) { Finished = true; Done = true; return; } return; }
                 stageT -= dt; if (shots >= 10 && shotCD <= 0) { EndStage(stageScore[0], "Precision: " + stageScore[0] + "/100"); return; }
                 if (stageT <= 0) { EndStage(stageScore[0], "Out of time · " + stageScore[0] + "/100"); return; }
             }
@@ -321,6 +349,16 @@ namespace Khaleej
             }
         }
 
+        /// Abu Fahad's shot: a steady shooter (about 8 a shot), a little worse in a strong wind.
+        void RivalShot()
+        {
+            float g = 0; for (int i = 0; i < 4; i++) g += Random.value; g = (g - 2) * 1.7f;   // roughly normal
+            int pts = Mathf.Clamp(Mathf.RoundToInt(8.3f + g - Mathf.Abs(wind) * 1.4f), 2, 10);
+            rival += pts; rivalShots++; AudioFx.Shot(false);
+            if (board) { float r = Mathf.Clamp01((10 - pts + Random.value * .9f) / 10f); var e = Random.insideUnitCircle.normalized * r * .5f * board.localScale.x; Hole(board.position + right0 * e.x + Vector3.up * e.y - fwd0 * .01f, pts > 0); }
+            Msg("Abu Fahad: " + pts + (pts == 10 ? " · bullseye" : ""));
+        }
+
         void EndStage(int add, string msg)
         {
             score = stageScore[0] + stageScore[1] + stageScore[2];
@@ -337,10 +375,12 @@ namespace Khaleej
             if (shotCD > 0 || reloadT > 0) return;
             if (mag <= 0) { if (stage != 2) reloadT = S.reload; return; }
             if (stage == 0 && shots >= 10) return;
+            if (H2H && (rivalT > 0 || rivalShots < shots)) { Msg("Abu Fahad's turn"); return; }
             mag--; shots++; shotCD = S.cd; recoil = S.recoil;
             G.Shake(.12f); AudioFx.Shot(stage == 2);
             var cam = Camera.main; var o = cam.transform.position; var d = cam.transform.forward;
             if (S.spread > 0) { var e = Random.insideUnitCircle * S.spread; d = Quaternion.AngleAxis(e.x, cam.transform.up) * Quaternion.AngleAxis(e.y, cam.transform.right) * d; }   // the weapon's own spread
+            if (stage == 0) d = Quaternion.AngleAxis(wind * .4f, Vector3.up) * d;   // crosswind drift: up to ~17 cm at 25 m
             var muzzle = gun ? gun.TransformPoint(new Vector3(0, 0, .5f)) : o + d; var mg = Coords.G(muzzle); Fx.Puff(mg.x, muzzle.y, mg.y, new Color(1, .85f, .5f), .08f, .3f, .15f);
 
             if (stage == 0 && board)
@@ -353,6 +393,7 @@ namespace Khaleej
                     int pts = r > 1 ? 0 : 10 - Mathf.Min(9, Mathf.FloorToInt(r * 10));
                     stageScore[0] += pts; score = stageScore[0] + stageScore[1] + stageScore[2];
                     Hole(hit, pts > 0); Msg(pts == 10 ? "<color=#ffd34d>Bullseye! 10</color>" : pts > 0 ? pts.ToString() : "Miss");
+                    if (H2H) rivalT = 1.6f;                       // his turn
                 }
             }
             else if (stage == 1)
