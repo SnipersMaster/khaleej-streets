@@ -36,7 +36,11 @@ namespace Khaleej
             urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (urp != null) { origScale = urp.renderScale; origShadow = urp.shadowDistance; origMsaa = urp.msaaSampleCount; }
             ApplyQuality();
-            Application.targetFrameRate = Touch ? 60 : -1;
+            // PC too: capped at 60 and synced to the screen. Uncapped, the graphics card and processor run flat out every
+            // second of play (hundreds of frames a second in light areas), which heats the whole machine and can hang it.
+            Application.targetFrameRate = 60; if (!Touch) QualitySettings.vSyncCount = 1;
+            // ordinary log lines without a stack trace each (the world streamer writes hundreds; each trace costs time and memory)
+            Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
         }
 

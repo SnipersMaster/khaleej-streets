@@ -91,6 +91,7 @@ namespace Khaleej
         {
             if (touchDown[(int)Btn.Fire]) return true;
             if (DeviceProfile.Touch) return false;
+            if (GameManager.MouseLook) return MouseClick;        // pointer captured: the mouse looks without a button, so a click is always a shot
             if (MouseClick && !OverUi) { tapT = 0; tapMove = 0; return false; }
             if (tapT < 0) return false;
             tapT += Time.unscaledDeltaTime; tapMove += MouseDelta.magnitude;
@@ -220,6 +221,7 @@ namespace Khaleej
                 case KeyCode.LeftArrow: return Key.LeftArrow; case KeyCode.RightArrow: return Key.RightArrow;
                 case KeyCode.Space: return Key.Space; case KeyCode.Return: return Key.Enter; case KeyCode.Escape: return Key.Escape;
                 case KeyCode.LeftShift: return Key.LeftShift; case KeyCode.RightShift: return Key.RightShift;
+                case KeyCode.LeftAlt: return Key.LeftAlt; case KeyCode.RightAlt: return Key.RightAlt;
             }
             return Key.None;
         }

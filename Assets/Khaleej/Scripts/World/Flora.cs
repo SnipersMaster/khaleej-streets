@@ -42,6 +42,7 @@ namespace Khaleej
         /// how far a model reaches from its origin (cell culling box): ships are long
         static float ExtOf(string k) => k == "tanker" ? 75f : k == "patrolboat" ? 32f : k == "cliff" ? 14f : k == "towercrane" ? 40f : 6f;
 
+        static readonly Dictionary<Material, Material> own = new Dictionary<Material, Material>();
         static Kind Load(string id)
         {
             var pf = Resources.Load<GameObject>(PathOf(id)); var kd = new Kind { id = id, r = RadiusOf(id) };
@@ -56,7 +57,10 @@ namespace Khaleej
                     for (int i = 0; i < mf.sharedMesh.subMeshCount && i < mats.Length; i++)
                     {
                         if (mats[i] == null) continue;
-                        var pm = Mats.Foliage(mats[i]); pm.enableInstancing = true;
+                        // our own copy with instancing on: the shared asset can be unloaded and reloaded (losing a flag set at
+                        // runtime), and then every RenderMeshInstanced call throws, every frame, and no plants are drawn
+                        var src = Mats.Foliage(mats[i]);
+                        if (!own.TryGetValue(src, out var pm) || !pm) { pm = new Material(src) { name = src.name + " (inst)", enableInstancing = true }; own[src] = pm; }
                         parts.Add(new Part { mesh = mf.sharedMesh, sub = i, mat = pm, local = inv * mr.transform.localToWorldMatrix });
                     }
                 }
@@ -269,6 +273,8 @@ namespace Khaleej
                         for (int i = 0; i < PP.Length; i++)
                         {
                             var p = kinds[k].parts[i];
+                            if (!p.mat || !p.mesh) continue;
+                            if (!p.mat.enableInstancing) p.mat.enableInstancing = true;
                             var rp = new RenderParams(p.mat) { shadowCastingMode = shadows, receiveShadows = true, worldBounds = b, layer = 0 };
                             Graphics.RenderMeshInstanced(rp, p.mesh, p.sub, PP[i]);
                         }

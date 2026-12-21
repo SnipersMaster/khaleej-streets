@@ -112,13 +112,17 @@ namespace Khaleej
             if (!onFoot) { have = false; return; }
             if (PoliceOps.Cuffing && Combat.Held == null) { Cuffed(g); return; }
             Stance(g, view);
-            var gun = Combat.Model; if (Combat.Held == null || !gun) { have = false; Fists(g, view); return; }
+            var gun = Combat.Model; if (Combat.Held == null || !gun) { have = false; float fdt = Mathf.Min(Time.deltaTime, .05f); Fists(g, view, fdt); Idle(g, view, fdt); return; }
+            idleT = 0; gestK = 0;
             float dt = Mathf.Min(Time.deltaTime, .05f);
             var cam = Camera.main.transform; bool pistol = Combat.Pistol;
             Vector3 up = Vector3.up, fwd = view.forward; fwd.y = 0; fwd.Normalize(); Vector3 right = Vector3.Cross(up, fwd).normalized;
             runK = Mathf.MoveTowards(runK, g.player.running && g.player.moving ? 1 : 0, dt * 4);
             fpK = fp ? 1 : 0;
             float aimK = Combat.AimK; Vector3 P = cam.position + cam.forward * 40;      // what the crosshair is on
+            // never through your own body: if what the crosshair is on is behind the hero (camera swung round in front
+            // of him) the gun points ahead instead of back at the camera; the body is already turning to face it
+            { var toP = P - view.position; toP.y = 0; if (Vector3.Dot(toP.normalized, fwd) < .25f) P = view.position + up * 1.45f + fwd * 40 + up * cam.forward.y * 40; }
 
             Vector3 pos; Quaternion rot;
             if (!fp)
@@ -287,28 +291,141 @@ namespace Khaleej
             }
         }
 
-        /// Unarmed: a guard (fists up) in a fight or when blocking, and the punches.
-        void Fists(GameManager g, Transform view)
+        /// Unarmed: a boxer's guard in a fight or when blocking (and for a moment after a punch), and the punches.
+        /// Side-on with the left shoulder forward, knees soft, chin tucked; fists at the cheekbones with the thumbs up and
+        /// elbows in; a punch drives straight out from the shoulder, the hips and shoulders turn into it and the fist
+        /// rotates palm-down at full stretch, then snaps back to the guard.
+        float guardK, sinceP = 9;
+        void Fists(GameManager g, Transform view, float dt)
         {
             float pkk = Brawl.PunchK; bool guard = Brawl.Guarding;
-            if (pkk <= 0 && !guard) { Report = "-"; return; }
+            sinceP = pkk > 0 ? 0 : sinceP + dt;
+            guardK = Mathf.MoveTowards(guardK, guard || pkk > 0 || sinceP < 1.4f ? 1 : 0, dt * (guard || pkk > 0 ? 7 : 2.5f));
+            if (guardK <= 0) { Report = "-"; return; }
+            float w = guardK * guardK * (3 - 2 * guardK);
             Vector3 up = Vector3.up, fwd = view.forward; fwd.y = 0; fwd.Normalize(); var right = Vector3.Cross(up, fwd).normalized;
+            // stance: left shoulder forward, a little crouch, chin down
+            if (R.spine) R.spine.rotation = Quaternion.AngleAxis(-16 * w, up) * R.spine.rotation;
+            if (R.spine1) R.spine1.rotation = Quaternion.AngleAxis(7 * w, right) * R.spine1.rotation;
+            if (R.neck) R.neck.rotation = Quaternion.AngleAxis(10 * w, right) * Quaternion.AngleAxis(12 * w, up) * R.neck.rotation;
+            if (!g.player.moving && R.hips && R.lUp && R.rUp && R.lLeg && R.rLeg)
+            {
+                R.lUp.rotation = Quaternion.AngleAxis(-16 * w, right) * R.lUp.rotation; R.lLeg.rotation = Quaternion.AngleAxis(24 * w, right) * R.lLeg.rotation;
+                R.rUp.rotation = Quaternion.AngleAxis(-12 * w, right) * R.rUp.rotation; R.rLeg.rotation = Quaternion.AngleAxis(20 * w, right) * R.rLeg.rotation;
+                R.hips.position -= up * .05f * w;
+                float bounce = Mathf.Sin(Time.time * 6.5f) * .012f * w; R.hips.position += up * bounce;      // light on the feet
+            }
             var face = R.head ? R.head.position : view.position + up * 1.6f;
-            Vector3 gR = face + fwd * .26f - up * .12f + right * .12f, gL = face + fwd * .32f - up * .1f - right * .1f;
+            // guard: fists by the cheekbones, the lead (left) hand a little further out
+            Vector3 gR = face + fwd * .24f - up * .08f + right * .11f, gL = face + fwd * .33f - up * .06f - right * .12f;
             float ext = pkk > 0 ? Mathf.Sin(Mathf.Clamp01(pkk) * Mathf.PI) : 0;
             if (pkk > 0)
             {
-                if (R.spine) R.spine.rotation = Quaternion.AngleAxis((Brawl.Hand == 0 ? 22 : -18) * ext, up) * R.spine.rotation;
-                if (R.spine1) R.spine1.rotation = Quaternion.AngleAxis(8 * ext, right) * R.spine1.rotation;          // lean into it
+                if (R.spine) R.spine.rotation = Quaternion.AngleAxis((Brawl.Hand == 0 ? 26 : -14) * ext, up) * R.spine.rotation;   // hips and shoulders turn into it
+                if (R.spine1) R.spine1.rotation = Quaternion.AngleAxis(6 * ext, right) * R.spine1.rotation;
                 var sh = Brawl.Hand == 0 ? R.rArm.position : R.lArm.position;
-                var hit = sh + fwd * (.18f + .44f * ext) + up * .02f;
+                var hit = sh + fwd * (.2f + .46f * ext) + up * (face.y - .06f - sh.y) * .9f;           // straight out at face height
                 if (Brawl.Hand == 0) gR = Vector3.Lerp(gR, hit, ext); else gL = Vector3.Lerp(gL, hit, ext);
             }
-            ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, gR, R.rArm.position - up * .45f + right * .25f, 1);
-            ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, gL, R.lArm.position - up * .45f - right * .25f, 1);
-            ArmIK.Hand(R.rHand, R.rMid, R.rIdx, R.rPinky, (fwd + up * .2f).normalized, -right, 1); ArmIK.Hand(R.lHand, R.lMid, R.lIdx, R.lPinky, (fwd + up * .2f).normalized, right, 1);
-            ArmIK.Curl(R.rFingers, -up, 75, 75); ArmIK.Curl(R.lFingers, -up, 75, 75);
-            Report = $"fists punch {pkk:0.00} hand {Brawl.Hand}";
+            // elbows down and tucked in, not flared
+            ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, gR, R.rArm.position - up * .5f + right * .1f + fwd * .1f, w);
+            ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, gL, R.lArm.position - up * .5f - right * .1f + fwd * .1f, w);
+            // fists: knuckles forward, thumbs up (palms facing in) in the guard; palm down at the end of a punch
+            float rRot = Brawl.Hand == 0 ? ext : 0, lRot = Brawl.Hand == 1 ? ext : 0;
+            Vector3 Fr = (fwd * .9f + up * .3f - right * .12f).normalized, Fl = (fwd * .9f + up * .3f + right * .12f).normalized;
+            Vector3 Tr = Vector3.Slerp(up, -right, rRot).normalized, Tl = Vector3.Slerp(up, right, lRot).normalized;
+            ArmIK.Hand(R.rHand, R.rMid, R.rIdx, R.rPinky, Fr, Tr, w); ArmIK.Hand(R.lHand, R.lMid, R.lIdx, R.lPinky, Fl, Tl, w);
+            // fingers closed into the palm (towards the palm's own side, not the world's)
+            ArmIK.Curl(R.rFingers, Vector3.Cross(Fr, Tr), 82 * w, 82 * w); ArmIK.Curl(R.lFingers, Vector3.Cross(Tl, Fl), 82 * w, 82 * w);
+            Report = $"fists punch {pkk:0.00} hand {Brawl.Hand} guard {guardK:0.00}";
+        }
+
+        // ---- standing about: after a while of doing nothing the hero passes the time the way men do waiting outside a
+        // majlis or at a corner: hands clasped behind the back rocking on the heels, stroking the beard, flicking the end
+        // of the ghutra back over the shoulder, turning the misbaha beads in one hand, a glance at the watch, looking
+        // round the street. One at a time, eased in and out, with pauses in between. ----
+        float idleT, gestT, gestLen, gestK; int gest = -1; static readonly System.Random rnd = new System.Random();
+        void Idle(GameManager g, Transform view, float dt)
+        {
+            var p = g.player;
+            bool still = !p.moving && guardK <= 0 && !Sitting.On && !Climb.Active && g.playerCar == null && Combat.Stance == 0
+                         && !g.activities.Busy && !g.phone.open && (p.poser == null || p.poser.pose == null) && g.knockT <= 0;
+            idleT = still ? idleT + dt : 0;
+            if (idleT < 7) { gest = -1; gestK = Mathf.MoveTowards(gestK, 0, dt * 3); if (gestK <= 0) return; }
+            else if (gest < 0 || gestT > gestLen + 3.5f)
+            {
+                int prev = gest; do gest = rnd.Next(6); while (gest == prev); gestT = 0; gestLen = 5f + (float)rnd.NextDouble() * 3f;
+            }
+            gestT += dt;
+            if (gest < 0) return;
+            float k = idleT < 7 ? gestK : Mathf.Clamp01(Mathf.Min(gestT / .9f, (gestLen - gestT) / .9f)); gestK = k;
+            if (k <= 0) return;
+            float e = k * k * (3 - 2 * k), t = gestT;
+            Vector3 up = Vector3.up, fwd = view.forward; fwd.y = 0; fwd.Normalize(); var right = Vector3.Cross(up, fwd).normalized;
+            var head = R.head ? R.head.position : view.position + up * 1.62f; var hip = R.hips ? R.hips.position : view.position + up;
+            var chest = R.spine2 ? R.spine2.position : view.position + up * 1.3f;
+            void Rt(Transform b, Vector3 ax, float deg) { if (b) b.rotation = Quaternion.AngleAxis(deg * e, ax) * b.rotation; }
+            void HandTo(bool rightHand, Vector3 at, Vector3 elbowOut)
+            {
+                if (rightHand) ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, at, R.rArm.position + elbowOut, e);
+                else ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, at, R.lArm.position + elbowOut, e);
+            }
+            switch (gest)
+            {
+                case 0:   // hands clasped behind the back, rocking gently on the heels, chest out
+                    {
+                        float rock = Mathf.Sin(t * 1.4f);
+                        if (R.hips) R.hips.position += fwd * rock * .02f * e;
+                        Rt(R.spine1, right, -4); Rt(R.neck, up, Mathf.Sin(t * .5f) * 14);
+                        var back = hip - fwd * .2f + up * .08f;
+                        HandTo(true, back + right * .04f, -fwd * .35f + right * .25f - up * .2f);
+                        HandTo(false, back - right * .04f + up * .02f, -fwd * .35f - right * .25f - up * .2f);
+                        break;
+                    }
+                case 1:   // stroking the beard, thinking
+                    {
+                        float s = Mathf.Sin(t * 2.2f) * .5f + .5f;
+                        var chin = head + fwd * .1f - up * (.1f + .06f * s);
+                        HandTo(true, chin + right * .01f, -up * .4f + right * .2f);
+                        HandTo(false, chest + fwd * .16f - up * .12f + right * .06f, -up * .4f - right * .15f);   // the other arm across under it
+                        Rt(R.neck, right, -6); Rt(R.neck, up, -8);
+                        break;
+                    }
+                case 2:   // the ghutra: hand up to the side of the head, then the loose end flicked back over the shoulder
+                    {
+                        float ph = Mathf.Clamp01(t / Mathf.Max(1, gestLen - 1)); float sweep = Mathf.Sin(ph * Mathf.PI * 2) * .5f + .5f;
+                        var side = head + right * .14f + up * .02f + fwd * .02f;
+                        var over = (R.rArm ? R.rArm.position : head) + up * .12f - fwd * .1f;
+                        HandTo(true, Vector3.Lerp(side, over, sweep), right * .4f - up * .1f);
+                        Rt(R.neck, fwd, -6 * (1 - sweep)); Rt(R.neck, up, 10 * sweep);
+                        break;
+                    }
+                case 3:   // turning the misbaha: right hand low in front, thumb moving bead by bead, looking about
+                    {
+                        float tick = Mathf.Repeat(t * 1.6f, 1f) < .3f ? .01f : 0;
+                        HandTo(true, hip + fwd * .2f + right * .1f + up * (.08f + tick), -up * .4f + right * .2f);
+                        if (R.rHand) R.rHand.rotation = Quaternion.AngleAxis(Mathf.Sin(t * 10f) * 6 * e, right) * R.rHand.rotation;
+                        Rt(R.neck, up, Mathf.Sin(t * .4f) * 18); Rt(R.neck, right, 5);
+                        break;
+                    }
+                case 4:   // a look at the watch on the left wrist
+                    {
+                        var wrist = chest + fwd * .3f - up * .08f - right * .02f;
+                        HandTo(false, wrist, -up * .35f - right * .3f);
+                        if (R.lHand) R.lHand.rotation = Quaternion.AngleAxis(-70 * e, fwd) * R.lHand.rotation;
+                        Rt(R.neck, right, 22); Rt(R.neck, up, 12);
+                        break;
+                    }
+                default:  // looking round the street, weight shifting from foot to foot, arms crossed
+                    {
+                        float look = Mathf.Sin(t * .55f);
+                        Rt(R.neck, up, look * 35); Rt(R.spine1, up, look * 8);
+                        if (R.hips) R.hips.position += right * Mathf.Sin(t * .7f) * .025f * e;
+                        HandTo(true, chest + fwd * .2f - up * .14f - right * .1f, -up * .3f + right * .2f + fwd * .1f);
+                        HandTo(false, chest + fwd * .24f - up * .1f + right * .1f, -up * .3f - right * .2f + fwd * .1f);
+                        break;
+                    }
+            }
         }
 
 

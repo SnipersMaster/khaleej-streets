@@ -102,6 +102,23 @@ namespace Khaleej
             var f = Focus; world.Stream(f.x, f.y, true);
         }
 
+        /// PC: the mouse turns the camera just by moving it (the pointer is captured and hidden, like any 3D game). It is
+        /// set free whenever something needs clicking: the menu, map, phone, café, shops, garage, camp, a choice list,
+        /// the Gulf life book, an activity with its own camera, or while you hold Alt; then dragging looks around as before.
+        public static bool MouseLook;
+        void CursorLook()
+        {
+            if (DeviceProfile.Touch || activities == null) { MouseLook = false; return; }
+            if (activities.Ranging) { MouseLook = false; return; }          // the shooting range runs the pointer itself
+            bool ui = paused || hud.MenuOpen || hud.MapOpen || hud.CafeOpen || phone.open || shops.open != null || garage.open || camp.open
+                      || activities.FalconPanelOpen || gulf.IsOpen || (activities.Gaming && activities.game.OwnCamera)
+                      || GameInput.KeyHeld(KeyCode.LeftAlt) || GameInput.KeyHeld(KeyCode.RightAlt) || !Application.isFocused;
+            MouseLook = !ui;
+            if (MouseLook && PlayerPrefs.GetInt("khaleej.mouselook.hint", 0) == 0) { PlayerPrefs.SetInt("khaleej.mouselook.hint", 1); Toast("Move the mouse to look around", "Hold Alt to get the pointer back for the on-screen buttons"); }
+            var want = ui ? CursorLockMode.None : CursorLockMode.Locked;
+            if (Cursor.lockState != want) { Cursor.lockState = want; Cursor.visible = ui; }
+        }
+
         public void RebuildHud() { hud.phoneUI?.Destroy(); hud.Destroy(); hud = new HUD(); hud.Build(this); hud.ShowMenu(true); paused = true; }
 
         void Update()
@@ -130,6 +147,7 @@ namespace Khaleej
                 if (GameInput.KeyDown(KeyCode.B) && !phone.open && !GameInput.Typing && !hud.MenuOpen) gulf.Toggle();
             }
             bool frozen = paused || hud.MenuOpen || hud.MapOpen || hud.CafeOpen;
+            CursorLook();
 
             if (!frozen)
             {

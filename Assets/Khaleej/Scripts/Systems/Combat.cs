@@ -182,6 +182,7 @@ namespace Khaleej
         static void Measure(OwnedWeapon w)
         {
             // the weapon is built at the origin, unrotated: world space is its own space here
+            if (!Pts.ContainsKey(w.id) && Weapons.Def(w.id).cat == "collect" && w.id != "khanjar") ButtBack(model);
             var rs = model.GetComponentsInChildren<Renderer>(); var b = rs.Length > 0 ? rs[0].bounds : new Bounds(Vector3.zero, Vector3.one * .3f); foreach (var r in rs) b.Encapsulate(r.bounds);
             var p0 = model.position; BackL = b.max.z - p0.z; FrontL = p0.z - b.min.z; float L = BackL + FrontL;
             if (Pts.TryGetValue(w.id, out var P)) { GripL = B2L(P.grip); ForeL = B2L(P.fore); SightL = B2L(P.sight); BackL = -P.butt; }
@@ -193,6 +194,34 @@ namespace Khaleej
             var opt = Find(model, "sock_optic");
             if (opt != null && !string.IsNullOrEmpty(w.Get("optic"))) SightL = model.InverseTransformPoint(opt.position) + new Vector3(0, w.Get("optic") == "dot" ? .033f : .042f, 0);
             var mag = Find(model, "sock_mag"); MagL = mag != null ? model.InverseTransformPoint(mag.position) : GripL + new Vector3(0, -.02f, -.08f);
+        }
+        /// Guns without measured points: make sure the stock is at +z (towards the shoulder) and the muzzle at -z. The
+        /// stock end of a rifle is far deeper than the barrel end, so compare the height of the model over its last
+        /// fifth at each end; if the deep end is at -z, turn the model's contents round.
+        static void ButtBack(Transform m)
+        {
+            var pts = new List<Vector3>();
+            foreach (var mf in m.GetComponentsInChildren<MeshFilter>())
+            {
+                var me = mf.sharedMesh; if (!me) continue;
+                if (me.isReadable) { var v = me.vertices; int step = Mathf.Max(1, v.Length / 4000); for (int i = 0; i < v.Length; i += step) pts.Add(mf.transform.TransformPoint(v[i])); }
+                else { var b = mf.GetComponent<Renderer>() ? mf.GetComponent<Renderer>().bounds : default; pts.Add(b.min); pts.Add(b.max); pts.Add(new Vector3(b.center.x, b.min.y, b.min.z)); pts.Add(new Vector3(b.center.x, b.max.y, b.max.z)); }
+            }
+            if (pts.Count < 8) return;
+            float z0 = float.MaxValue, z1 = float.MinValue; foreach (var p in pts) { z0 = Mathf.Min(z0, p.z); z1 = Mathf.Max(z1, p.z); }
+            float L = z1 - z0; if (L < .3f) return;
+            float aLo = float.MaxValue, aHi = float.MinValue, bLo = float.MaxValue, bHi = float.MinValue;
+            foreach (var p in pts)
+            {
+                if (p.z > z1 - L * .2f) { aLo = Mathf.Min(aLo, p.y); aHi = Mathf.Max(aHi, p.y); }        // +z end
+                else if (p.z < z0 + L * .2f) { bLo = Mathf.Min(bLo, p.y); bHi = Mathf.Max(bHi, p.y); }   // -z end
+            }
+            float back = aHi - aLo, front = bHi - bLo;
+            if (back <= 0 || front <= 0 || front < back * 1.3f) return;   // already right (or can't tell)
+            var kids = new List<Transform>(); foreach (Transform c in m) kids.Add(c);
+            var q = Quaternion.AngleAxis(180, Vector3.up); var o = m.position;
+            foreach (var c in kids) { c.position = o + q * (c.position - o); c.rotation = q * c.rotation; }
+            Debug.Log($"Khaleej: {m.name} was built muzzle-back (stock {front:0.00} m deep at -z, {back:0.00} m at +z) - turned round");
         }
         public static Transform Find(Transform t, string prefix) { if (t.name.StartsWith(prefix)) return t; foreach (Transform c in t) { var r = Find(c, prefix); if (r) return r; } return null; }
 

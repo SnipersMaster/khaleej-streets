@@ -32,8 +32,12 @@ namespace Khaleej
         public void Look(float dt, bool inCar, float carHeading, float carFwdSpeed)
         {
             Vector2 d = GameInput.TouchLook;
-            bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-            if (!DeviceProfile.Touch && !overUi) d += GameInput.MouseDrag;
+            if (GameManager.MouseLook) d += GameInput.MouseDelta;                 // pointer captured: just move the mouse
+            else
+            {
+                bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+                if (!DeviceProfile.Touch && !overUi) d += GameInput.MouseDrag;
+            }
             float k = .0045f / Mathf.Max(.5f, DeviceProfile.PxPerUnit);
             if (d.sqrMagnitude > .01f)
             {

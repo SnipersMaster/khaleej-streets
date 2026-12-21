@@ -59,6 +59,9 @@ namespace Khaleej
         public Mods M => mods ?? (mods = new Mods());
 
         public float FwdSpeed => vx * Mathf.Cos(a) + vz * Mathf.Sin(a);
+        /// Ridden astride (handlebars, pegs) rather than sat in; TwoWheel leans into its turns.
+        public bool Rider => type == "scooter" || type == "quad" || type == "quad2";
+        public bool TwoWheel => type == "scooter";
         public float Speed => Mathf.Sqrt(vx * vx + vz * vz);
 
         // ---------------- player / free physics (port of physics() and moveCar()) ----------------
@@ -82,8 +85,18 @@ namespace Khaleej
             if (hb) { fs *= Mathf.Exp(-1.1f * dt); grip = 1.1f; }
             ls *= Mathf.Exp(-grip * dt);
             steerV += (steer - steerV) * Mathf.Min(1, dt * 7);
-            a += steerV * s.turn * dt * Mathf.Clamp(fs / 7, -1, 1) * (hb ? 1.5f : 1) * (1 - Mathf.Clamp(Mathf.Abs(fs) / 110, 0, .45f));
-            vx = fx * fs - fz * ls; vz = fz * fs + fx * ls; roll = Mathf.Clamp(-ls * .03f, -.12f, .12f);
+            float yawRate = steerV * s.turn * Mathf.Clamp(fs / 7, -1, 1) * (hb ? 1.5f : 1) * (1 - Mathf.Clamp(Mathf.Abs(fs) / 110, 0, .45f));
+            a += yawRate * dt;
+            vx = fx * fs - fz * ls; vz = fz * fs + fx * ls;
+            if (TwoWheel)
+            {
+                // a two-wheeler leans into the turn until gravity balances the cornering force: tan(lean) = v·ω / g, building
+                // up over a moment (counter-steer and the rider shifting weight), capped at 48°; at walking pace it wobbles
+                // a little, and at a stop it rests on the rider's left foot. (Positive roll tips the body to the left.)
+                float target = Mathf.Abs(fs) < .7f ? .12f : Mathf.Clamp(-Mathf.Atan(fs * yawRate / 9.81f), -.84f, .84f) + (Mathf.Abs(fs) < 4 ? Mathf.Sin(Time.time * 3.1f) * .025f : 0);
+                roll += (target - roll) * Mathf.Min(1, dt * (Mathf.Abs(fs) < .7f ? 2.5f : 4.5f));
+            }
+            else roll = Mathf.Clamp(-ls * .03f, -.12f, .12f);
             Move(dt);
         }
 

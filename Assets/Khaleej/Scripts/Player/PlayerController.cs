@@ -246,7 +246,13 @@ namespace Khaleej
                 moving = true; lastSp = sp;
                 vx = dx * sp; vz = dz * sp;                                          // carried into a jump
             }
-            else { moving = false; running = false; lastSp = 0; vx = vz = 0; }
+            else
+            {
+                moving = false; running = false; lastSp = 0; vx = vz = 0;
+                // standing with a weapon out: turn on the spot to face where the camera looks, so the gun always points
+                // away from you into the scene (it used to stay facing the old way, gun pointing back at the camera)
+                if (Combat.Held != null && !bird && !Sitting.On) a += Mathf.Clamp(World.AngDiff(camYaw, a), -6 * dt, 6 * dt);
+            }
             if (!moving) walkBack = false;
             PushFromBodies();
         }
@@ -429,6 +435,7 @@ namespace Khaleej
         /// Put the character in the driver's seat of `c` (posed once, then carried along with the car every frame).
         void SitIn(Car c)
         {
+            if (c.Rider) { RideOn(c); return; }
             var root = c.view.root;
             if (seatedOn != null) Stand();
             view.gameObject.SetActive(true);
@@ -478,6 +485,85 @@ namespace Khaleej
             // ducked down: slid across towards the passenger seat, below the windows
             float dk = Hide.DuckK; if (dk > 0) { view.position += root.right * .3f * dk - root.up * .4f * dk; view.rotation = Quaternion.AngleAxis(-40 * dk, root.forward) * view.rotation; }
             // in first person the camera is inside the head: hide the body then
+            bool first = GameManager.I.rig != null && GameManager.I.rig.mode == ViewMode.First;
+            if (rends != null) foreach (var r in rends) if (r) r.enabled = !first;
+        }
+
+        // ---------------- riding the scooter and the quads ----------------
+        // Astride the seat, feet on the footboard / pegs, both hands on the bar grips, re-posed every frame so the rider
+        // rides: the bar turns with the steering and the hands go with it, the right wrist twists the throttle open
+        // when you accelerate, the body is pushed back when the bike pulls and forward under braking, tucks down at
+        // speed and hangs into the turns (on the scooter the whole bike leans, see Car.Physics), the head stays level,
+        // and when the scooter stops the left foot goes down to hold it up.
+        Rig rideRig; float throttleK, brakeK;
+        void RideOn(Car c)
+        {
+            var root = c.view.root; var s = c.s; bool two = c.TwoWheel;
+            if (seatedOn != null) Stand();
+            view.gameObject.SetActive(true);
+            if (seatedIn != c)
+            {
+                if (anim != null) { anim.Stop(); anim.enabled = false; }
+                if (graph.IsValid()) graph.Stop();
+                if (animator != null) animator.enabled = false;
+                if (poser) { poser.pose = null; poser.Unground(); }
+                current = null; seatedIn = c;
+                skins = view.GetComponentsInChildren<SkinnedMeshRenderer>(true); rends = view.GetComponentsInChildren<Renderer>(true);
+                foreach (var sk in skins) sk.updateWhenOffscreen = true;
+                rideRig = Rig.Find(view);
+            }
+            RestPose();
+            var R = rideRig; if (R == null || !R.Ok) return;
+            float dt = Mathf.Min(Time.deltaTime, .05f);
+            Vector3 F = root.forward, U = root.up, Rt = root.right;
+            // seat, bar and pegs on the model (measured from the rider figure the traffic scooters carry: seat 0.93 m
+            // high, 0.28 m behind the middle at L 1.9 m; quads sit lower with the bar closer)
+            Vector3 hipL = two ? new Vector3(0, s.L * .5f, -s.L * .15f) : new Vector3(0, .86f, -s.L * .14f);
+            Vector3 barL = two ? new Vector3(0, s.L * .58f, s.L * .26f) : new Vector3(0, 1.0f, s.L * .17f); float barW = two ? .32f : .38f;
+            Vector3 pegL(int sd) => two ? new Vector3(sd * .17f, s.L * .17f, s.L * .02f) : new Vector3(sd * .36f, .36f, -s.L * .03f);
+            float sp = c.FwdSpeed, thr = c.thrIn;
+            throttleK = Mathf.MoveTowards(throttleK, Mathf.Clamp01(thr), dt * 5);
+            brakeK = Mathf.MoveTowards(brakeK, sp > 1 && thr < 0 ? 1 : 0, dt * 5);
+            float accel = Mathf.Clamp(c.pitch / .07f, -1, 1);                 // the car's own surge: + pulling away, - braking
+            float tuck = Mathf.Clamp01((sp - 7) / 16f), turn = Mathf.Clamp(c.steerV, -1, 1) * Mathf.Clamp01(sp / 6);
+            bool footDown = two && Mathf.Abs(sp) < .7f;
+            view.position = root.TransformPoint(hipL); view.rotation = root.rotation;
+            if (R.hips) view.position += root.TransformPoint(hipL) - R.hips.position;     // hips on the seat (before the limbs are placed)
+            // the body: leaning forward to the bar, further when tucked, pushed back by the pull and forward by the brakes;
+            // into the turn (a quad rider hangs off to the inside); the head is kept level with the horizon
+            float fwdLean = .42f + .32f * tuck - .22f * Mathf.Max(0, accel) + .25f * brakeK;
+            Vector3 torso = (U + F * fwdLean + Rt * turn * (two ? .12f : .35f)).normalized;
+            Aim(R.spine, R.spine1 ?? R.neck, Vector3.Slerp(U, torso, .5f));
+            Aim(R.spine1, R.spine2 ?? R.neck, torso);
+            Aim(R.spine2, R.neck, torso);
+            if (R.neck && R.head) Aim(R.neck, R.head, (Vector3.Lerp(U, Vector3.up, .7f) + F * (.15f + .25f * tuck)).normalized);
+            // legs astride: knees out round the tank, feet on the pegs (or the left foot down at a stop)
+            foreach (int sd in new[] { -1, 1 })
+            {
+                Transform up_ = sd < 0 ? R.lUp : R.rUp, leg = sd < 0 ? R.lLeg : R.rLeg, foot = sd < 0 ? R.lFoot : R.rFoot;
+                if (!up_ || !leg || !foot) continue;
+                Vector3 peg = root.TransformPoint(pegL(sd));
+                if (footDown && sd < 0) peg = root.TransformPoint(new Vector3(-.42f, .05f, -.02f)) - U * .1f;
+                Vector3 hip = up_.position, knee = hip + (F * .62f - U * .18f + Rt * sd * (two ? .16f : .26f)).normalized * Vector3.Distance(up_.position, leg.position);
+                ArmIK.TwoBone(up_, leg, foot, peg, knee + F * .3f, 1);
+            }
+            // hands on the grips; the bar swings with the steering
+            Vector3 col = root.TransformPoint(barL); var steerQ = Quaternion.AngleAxis(c.steerV * 22f, U);
+            foreach (int sd in new[] { -1, 1 })
+            {
+                Vector3 grip = col + steerQ * (Rt * sd * barW);
+                Transform arm = sd < 0 ? R.lArm : R.rArm, fore = sd < 0 ? R.lFore : R.rFore, hand = sd < 0 ? R.lHand : R.rHand;
+                Transform mid = sd < 0 ? R.lMid : R.rMid, idx = sd < 0 ? R.lIdx : R.rIdx, pinky = sd < 0 ? R.lPinky : R.rPinky;
+                // wrist-to-knuckles forward and down over the grip, index finger to the inside
+                Vector3 Fh = steerQ * (F * .75f - U * .35f + Rt * sd * .25f).normalized, Th = steerQ * (-Rt * sd * .85f + U * .35f).normalized;
+                // the right wrist rolls back to open the throttle (and the fingers close on the brake lever when braking)
+                if (sd > 0 && throttleK > 0) { var tq = Quaternion.AngleAxis(-28 * throttleK, steerQ * Rt); Fh = tq * Fh; Th = tq * Th; }
+                Vector3 wrist = grip - Fh * .07f + U * .02f;
+                ArmIK.TwoBone(arm, fore, hand, wrist, arm.position - U * .35f + Rt * sd * .35f - F * .1f, 1);
+                ArmIK.Hand(hand, mid, idx, pinky, Fh, Th, 1);
+                var N = sd > 0 ? Vector3.Cross(Fh, Th) : Vector3.Cross(Th, Fh);
+                ArmIK.Curl(sd < 0 ? R.lFingers : R.rFingers, N, 62, brakeK > .3f ? 20 : 62);
+            }
             bool first = GameManager.I.rig != null && GameManager.I.rig.mode == ViewMode.First;
             if (rends != null) foreach (var r in rends) if (r) r.enabled = !first;
         }
