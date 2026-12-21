@@ -17,6 +17,7 @@ namespace Khaleej
         static void Boot() { var g = new GameObject("Bench") { hideFlags = HideFlags.HideAndDontSave }; DontDestroyOnLoad(g); g.AddComponent<Bench>(); }
 
         string path; float t, win; int frames; float worst; long lastReserved; int stage = -1; float stageT; float rbT; int benchFuel, benchRoom, benchLm, benchDoor, benchTower, benchAct, benchMut, benchOm, benchLadder, benchWall, benchTod, benchShot;
+        bool heroCam; float heroD, heroH, heroS, heroYaw;
         bool benchPod; float benchPoll, benchShotAt, benchSim, benchSimLog, benchSimV = 26, benchEsc; Camera benchCam;
         static bool benchGod;   // test car and hero cannot be hurt
         readonly StringBuilder sb = new StringBuilder();
@@ -475,7 +476,40 @@ namespace Khaleej
                         Debug.Log($"[Khaleej] bench: door test - {n - bad} of {n} doorways free ({DoorOpenings.Stretched} short leaves stretched), blocked: {sbd}");
                     }
                     else if (txt == "phonepos") { foreach (var s2 in FindObjectsByType<UnityEngine.UI.ScrollRect>(FindObjectsSortMode.None)) if (s2.isActiveAndEnabled) Debug.Log($"[Khaleej] bench: scroll list {s2.name} at {s2.content.anchoredPosition.y:0} (sensitivity {s2.scrollSensitivity}, module {UnityEngine.EventSystems.EventSystem.current?.currentInputModule?.GetType().Name})"); }
-                    else if (txt == "noview") { if (benchCam != null) Destroy(benchCam.gameObject); benchCam = null; }
+                    else if (txt == "noview") { if (benchCam != null) Destroy(benchCam.gameObject); benchCam = null; heroCam = false; }
+                    else if (txt.StartsWith("heroview") && g != null)
+                    {
+                        // heroview [dist height side yawOff]: a camera that keeps looking at the hero (or his bike) from in front
+                        var pa = txt.Length > 9 ? txt.Substring(9).Split(' ') : new string[0]; var ci = System.Globalization.CultureInfo.InvariantCulture;
+                        heroD = pa.Length > 0 ? float.Parse(pa[0], ci) : 3.2f; heroH = pa.Length > 1 ? float.Parse(pa[1], ci) : 1.5f;
+                        heroS = pa.Length > 2 ? float.Parse(pa[2], ci) : 0; heroYaw = pa.Length > 3 ? float.Parse(pa[3], ci) * Mathf.Deg2Rad : 0; heroCam = true;
+                        if (benchCam == null)
+                        {
+                            var cgo = new GameObject("BenchCamera"); benchCam = cgo.AddComponent<Camera>(); benchCam.depth = 50; benchCam.farClipPlane = 4000; benchCam.fieldOfView = 50;
+                            var ad = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(benchCam); ad.renderPostProcessing = true;
+                        }
+                        Debug.Log($"[Khaleej] bench: heroview {heroD} {heroH} {heroS}");
+                    }
+                    else if (txt.StartsWith("guard ")) { Brawl.BenchGuard = txt.EndsWith("1"); Debug.Log("[Khaleej] bench: guard " + Brawl.BenchGuard); }
+                    else if (txt.StartsWith("ride ") && g != null)
+                    {
+                        // ride <type>: park one beside you and get on
+                        var want = txt.Substring(5).Trim();
+                        if (g.playerCar != null) g.ExitCar(true);
+                        if (GameData.Specs.ContainsKey(want)) { var sc = g.owner.SpawnBeside(want, Color.white, null); sc.fuel = 1; g.Later(.6f, () => { g.EnterOrExit(); Debug.Log("[Khaleej] bench: ride " + want + " -> " + (g.playerCar != null ? g.playerCar.type : "none")); }); }
+                        else Debug.Log("[Khaleej] bench: ride - no " + want);
+                    }
+                    else if (txt.StartsWith("drive ") && g != null)
+                    {
+                        // drive thr steer seconds: hold the controls
+                        var pa = txt.Substring(6).Split(' '); var ci = System.Globalization.CultureInfo.InvariantCulture;
+                        GameManager.BenchThr = float.Parse(pa[0], ci); GameManager.BenchSteer = float.Parse(pa[1], ci); GameManager.BenchDriveT = float.Parse(pa[2], ci);
+                    }
+                    else if (txt == "ridestate" && g != null)
+                    {
+                        var rc = g.playerCar;
+                        Debug.Log(rc == null ? "[Khaleej] bench: ridestate - on foot" : $"[Khaleej] bench: ridestate {rc.type} speed {rc.FwdSpeed:0.0} roll {rc.roll:0.00} steer {rc.steerV:0.00} thr {rc.thrIn:0.00} | arms {HeroArms.Report}");
+                    }
                     else if (txt == "off" || txt == "on") { Cinematic.Off = txt == "off"; frames = 0; win = 0; Debug.Log($"[Khaleej] bench: film look {txt}"); }
                     else if (g != null && float.TryParse(txt, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tv)) { g.day.tod = tv; benchShotAt = Time.unscaledTime + 2.5f; }
                     else trig = true;
@@ -497,6 +531,15 @@ namespace Khaleej
                 if (benchSimLog <= 0) { benchSimLog = 5; int nCh = 0; foreach (var c in g.traffic.cars) if (c.chase) nCh++; Debug.Log($"[Khaleej] bench: escape - wanted {g.police.wanted}, seen {g.police.seen}, chasing {nCh}, heli has you {PoliceOps.HeliHasYou}, calm {g.police.calm:0.0}"); }
             }
             // chasesim: the car drives itself east along the road at ~95 km/h (no arrest while it does), then stops
+            if (heroCam && benchCam != null && g != null && g.player != null)
+            {
+                var pc = g.playerCar; float ha = (pc != null ? pc.a : g.player.a) + heroYaw;
+                var basePos = pc != null && pc.view != null && pc.view.root ? pc.view.root.position : Coords.U(g.player.x, 0, g.player.z) + Vector3.up * (g.player.view ? g.player.view.position.y : 0);
+                var f = Coords.Dir(ha); var r = new Vector3(-f.z, 0, f.x);
+                var look = basePos + Vector3.up * 1.15f;
+                benchCam.transform.position = basePos + f * heroD + r * heroS + Vector3.up * heroH;
+                benchCam.transform.rotation = Quaternion.LookRotation(look - benchCam.transform.position);
+            }
             if (benchSim > -8 && benchSim != 0 && g != null && g.playerCar != null)
             {
                 benchSim -= dt; if (benchSim == 0) benchSim = -.001f; var sc = g.playerCar; g.police.bustT = 0;

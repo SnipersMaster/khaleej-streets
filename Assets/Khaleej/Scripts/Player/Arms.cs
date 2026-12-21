@@ -317,7 +317,7 @@ namespace Khaleej
             }
             var face = R.head ? R.head.position : view.position + up * 1.6f;
             // guard: fists by the cheekbones, the lead (left) hand a little further out
-            Vector3 gR = face + fwd * .24f - up * .08f + right * .11f, gL = face + fwd * .33f - up * .06f - right * .12f;
+            Vector3 gR = face + fwd * .3f - up * .17f + right * .15f, gL = face + fwd * .4f - up * .14f - right * .12f;      // chin height, clear of the face
             float ext = pkk > 0 ? Mathf.Sin(Mathf.Clamp01(pkk) * Mathf.PI) : 0;
             if (pkk > 0)
             {

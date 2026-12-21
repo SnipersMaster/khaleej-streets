@@ -106,6 +106,7 @@ namespace Khaleej
         /// set free whenever something needs clicking: the menu, map, phone, café, shops, garage, camp, a choice list,
         /// the Gulf life book, an activity with its own camera, or while you hold Alt; then dragging looks around as before.
         public static bool MouseLook;
+        public static float BenchDriveT, BenchThr, BenchSteer;
         void CursorLook()
         {
             if (DeviceProfile.Touch || activities == null) { MouseLook = false; return; }
@@ -276,6 +277,7 @@ namespace Khaleej
                 }
                 else c.boost = false;
                 steer = nightlife.Steer(steer, dt);
+                if (BenchDriveT > 0) { BenchDriveT -= dt; thr = BenchThr; steer = BenchSteer; }      // test bench: scripted riding
                 if (lockT > 0) thr = steer = 0;
                 if (c.fuel <= 0 || c.stallT > 0) { thr = 0; c.boost = false; }      // empty tank or a stalled engine
                 c.Physics(thr, steer, hb && !(DeviceProfile.Touch && jm > .12f && GameInput.Joystick.y < 0), dt);

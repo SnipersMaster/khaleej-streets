@@ -93,7 +93,7 @@ namespace Khaleej
                 // a two-wheeler leans into the turn until gravity balances the cornering force: tan(lean) = v·ω / g, building
                 // up over a moment (counter-steer and the rider shifting weight), capped at 48°; at walking pace it wobbles
                 // a little, and at a stop it rests on the rider's left foot. (Positive roll tips the body to the left.)
-                float target = Mathf.Abs(fs) < .7f ? .12f : Mathf.Clamp(-Mathf.Atan(fs * yawRate / 9.81f), -.84f, .84f) + (Mathf.Abs(fs) < 4 ? Mathf.Sin(Time.time * 3.1f) * .025f : 0);
+                float target = Mathf.Abs(fs) < .7f ? .12f : Mathf.Clamp(-Mathf.Atan(fs * yawRate / 9.81f), -.7f, .7f) + (Mathf.Abs(fs) < 4 ? Mathf.Sin(Time.time * 3.1f) * .025f : 0);
                 roll += (target - roll) * Mathf.Min(1, dt * (Mathf.Abs(fs) < .7f ? 2.5f : 4.5f));
             }
             else roll = Mathf.Clamp(-ls * .03f, -.12f, .12f);

@@ -13,14 +13,14 @@ namespace Khaleej
         public static float PunchK; public static int Hand; static float cd, guardT, ouchT; static bool hitDone;
         public static bool Guarding => guardT > 0 || fighting;
         static bool fighting; public static string Last = "";
-        public static bool BenchPunch;
+        public static bool BenchPunch, BenchGuard;
 
         public static void Tick(float dt, GameManager g, bool free)
         {
             if (g == null || g.peds == null) return;
             cd -= dt; guardT -= dt;
             bool can = free && Combat.Held == null && g.playerCar == null && !PoliceOps.Cuffing && g.knockT <= 0 && !g.phone.open && !Sitting.On;
-            if (can && GameInput.Held(Btn.Aim)) guardT = .15f;
+            if (can && (GameInput.Held(Btn.Aim) || BenchGuard)) guardT = .15f;
             if (can && (GameInput.FireTap || BenchPunch) && cd <= 0 && PunchK <= 0) { BenchPunch = false; PunchK = .001f; hitDone = false; Hand = 1 - Hand; cd = .42f; AudioFx.Note(1, 300, 160, .08f, .12f); }
             if (PunchK > 0)
             {
