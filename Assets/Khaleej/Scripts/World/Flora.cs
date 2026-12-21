@@ -78,7 +78,7 @@ namespace Khaleej
                 int k = (int)(double)p[i]; float x = (float)(double)p[i + 1], z = (float)(double)p[i + 2], a = (float)(double)p[i + 3], s = (float)(double)p[i + 4];
                 if (k < 0 || k >= kinds.Length) continue;
                 float r = kinds[k].r * Mathf.Max(.6f, s);
-                if (World.PointBlocked(x, z, r) || Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || Activities.Reserved(x, z)) { skipped++; continue; }
+                if (World.PointBlocked(x, z, r) || Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || Activities.Reserved(x, z) || StreetFurniture.OnStation(x, z)) { skipped++; continue; }
                 World.AddCircle(x, z, r);
                 int key = Key(x, z);
                 if (!cells.TryGetValue(key, out var c)) cells[key] = c = new Cell();
@@ -99,12 +99,33 @@ namespace Khaleej
 
         static int Key(float x, float z) => Mathf.FloorToInt(x / World.CHM) + Mathf.FloorToInt(z / World.CHM) * 64;
 
+        // ---- taking one model out while the game drives its own copy (the port forklift and tower crane) ----
+        static readonly List<Vector2> hidden = new List<Vector2>();
+        static bool IsHidden(float x, float z) { foreach (var h in hidden) if (Mathf.Abs(h.x - x) < .05f && Mathf.Abs(h.y - z) < .05f) return true; return false; }
+        public static void Hide(float x, float z, bool hide)
+        {
+            hidden.RemoveAll(h => Mathf.Abs(h.x - x) < .05f && Mathf.Abs(h.y - z) < .05f); if (hide) hidden.Add(new Vector2(x, z));
+            if (cells.TryGetValue(Key(x, z), out var c)) c.built = false;
+        }
+        /// Every placed model of one kind (game coords, heading, scale), e.g. Find("forklift").
+        public static List<(float x, float z, float a, float s)> Find(string kind)
+        {
+            // read straight from the data (Init skips plants on activities, and must not run before those exist)
+            var o = new List<(float, float, float, float)>();
+            var ta = Resources.Load<TextAsset>("Data/flora");
+            if (ta == null || !(MiniJson.Parse(ta.text) is Dictionary<string, object> d)) return o;
+            var ks = (List<object>)d["k"]; var p = (List<object>)d["p"]; int ki = ks.IndexOf(kind); if (ki < 0) return o;
+            for (int i = 0; i + 4 < p.Count; i += 5) if ((int)(double)p[i] == ki) o.Add(((float)(double)p[i + 1], (float)(double)p[i + 2], (float)(double)p[i + 3], (float)(double)p[i + 4]));
+            return o;
+        }
+
         static void Build(Cell c)
         {
             c.built = true; var perKind = new List<Matrix4x4>[kinds.Length];
             var lo = new Vector3(1e9f, 1e9f, 1e9f); var hi = -lo;
             foreach (var (k, x, z, a, s) in c.raw)
             {
+                if (IsHidden(x, z)) continue;
                 var pos = Coords.U(x, World.WalkY(x, z) - .05f, z);
                 var m = Matrix4x4.TRS(pos, Coords.Heading(a), Vector3.one * s);
                 (perKind[k] ??= new List<Matrix4x4>()).Add(m);
@@ -119,7 +140,6 @@ namespace Khaleej
                 c.perPart[k] = new List<Matrix4x4>[kinds[k].parts.Length];
                 for (int i = 0; i < kinds[k].parts.Length; i++) { var L = new List<Matrix4x4>(perKind[k].Count); foreach (var m in perKind[k]) L.Add(m * kinds[k].parts[i].local); c.perPart[k][i] = L; }
             }
-            c.raw = null;
             if (c.graw != null)
             {
                 c.ground = BuildGround(c.graw); c.graw = null; var gb = c.ground.bounds;

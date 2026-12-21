@@ -53,7 +53,32 @@ namespace Khaleej
                     if (hit < 0) Stations.Add(new Vector2(s.x, s.z));
                 }
             }
+            AddExtraStations();
         }
+
+        // The map rebuild left only 11 fuel stations, none in Jeddah, Kuwait City, Manama, Doha, Dubai, Abu Dhabi, Salalah or
+        // Muscat. Data/fuel_extra.json adds one per city (worked out from the tiles: open ground beside a straight stretch of
+        // road, clear of landmarks, shops and the natural sites). Each gets the full forecourt: the station and shop models,
+        // four pumps you can crash into, and walls and columns you can't walk through.
+        static readonly List<Forecourt> extra = new List<Forecourt>();
+        void AddExtraStations()
+        {
+            var ta = Resources.Load<TextAsset>("Data/fuel_extra");
+            if (ta == null || !(MiniJson.Parse(ta.text) is Dictionary<string, object> d) || !(d.TryGetValue("st", out var so) && so is List<object> L)) return;
+            extra.Clear();
+            foreach (List<object> e in L)
+            {
+                float x = (float)(double)e[0], z = (float)(double)e[1]; int side = (int)(double)e[2];
+                Stations.Add(new Vector2(x, z));
+                extra.Add(new Forecourt { x = x, z = z, side = side, shop = true, old = false });
+                foreach (float px in new[] { -3.5f, 3.5f }) foreach (float pz in new[] { -1.5f, 1.5f }) Put(new SF { k = "pump", x = x + px, z = z + pz, a = 0, r = INFO["pump"].r });
+                foreach (float px in new[] { -6f, 6f }) foreach (float pz in new[] { -3.5f, 3.5f }) { Put(new SF { k = "pillar", x = x + px, z = z + pz, a = 0, r = INFO["pillar"].r }); World.AddCircle(x + px, z + pz, .35f); }
+                foreach (float px in new[] { -4.2f, -1.4f, 1.4f, 4.2f }) World.AddCircle(x + px, z + 7.5f * side, 1.5f);   // the shop
+            }
+        }
+        /// Inside a fuel station's forecourt or shop (no trees there).
+        public static bool OnStation(float x, float z) { foreach (var s in Stations) if (Mathf.Abs(s.x - x) < 12 && Mathf.Abs(s.y - z) < 13) return true; return false; }
+        void Put(SF s) { int key = Key(s.x, s.z); if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<SF>(); l.Add(s); }
 
         public static List<(string h, List<(string a, string b)> rows)> Credits()
         {
@@ -250,6 +275,7 @@ namespace Khaleej
                 f.old = true; if (w.shops != null) foreach (var sh in w.shops) if (Rng.Dist(sh.x, sh.z, c.x, c.y) < 45) { f.old = false; break; }
                 forecourts.Add(f);
             }
+            forecourts.AddRange(extra);
         }
         static bool OnForecourt(float x, float z) { Forecourts(); foreach (var f in forecourts) if (Mathf.Abs(x - f.x) < 7 && Mathf.Abs(z - f.z) < 4.5f) return true; return false; }
 

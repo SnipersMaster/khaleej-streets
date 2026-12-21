@@ -13,6 +13,15 @@ namespace Khaleej
         public const float Hang = 5.4f, Deck = 42f;
         public static readonly Vector3[][] Lines =
         {
+            // the last span of each line now arrives level with the Mountain Station platform (it used to climb into the
+            // station's front wall: the cabins dipped 2-3 m below the deck and passed through the building before the
+            // platform); the ropes are drawn here to match (the model's own ropes on the old line are hidden)
+            new[] { new Vector3(5427, 5.6f, 2428), new Vector3(5470, 26, 2448), new Vector3(5524, 38, 2459), new Vector3(5554, Deck + 5.9f, 2464), new Vector3(5571, Deck + 5.6f, 2467) },
+            new[] { new Vector3(5574, Deck + 5.6f, 2457), new Vector3(5574, Deck + 5.9f, 2442), new Vector3(5574, 30, 2382), new Vector3(5571, 5.6f, 2298) },
+        };
+        // the line as the model's ropes were built (Gulf_Landmarks/scripts/mut_cablecar.py LINES)
+        static readonly Vector3[][] ModelLines =
+        {
             new[] { new Vector3(5427, 5.6f, 2428), new Vector3(5470, 26, 2448), new Vector3(5524, 38, 2459), new Vector3(5571, Deck + 5.6f, 2467) },
             new[] { new Vector3(5574, Deck + 5.6f, 2457), new Vector3(5574, 30, 2382), new Vector3(5571, 5.6f, 2298) },
         };
@@ -73,23 +82,75 @@ namespace Khaleej
             if (root == null && d < 700) Build();
             else if (root != null && d > 900) { Object.Destroy(root.gameObject); root = null; runs = null; return; }
             if (root == null) return;
+            if (!ropesHidden && Time.frameCount % 30 == 0) HideModelRopes();     // once the landmark has streamed in
             t += dt;
             foreach (var r in runs)
                 for (int i = 0; i < r.cabins.Count; i++)
                 {
                     float s = Mathf.Repeat(t * Speed + i * r.len / r.cabins.Count, r.len);
                     Place(r.cabins[i], r, s);
+                    // a hanging cabin is a pendulum: it sways gently in the sea breeze, each one in its own rhythm
+                    r.cabins[i].rotation *= Quaternion.Euler(Mathf.Sin(t * .71f + i * 1.7f) * .7f, 0, Mathf.Sin(t * .53f + i * 2.3f) * 1.4f);
                 }
         }
         static void Build()
         {
             root = new GameObject("CableCar").transform; runs = new Run[Lines.Length];
+            var ropeMat = Mats.Solid(new Color(.08f, .08f, .09f));
             for (int li = 0; li < Lines.Length; li++)
             {
                 var r = new Run { path = Loop(Lines[li]) }; Measure(r, out r.cum, out r.len);
                 for (int i = 0; i < Cabins[li]; i++) r.cabins.Add(Cabin(root, i));
                 runs[li] = r;
+                // the haul rope: a closed loop on the line's path
+                var lr = new GameObject("rope").AddComponent<LineRenderer>(); lr.transform.SetParent(root, false);
+                lr.useWorldSpace = true; lr.loop = true; lr.widthMultiplier = .055f; lr.sharedMaterial = ropeMat; lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                lr.positionCount = r.path.Count; for (int k = 0; k < r.path.Count; k++) lr.SetPosition(k, Coords.U(r.path[k].x, r.path[k].y + .02f, r.path[k].z));
             }
+            ropesHidden = false;
+        }
+        static bool ropesHidden; static int ropeTries;
+        /// Sink the model's own rope vertices (they follow the old line) so only the ropes drawn above show.
+        static void HideModelRopes()
+        {
+            if (ropesHidden) return;
+            var tracks = new List<List<Vector3>>(); foreach (var c in ModelLines) { tracks.Add(Track(c, Gauge)); tracks.Add(Track(c, -Gauge)); }
+            bool any = false;
+            foreach (var mr in Object.FindObjectsByType<MeshRenderer>())
+            {
+                if (!mr.name.Contains("Cable_Car_X_black")) continue;
+                var mf = mr.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                var mesh = Object.Instantiate(mf.sharedMesh); var v = mesh.vertices; var tr = mf.transform; var near = new bool[v.Length];
+                for (int i = 0; i < v.Length; i++)
+                {
+                    var w = tr.TransformPoint(v[i]); var g = Coords.G(w); bool rope = false;
+                    foreach (var T in tracks)
+                    {
+                        for (int k = 0; k < T.Count - 1 && !rope; k++)
+                        {
+                            Vector3 a = T[k], b = T[k + 1]; var ab = new Vector2(b.x - a.x, b.z - a.z); float L2 = ab.sqrMagnitude; if (L2 < 1e-4f) continue;
+                            float u = Mathf.Clamp01(Vector2.Dot(g - new Vector2(a.x, a.z), ab) / L2);
+                            var q = new Vector2(a.x, a.z) + ab * u; float y = Mathf.Lerp(a.y, b.y, u);
+                            if ((q - g).sqrMagnitude < .09f && Mathf.Abs(w.y - y) < .35f) rope = true;
+                        }
+                        if (rope) break;
+                    }
+                    near[i] = rope;
+                }
+                // drop the triangles lying wholly on the old rope line (no vertex moves, so nothing stretches)
+                int dropped = 0;
+                for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                {
+                    var tri = mesh.GetTriangles(sm); var keep = new List<int>(tri.Length);
+                    for (int k = 0; k + 2 < tri.Length; k += 3)
+                        if (near[tri[k]] && near[tri[k + 1]] && near[tri[k + 2]]) dropped++;
+                        else { keep.Add(tri[k]); keep.Add(tri[k + 1]); keep.Add(tri[k + 2]); }
+                    mesh.SetTriangles(keep, sm);
+                }
+                if (dropped > 0) { mf.sharedMesh = mesh; any = true; Debug.Log("[Khaleej] cable car: " + dropped + " old rope triangles hidden"); }
+            }
+            if (++ropeTries > 12) any = true;
+            ropesHidden = any;
         }
         static void Measure(Run r, out float[] cum, out float len)
         {
@@ -274,8 +335,13 @@ namespace Khaleej
     {
         public override bool OwnCamera => true; public override bool HidePlayer => true;
         public override string LeaveLabel => "Skip";
-        readonly List<Vector3> path; readonly float[] cum; readonly float len; readonly int to, line; readonly Transform root, cab; float s, dist = 11f; bool snap = true;
+        readonly List<Vector3> path; readonly float[] cum; readonly float len; readonly int to, line; readonly Transform root, cab, seat; float s, dist = 11f; bool snap = true;
         const float Speed = 5f;
+        // the cabin hangs from its grip: a pendulum that swings back as it pulls away, forward as it slows, rocks over
+        // each tower's sheave train and sways in the wind
+        float v, pitch, pitchW, roll, rollW, windT; readonly List<float> towers = new List<float>(); int nextTower;
+        // the mountain and the stations get colliders for the ride, so the camera stays outside the rock
+        readonly List<Collider> rockCols = new List<Collider>();
 
         public CableRide(int line, bool forward)
         {
@@ -283,6 +349,23 @@ namespace Khaleej
             cum = new float[path.Count]; for (int i = 1; i < path.Count; i++) cum[i] = cum[i - 1] + Vector3.Distance(path[i - 1], path[i]); len = cum[cum.Length - 1];
             to = line == 0 ? (forward ? 1 : 0) : (forward ? 2 : 1);
             root = new GameObject("CableRide").transform; cab = CableCar.Cabin(root, 7);
+            // you sit on the rear bench, facing the way the cabin travels (the hero is shown there, see PlayerController.SitOn)
+            seat = new GameObject("seat").transform; seat.SetParent(cab, false); seat.localPosition = new Vector3(-.42f, -CableCar.Hang + .52f, -.8f);
+            PlayerController.SeatAnchor = seat;
+            // where the towers are along this ride (the inner corners of the line)
+            var C = CableCar.Lines[line];
+            for (int ci = 1; ci < C.Length - 1; ci++)
+            {
+                float best = 1e9f, at = 0; for (int i = 0; i < path.Count; i++) { float dd = (path[i].x - C[ci].x) * (path[i].x - C[ci].x) + (path[i].z - C[ci].z) * (path[i].z - C[ci].z); if (dd < best) { best = dd; at = cum[i]; } }
+                towers.Add(at);
+            }
+            towers.Sort();
+            foreach (var mr in Object.FindObjectsByType<MeshRenderer>())
+            {
+                var nm = mr.name; if (!(nm.Contains("Cable_Car_X_rock") || nm.Contains("Cable_Car_X_white_paint") || nm.Contains("Cable_Car_X_stone"))) continue;
+                var mf = mr.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable || mr.GetComponent<Collider>() != null) continue;
+                try { var mc = mr.gameObject.AddComponent<MeshCollider>(); mc.sharedMesh = mf.sharedMesh; rockCols.Add(mc); } catch { }
+            }
             // start behind the cabin, looking the way it travels
             var f0 = path[Mathf.Min(3, path.Count - 1)] - path[0]; G.rig.camYaw = Mathf.Atan2(f0.z, f0.x); G.rig.camPitch = .22f; G.rig.lookOff = 0; G.rig.fpPitch = .1f;
             G.BigMsg("🚡 Muttrah Cable Car", "Line " + (line + 1) + " to " + CableCar.Stations[to].n.Replace("Muttrah Cable Car · ", "") + " · " +
@@ -294,7 +377,8 @@ namespace Khaleej
         public override void Tick(float dt)
         {
             if (GameInput.Down(Btn.Enter)) { Arrive(); return; }
-            float k = Mathf.Min(1, Mathf.Min(s, len - s) / 8f); s += Speed * Mathf.Lerp(.35f, 1f, k) * dt;   // slow out of and into the stations
+            float k = Mathf.Min(1, Mathf.Min(s, len - s) / 8f), v1 = Speed * Mathf.Lerp(.35f, 1f, k); s += v1 * dt;   // slow out of and into the stations
+            Swing(v1, dt);
             // look around: drag the mouse (CameraRig.Look turns the rig every frame), or the arrow / WASD keys; scroll zooms;
             // V switches between the view from outside the cabin, sitting inside it, and a high view over the town
             var rig = G.rig; var mv = GameInput.Move;
@@ -302,25 +386,41 @@ namespace Khaleej
             else { rig.camYaw += mv.x * 1.4f * dt; rig.camPitch = Mathf.Clamp(rig.camPitch + mv.y * .8f * dt, .05f, 1.0f); }
             dist = Mathf.Clamp(dist - GameInput.Scroll * 1.5f, 5f, 40f);
             CableCar.At(path, cum, Mathf.Min(s, len), false, out var p, out var f); CableCar.Pose(cab, p, f);
+            cab.rotation *= Quaternion.Euler(pitch * Mathf.Rad2Deg, 0, roll * Mathf.Rad2Deg);
             if (s >= len) Arrive();
+        }
+        void Swing(float v1, float dt)
+        {
+            if (dt <= 0) return;
+            const float g = 9.81f, L = CableCar.Hang;
+            float acc = (v1 - v) / dt; v = v1;
+            // pitch: the cabin lags behind the grip when it speeds up and runs on when it slows; damped by the hanger joint
+            pitchW += (-(g / L) * pitch + acc / L) * dt; pitchW *= Mathf.Exp(-.5f * dt); pitch += pitchW * dt;
+            // over a tower the grip rides up and over the sheave train: a rolling bump, felt in the seat
+            if (nextTower < towers.Count && s >= towers[nextTower]) { pitchW += .22f; rollW += .05f; G.Shake(.18f); nextTower++; }
+            // roll: gusts of the sea breeze push the cabin sideways
+            windT += dt; float gust = (Mathf.PerlinNoise(windT * .18f, line * 7.3f) - .5f) * .9f;
+            rollW += (-(g / L) * roll + gust / L) * dt; rollW *= Mathf.Exp(-.35f * dt); roll += rollW * dt;
+            pitch = Mathf.Clamp(pitch, -.25f, .25f); roll = Mathf.Clamp(roll, -.12f, .12f);
         }
         void Arrive()
         {
-            if (Done) return; var st = CableCar.Stations[to];
+            if (Done) return; var st = CableCar.Stations[to]; PlayerController.SeatAnchor = null;
             G.player.x = st.p.x; G.player.z = st.p.y; G.player.ey = st.y;
             Finish(true, "Arrived · " + st.n.Replace("Muttrah Cable Car · ", ""), "Muttrah Cable Car · Line " + (line + 1) + " · " + Mathf.RoundToInt(len) + " m", 0, 0);
         }
         public override void PlaceCamera(float dt, Camera cam)
         {
             CableCar.At(path, cum, Mathf.Min(s, len), false, out var p, out var f);
-            var rig = G.rig; var body = Coords.U(p.x, p.y - CableCar.Hang + 1.3f, p.z);
+            var rig = G.rig; var body = cab.TransformPoint(new Vector3(0, -CableCar.Hang + 1.3f, 0));
             Vector3 pos; Quaternion rot;
             if (rig.mode == ViewMode.First)
             {
-                // inside, eyes about 1.4 m off the floor, looking out through the panoramic windows (yaw relative to the cabin)
-                float yaw = Mathf.Atan2(f.z, f.x) + rig.lookOff, pitch = rig.fpPitch;
-                var look = Coords.Dir(yaw) * Mathf.Cos(pitch) + Vector3.down * Mathf.Sin(pitch);
-                pos = body + Vector3.up * .08f; rot = Quaternion.LookRotation(look, Vector3.up);
+                // your own eyes on the rear bench, looking out through the panoramic windows (yaw relative to the cabin);
+                // the view rocks with the cabin
+                float yaw = Mathf.Atan2(f.z, f.x) + rig.lookOff, fp = rig.fpPitch;
+                var look = Coords.Dir(yaw) * Mathf.Cos(fp) + Vector3.down * Mathf.Sin(fp);
+                pos = seat.TransformPoint(new Vector3(0, .78f, .08f)); rot = Quaternion.LookRotation(look, cab.up);
             }
             else
             {
@@ -329,12 +429,19 @@ namespace Khaleej
                 var back = Coords.Dir(rig.camYaw) * Mathf.Cos(pitch);
                 pos = body - back * d + Vector3.up * (Mathf.Sin(pitch) * d + .6f);
                 float floor = World.WalkY(Coords.G(pos).x, Coords.G(pos).y) + 1.5f; if (pos.y < floor) pos.y = floor;   // never under the hillside
+                // never inside the mountain or a station: pull in in front of the rock
+                if (rockCols.Count > 0)
+                {
+                    var from = body + Vector3.up * .4f; var dir = pos - from; float dl = dir.magnitude;
+                    if (dl > .01f) foreach (var h in Physics.SphereCastAll(from, .35f, dir / dl, dl))
+                            if (rockCols.Contains(h.collider) && h.distance > .5f && h.distance < dl) { pos = from + dir / dl * (h.distance - .1f); dl = h.distance; }
+                }
                 rot = Quaternion.LookRotation(body + Vector3.up * .4f - pos, Vector3.up);
             }
             float k = snap ? 1 : Mathf.Min(1, dt * 10); snap = false;
             cam.transform.position = Vector3.Lerp(cam.transform.position, pos, k);
             cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, rot, k);
         }
-        public override void Stop() { base.Stop(); if (root) Object.Destroy(root.gameObject); if (!Done) { var st = CableCar.Stations[to]; G.player.x = st.p.x; G.player.z = st.p.y; G.player.ey = st.y; } }
+        public override void Stop() { base.Stop(); PlayerController.SeatAnchor = null; foreach (var c in rockCols) if (c) Object.Destroy(c); rockCols.Clear(); if (root) Object.Destroy(root.gameObject); if (!Done) { var st = CableCar.Stations[to]; G.player.x = st.p.x; G.player.z = st.p.y; G.player.ey = st.y; } }
     }
 }

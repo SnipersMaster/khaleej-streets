@@ -82,7 +82,7 @@ namespace Khaleej
             var st = GameData.W.start;
 
             world = new WorldStreamer();
-            sf = new StreetFurniture(); world.onChunkLoaded = (go, cx, cz) => { CityRestyle.OnChunk(go, cx, cz); sf.OnChunkLoaded(go, cx, cz); };
+            sf = new StreetFurniture(); world.onChunkLoaded = (go, cx, cz) => { CityRestyle.OnChunk(go, cx, cz); sf.OnChunkLoaded(go, cx, cz); FoodFronts.OnChunk(go, cx, cz); };
             world.DetectAxes(st.x, st.z);
             world.BuildStatic();
             skyWater = new SkyWater(world.SeaRenderer);
@@ -268,6 +268,8 @@ namespace Khaleej
             Combat.Tick(dt, this);                       // weapons on foot (draw, aim, fire)
             Postcards.Tick(this, dt);                    // Explore photos of places you visit
             HomeFronts.Tick(this);                       // gates and name plates at the homes
+            FoodFronts.Tick(this);                       // café and drive-thru shopfronts
+            Dimaniyat.Tick(this, dt);                    // turtles, ospreys and beach life round the islands
         }
 
         // ---------------- headlights on the nearest traffic at night (spot lights are costly, so only a few) ----------------

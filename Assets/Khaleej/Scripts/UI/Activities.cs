@@ -99,6 +99,9 @@ namespace Khaleej
             foreach (var st in CableCar.Stations) acts.Add(new ActPoint { k = "cable", x = st.p.x, z = st.p.y, n = st.n, ar = st.ar, col = 0xc0392b });
             // the boat to the Ad Dimaniyat Islands reserve: from the pier at Port Sultan Qaboos, and back from the island jetty
             foreach (var fp in Ferry) acts.Add(new ActPoint { k = "ferry", x = fp.p.x, z = fp.p.y, n = fp.n, ar = fp.ar, col = 0x1abc9c });
+            // port work at every container yard: drive the yard forklift, or climb into the tower crane's cab
+            foreach (var q in PortYard.Forklifts) acts.Add(new ActPoint { k = "forklift", x = q.x + 2.6f, z = q.z + 2.2f, n = "Yard forklift · " + World.NearestCity(q.x, q.z), ar = "رافعة شوكية", col = 0xf1c40f });
+            foreach (var q in PortYard.Cranes) acts.Add(new ActPoint { k = "crane", x = q.x + 4f, z = q.z + 3.5f, n = "Tower crane · " + World.NearestCity(q.x, q.z), ar = "رافعة برجية", col = 0xe67e22 });
             // a shisha lounge in every city
             foreach (var lv in Lounges.All) acts.Add(new ActPoint { k = "lounge", x = lv.x, z = lv.z, n = lv.n, ar = lv.ar, col = 0x8e3b6e });
             // ATV and buggy sand drags in the big sand deserts
@@ -400,13 +403,19 @@ namespace Khaleej
                     if (c == null || c.s.heavy == 1 || c.type == "bus" || c.type.StartsWith("truck")) { G.Toast("Bring a car to the strip", "No trucks or buses"); return; }
                     if (G.police.wanted > 0) { G.Toast("Not with the police on your tail", null); return; }
                     Play(new DragRace(), "drag"); return;
+                case "forklift":
+                    if (c != null) { G.Toast("Park up and walk over to the forklift", null); return; }
+                    Play(new PortYard(false, A.x, A.z), "forklift"); return;
+                case "crane":
+                    if (c != null) { G.Toast("Park up and climb the crane", null); return; }
+                    Play(new PortYard(true, A.x, A.z), "crane"); return;
                 case "ferry":
                     {
                         if (c != null) { G.Toast("Park up and walk down to the boat", null); return; }
                         int fi = Rng.Dist(Ferry[0].p.x, Ferry[0].p.y, A.x, A.z) < 20 ? 1 : 0; var to = Ferry[fi];
                         if (!Pay(30, "Boat to " + to.dest)) return;
-                        G.player.x = to.land.x; G.player.z = to.land.y; G.player.ey = World.ElevAt(to.land.x, to.land.y); G.player.a = to.face; G.rig.camYaw = to.face;
-                        G.BigMsg("⛴ " + to.dest, "45 minutes over the open sea · " + to.ar, 3f); return;
+                        // ridden like the cable car: on deck of a tour dhow all the way round to the other jetty
+                        Play(new IslandFerry(fi == 1, to.land, to.face, to.dest), "ferry"); return;
                     }
                 case "cable":
                     {

@@ -307,6 +307,7 @@ namespace Khaleej
             if (!visible)
             {
                 jy = jv = 0; if (Climb.Active) Climb.Cancel();
+                if (SeatAnchor != null) { SitOn(SeatAnchor); return; }          // a seat outside a car: cable car cabin, ferry
                 var pc =GameManager.I != null ? GameManager.I.playerCar : null;
                 if (pc != null && pc.view != null && pc.view.root != null) { SitIn(pc); return; }
                 Stand(); view.gameObject.SetActive(false); return;
@@ -358,6 +359,53 @@ namespace Khaleej
     
         // ---------------- sitting in a vehicle ----------------
         Car seatedIn; Vector3 seatLocal; SkinnedMeshRenderer[] skins; Renderer[] rends;
+        /// A seat outside a car (a cable car cabin, the island ferry): set it while the activity hides the walking hero, and
+        /// the hero sits there, hips on the anchor's origin, facing along its forward axis, carried along every frame.
+        public static Transform SeatAnchor;
+        Transform seatedOn;
+
+        void SitOn(Transform seat)
+        {
+            view.gameObject.SetActive(true);
+            if (seatedOn != seat)
+            {
+                if (seatedIn != null || seatedOn != null) Stand();
+                if (anim != null) { anim.Stop(); anim.enabled = false; }
+                if (graph.IsValid()) graph.Stop();
+                if (animator != null) animator.enabled = false;
+                if (poser) { poser.pose = null; poser.Unground(); }
+                RestPose(); current = null; seatedOn = seat;
+                view.position = seat.position; view.rotation = seat.rotation;
+                Vector3 F = seat.forward, U = seat.up, R = seat.right;
+                var hips = Bone(n => n.Contains("hips") || n.Contains("pelvis"), 0);
+                var spine = Bone(n => n.Contains("spine") && !n.Contains("spine1") && !n.Contains("spine2") && !n.Contains("spine_01") && !n.Contains("spine_02"), 0);
+                var neck = Bone(n => n.Contains("neck"), 0);
+                var head = Bone(n => n.Contains("head") && !n.Contains("headtop") && !n.Contains("_end") && !n.Contains("end"), 0);
+                if (spine != null && neck != null) Aim(spine, neck, U * .97f - F * .2f);     // sitting back against the bench
+                if (neck != null && head != null) Aim(neck, head, U + F * .15f);
+                foreach (int sd in new[] { -1, 1 })
+                {
+                    var thigh = Bone(n => n.Contains("upleg") || n.Contains("thigh"), sd);
+                    var shin = Bone(n => (n.Contains("leg") && !n.Contains("upleg")) || n.Contains("calf") || n.Contains("shin"), sd);
+                    var foot = Bone(n => n.Contains("foot"), sd);
+                    Aim(thigh, shin, F * .98f - U * .05f + R * sd * .12f);
+                    Aim(shin, foot, F * .2f - U * .98f);
+                    var upper = Bone(n => n.Contains("arm") && !n.Contains("fore") && !n.Contains("lower") && !n.Contains("shoulder"), sd);
+                    var fore = Bone(n => n.Contains("forearm") || n.Contains("lowerarm"), sd);
+                    var hand = Bone(n => n.Contains("hand") && !n.Contains("handle") && !n.Contains("index") && !n.Contains("thumb") && !n.Contains("middle") && !n.Contains("ring") && !n.Contains("pinky"), sd);
+                    Aim(upper, fore, F * .2f - U * .97f + R * sd * .1f);
+                    if (fore != null && thigh != null) Aim(fore, hand, thigh.position + F * .32f + R * sd * .04f + U * .06f - fore.position);   // hands resting on the thighs
+                }
+                if (hips != null) view.position += seat.position - hips.position;      // hips on the seat
+                seatLocal = seat.InverseTransformPoint(view.position);
+                skins = view.GetComponentsInChildren<SkinnedMeshRenderer>(true); rends = view.GetComponentsInChildren<Renderer>(true);
+                foreach (var sk in skins) sk.updateWhenOffscreen = true;
+            }
+            view.position = seat.TransformPoint(seatLocal); view.rotation = seat.rotation;
+            bool first = GameManager.I.rig != null && GameManager.I.rig.mode == ViewMode.First;
+            if (Time.frameCount % 20 == 0) rends = view.GetComponentsInChildren<Renderer>(true);     // a slung weapon attached later hides too
+            if (rends != null) foreach (var r in rends) if (r) r.enabled = !first;
+        }
 
         static string Lo(Transform t) => t.name.ToLowerInvariant();
         static int Side(string n)
@@ -382,6 +430,7 @@ namespace Khaleej
         void SitIn(Car c)
         {
             var root = c.view.root;
+            if (seatedOn != null) Stand();
             view.gameObject.SetActive(true);
             if (seatedIn != c)
             {
@@ -438,7 +487,7 @@ namespace Khaleej
         Renderer[] camHide; Transform camHideView; bool camHidden;
         public void HideForCamera(bool hide)
         {
-            if (view == null || seatedIn != null) return;
+            if (view == null || seatedIn != null || seatedOn != null) return;
             if (camHideView != view) { if (camHidden && camHide != null) foreach (var r in camHide) if (r) r.enabled = true; camHideView = view; camHide = view.GetComponentsInChildren<Renderer>(true); camHidden = false; }
             if (hide == camHidden) return; camHidden = hide;
             foreach (var r in camHide) if (r) r.enabled = !hide;
@@ -447,8 +496,8 @@ namespace Khaleej
         /// Back on foot: let the animation take the bones again.
         void Stand()
         {
-            if (seatedIn == null) return;
-            seatedIn = null;
+            if (seatedIn == null && seatedOn == null) return;
+            seatedIn = null; seatedOn = null;
             if (rends != null) foreach (var r in rends) if (r) r.enabled = true;
             RestPose();                                      // undo the seated bend before walking again
             if (animator != null) animator.enabled = true;

@@ -23,7 +23,7 @@ namespace Khaleej
         static Material mat, water, fall; static Texture2D fallTex; static float fallT;
         static readonly List<Material> falls = new List<Material>();
 
-        static Site S(string n, string rep, float cx, float cz, float hw, float hd, int kind, float mx, float mz) => new Site { name = n, replaces = rep, cx = cx, cz = cz, hw = hw, hd = hd, kind = kind, sand = kind == 1 || kind == 4, mx = mx, mz = mz };
+        static Site S(string n, string rep, float cx, float cz, float hw, float hd, int kind, float mx, float mz) => new Site { name = n, replaces = rep, cx = cx, cz = cz, hw = hw, hd = hd, kind = kind, sand = kind == 1 || kind == 4 || kind == 7, mx = mx, mz = mz };
         static readonly List<Vector3> old = new List<Vector3>(); static readonly List<Vector2> oldOthers = new List<Vector2>();
 
         /// Called by World.Init once the tiles are known (before the collision shapes go in).
@@ -37,6 +37,15 @@ namespace Khaleej
             Sites.Add(S("Wadi Darbat", "Wadi Darbat Waterfall", 3830, 2600, 110, 85, 2, 3830, 2648));
             Sites.Add(S("Wahiba Sands", "Wahiba Sands", 5370, 2660, 80, 130, 1, 5370, 2660));
             Sites.Add(S("Empty Quarter", null, 2820, 2220, 220, 140, 4, 0, 0));
+            // the rest of the Gulf's geography, so the land round each city isn't flat (open desert only; roads, towns,
+            // landmarks and activities stay level): the dark Hajar range between Dubai and Muscat, the Sarawat foothills
+            // behind Jeddah, the Tuwaiq escarpment south of Riyadh, the Jal Az-Zor ridge west of Kuwait City, and the
+            // inland dunes between Doha and Abu Dhabi
+            Sites.Add(S("Hajar Mountains", null, 4640, 1780, 120, 220, 5, 0, 0));
+            Sites.Add(S("Sarawat Foothills", null, 830, 2405, 250, 95, 5, 0, 0));
+            Sites.Add(S("Tuwaiq Escarpment", null, 2050, 1930, 250, 110, 6, 0, 0));
+            Sites.Add(S("Jal Az-Zor", null, 2330, 630, 250, 110, 6, 0, 0));
+            Sites.Add(S("Inland Dunes", null, 3700, 1830, 100, 200, 7, 0, 0));
             foreach (var s in Sites)
                 if (s.replaces != null && w.landmarks != null)
                     foreach (var l in w.landmarks)
@@ -121,6 +130,9 @@ namespace Khaleej
             foreach (var l in w.landmarks) if (l.n != s.replaces) keepOut.Add(new Vector3(l.x, l.z, Mathf.Max(35, l.r + 30)));
             keepOut.Add(new Vector3(4900, 2580, 120));          // camel race track
             keepOut.Add(new Vector3(4569, 2808, 115));          // Tal'ah dune (acts.json dune, centred on its run)
+            keepOut.Add(new Vector3(4665, 1725, 70));           // Al Marmoom desert reserve
+            keepOut.Add(new Vector3(4695, 1875, 70));           // turtle reserve
+            keepOut.Add(new Vector3(3705, 1635, 70));           // border security zone
             float fade = s.kind == 0 ? 26 : s.kind == 2 ? 30 : 40;
             for (int j = 0; j < s.nz; j++)
                 for (int i = 0; i < s.nx; i++)
@@ -143,6 +155,9 @@ namespace Khaleej
                         case 2: hh = Darbat(u, v, x, z, s); break;
                         case 3: hh = Dhofar(u, v, x, z, s); break;
                         case 4: hh = Uruq(u, v, x, z); break;
+                        case 5: hh = Hajar(u, v, x, z, s, s.name.StartsWith("Hajar") ? 78 : 46); break;
+                        case 6: hh = Escarpment(u, v, x, z, s, s.name.StartsWith("Tuwaiq") ? 38 : 24); break;
+                        case 7: hh = Rolling(x, z); break;
                     }
                     s.h[j * s.nx + i] = Mathf.Max(0, hh * m);
                 }
@@ -223,6 +238,46 @@ namespace Khaleej
             return best + 1.5f * N(x, z, 50, 14);
         }
 
+        // Hajar / Sarawat: jagged dark ridges along the long axis of the site, with side spurs and gullies, peaking at `peak`.
+        static float Hajar(float u, float v, float x, float z, Site s, float peak)
+        {
+            bool alongZ = s.hd > s.hw; float a = alongZ ? v : u, b = alongZ ? u : v, half = alongZ ? s.hw : s.hd;
+            float crest = Mathf.Sin(a / 97f) * half * .22f + (N(x, z, 70, 31) - .5f) * half * .3f;
+            float across = Mathf.Clamp01(Mathf.Abs(b - crest) / (half * .95f));
+            float body = Mathf.Pow(1 - across, 1.1f);
+            // three octaves of ridged noise: knife-edge ridges, spurs and broken crags, not a smooth hump
+            float r1 = 1 - Mathf.Abs(N(x, z, 42, 32) * 2 - 1), r2 = 1 - Mathf.Abs(N(x, z, 17, 34) * 2 - 1), r3 = 1 - Mathf.Abs(N(x, z, 7, 36) * 2 - 1);
+            float hh = peak * body * (.3f + .45f * r1 * r1 + .25f * Mathf.Pow(r2, 1.5f));
+            hh += 7f * (r3 - .5f) * Mathf.Sqrt(body) + 3f * (N(x, z, 4, 33) - .5f) * body;
+            float gully = 1 - Mathf.Abs(Mathf.Sin((a + 30 * N(x, z, 90, 35)) / 61f));      // wadis cutting across the range
+            hh *= 1 - .5f * Mathf.Pow(gully, 6) * (1 - body * .4f);
+            return hh;
+        }
+
+        // Tuwaiq / Jal Az-Zor: a limestone plateau whose ragged cliff faces north (towards the city): the cliff line
+        // wanders in bays and headlands, wadis notch it, flat-topped buttes stand out in front, scree at the foot,
+        // ledges of strata on the face and the top tilting gently down to the south.
+        static float Escarpment(float u, float v, float x, float z, Site s, float P)
+        {
+            float edge = -s.hd * .15f + 24 * Mathf.Sin(u / 61f) + 10 * Mathf.Sin(u / 17f + 1) + (N(x, z, 30, 41) - .5f) * 26;
+            float t = v - edge;
+            float wadi = Mathf.Pow(Mathf.Max(0, Mathf.Cos(u / 53f + 2 * Mathf.Sin(u / 131f))), 10) * Sm(-10, 40, t) * (1 - Sm(60, 110, t));
+            float top = P * (1 + .3f * (N(x, z, 80, 42) - .5f)) * (1 - .3f * Sm(0, s.hd * 1.2f, t)) * (1 - .65f * wadi);
+            float cliff = Sm(-3, 5, t), scree = .28f * Sm(-28, -2, t) * (.7f + .3f * N(x, z, 11, 44));
+            float hh = top * Mathf.Max(cliff, scree);
+            hh -= Mathf.Abs(Mathf.Sin(hh * .9f)) * .8f * cliff * Sm(.2f, .9f, 1 - Mathf.Abs(t) / 8f);   // strata ledges on the face
+            // outlying buttes on the plain below the cliff
+            float butte = Sm(.64f, .7f, N(x, z, 26, 47)) * P * .55f * Sm(-75, -45, t) * (1 - Sm(-14, -6, t));
+            return Mathf.Max(hh, butte) + 1.2f * N(x, z, 10, 43) * cliff;
+        }
+
+        // inland dunes: rolling barchan-like ridges up to ~10 m of pale sand
+        static float Rolling(float x, float z)
+        {
+            float d1 = Mathf.Sin(x / 37f + Mathf.Sin(z / 53f) * 1.5f) * .5f + .5f, d2 = N(x, z, 70, 51);
+            return 10f * Mathf.Pow(d1, 2.2f) * (.35f + .65f * d2) + 2f * N(x, z, 18, 52);
+        }
+
         // ---------------- meshes ----------------
         /// Draw the sites (once, when the world streamer starts).
         public static void Show(Transform root)
@@ -275,6 +330,25 @@ namespace Khaleej
                 case 4:
                 {
                     var c = Color.Lerp(new Color(.76f, .5f, .3f), new Color(.9f, .68f, .45f), Mathf.Clamp01(h / 30f)); c.a = 0; return c;
+                }
+                case 5:
+                {
+                    // the Hajar's dark ophiolite: brown-black rock, rust patches, pale gravel in the wadis
+                    var c = Color.Lerp(new Color(.24f, .2f, .17f), new Color(.42f, .3f, .22f), N(x, z, 40, 24) * .8f + slope * .2f);
+                    c = Color.Lerp(c, new Color(.5f, .31f, .2f), Mathf.Clamp01((N(x, z, 25, 25) - .6f) * 3) * .5f);
+                    if (h < 3) c = Color.Lerp(new Color(.62f, .56f, .47f), c, h / 3);
+                    c *= .9f + .1f * N(x, z, 5, 26); c.a = 0; return c;
+                }
+                case 6:
+                {
+                    // pale limestone with tan strata bands, darker on the cliff face
+                    float b = Mathf.Sin(h * .8f + N(x, z, 50, 27) * 2) * .5f + .5f;
+                    var c = Color.Lerp(new Color(.72f, .62f, .48f), new Color(.6f, .47f, .33f), b * .6f + slope * .3f);
+                    c *= .93f + .07f * N(x, z, 6, 28); c.a = 0; return c;
+                }
+                case 7:
+                {
+                    var c = Color.Lerp(new Color(.8f, .66f, .46f), new Color(.9f, .78f, .58f), Mathf.Clamp01(h / 10f)); c.a = 0; return c;
                 }
                 default:
                 {
