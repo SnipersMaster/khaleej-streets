@@ -104,10 +104,10 @@ namespace Khaleej
             murmur = sCity * day * (g.playerCar == null ? .022f : .008f);
             var w = Weather.cur; float wa = Weather.amt;
             wind = sDesert * .03f + (w == Weather.Kind.Dust ? wa * .09f : 0) + (w == Weather.Kind.Haze ? wa * .015f : 0);
-            waves = sSea * .05f;
+            waves = sSea * .05f * (Swim.Active && !SkyWater.CamUnder ? 1.7f : 1f);           // in the water the surf is right there
             rain = w == Weather.Kind.Rain ? wa * .07f : w == Weather.Kind.Khareef ? wa * .035f : 0;
             master = muted ? 0 : 1;
-            cut = inCar > 0 ? 900f : 22000f;
+            cut = inCar > 0 ? 900f : SkyWater.CamUnder ? 320f : 22000f;                           // under water everything is a low rumble
 
             // a horn somewhere down the street
             hornT -= dt;

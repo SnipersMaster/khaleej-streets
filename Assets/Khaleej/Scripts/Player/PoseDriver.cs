@@ -13,6 +13,9 @@ namespace Khaleej
         public float sitDrop = .44f;
         /// Keep the soles on the floor (root.position.y) whatever the clip does with the hips. Off in a car.
         public bool ground;
+        /// Swimming: Swim places and tips the body itself about a point 1.2 m up from the soles, so the model keeps its
+        /// standing offset (soles on the root) instead of going back to where it was spawned, which is about 1 m too high.
+        public bool hold;
         /// Jumping: in the air (legs tuck on the way up, reach down on the way down), jumpK = rise speed -1..1,
         /// and a short knee bend when he lands (Land).
         public bool air; public float jumpK; float jw, land, landK;
@@ -142,6 +145,7 @@ namespace Khaleej
         }
 
         Vector3 baseLocal; bool haveBase; int groundedFrames; bool calibrated;
+        Vector3 standLocal; bool haveStand;      // the holder where the ground code last settled it: soles on the root
         float offFoot, offToe;   // how far each foot / toe bone is above the visible sole, measured from the skin
 
         // Measure the real sole: bake the skinned body as it is posed right now and find its lowest vertex.
@@ -173,6 +177,7 @@ namespace Khaleej
         {
             var holder = transform.parent; if (holder == null || root == null || (lFoot == null && rFoot == null)) return;
             if (!haveBase) { baseLocal = holder.localPosition; haveBase = true; }
+            if (hold) { holder.localPosition = haveStand ? standLocal : StandGuess(holder); groundedFrames = 0; return; }
             if (!ground) { holder.localPosition = baseLocal; groundedFrames = 0; return; }   // in a car SitIn places the body itself
             if (air) return;                                                              // jumping: keep the standing offset, legs tuck freely
             if (drop > 0) return;                                                         // seated: keep the standing offset
@@ -184,8 +189,20 @@ namespace Khaleej
             if (Mathf.Abs(err) > 2f) return;     // a broken pose
             var p = holder.position; p.y -= err * (1 - Mathf.Exp(-Time.deltaTime * 15)); holder.position = p;
             var lp = holder.localPosition; lp.y = Mathf.Clamp(lp.y, baseLocal.y - 1.5f, baseLocal.y + .5f); holder.localPosition = lp;
+            if (Mathf.Abs(err) < .03f) { standLocal = lp; haveStand = true; }
+        }
+
+        /// Never stood on the ground yet (straight into the water): put the soles of the clip's pose on the root,
+        /// measured in the root's own frame so a tipped body (swimming flat) gives the same answer as an upright one.
+        Vector3 StandGuess(Transform holder)
+        {
+            float s = float.MaxValue, of = calibrated ? offFoot : .07f;
+            if (lFoot) s = Mathf.Min(s, root.InverseTransformPoint(lFoot.position).y - of);
+            if (rFoot) s = Mathf.Min(s, root.InverseTransformPoint(rFoot.position).y - of);
+            if (s > 1e8f || Mathf.Abs(s) > 2.5f) return baseLocal;
+            var lp = holder.localPosition; lp.y -= s; return lp;
         }
         /// Put the model back where it was spawned (called before SitIn measures the hips for the driving pose).
-        public void Unground() { ground = false; groundedFrames = 0; if (haveBase && transform.parent) transform.parent.localPosition = baseLocal; }
+        public void Unground() { ground = false; hold = false; groundedFrames = 0; if (haveBase && transform.parent) transform.parent.localPosition = baseLocal; }
     }
 }

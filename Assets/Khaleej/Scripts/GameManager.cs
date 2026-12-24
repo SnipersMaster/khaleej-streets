@@ -149,6 +149,7 @@ namespace Khaleej
             }
             bool frozen = paused || hud.MenuOpen || hud.MapOpen || hud.CafeOpen;
             CursorLook();
+            if (player != null) player.Guard("frame");
 
             if (!frozen)
             {
@@ -198,7 +199,7 @@ namespace Khaleej
                 Weather.Tick(dt, this);
                 life.Tick(dt);
                 daily.Tick(dt); nightlife.Tick(dt); fuel.Tick(dt); law.Tick(dt, this); owner.Tick(dt); emergency.Tick(dt); CarWear.Tick(dt, this);
-                ambient.Tick(dt); CableCar.Tick(this, dt);
+                ambient.Tick(dt); CableCar.Tick(this, dt); BlockFill.Tick(this, dt);   // parks, car parks and building sites on the empty blocks
                 sf.Tick(dt);
                 Fx.Tick(dt);
                 police.Tick(dt, this);
@@ -248,6 +249,7 @@ namespace Khaleej
             if (!frozen) gulf.Tick(dt);
             CitySound.Tick(this, frozen || shops.open != null || garage.open || activities.TakesOver);
             hud.Tick(dt, this);
+            Swim.Hud(dt);                                        // the breath bar under the minimap
             GameInput.EndFrame();
         }
 

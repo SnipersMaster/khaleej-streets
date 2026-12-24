@@ -721,6 +721,8 @@ namespace Khaleej
         /// The frame a choice was picked (its number key must not also switch weapons).
         public static int PickFrame = -1;
         void Pick(ChoiceItem it) { if (!it.en) return; PickFrame = Time.frameCount; CloseFalconPanel(); it.go?.Invoke(); }
+        /// Bench: choose item i (from 0) of the open choice panel, as pressing its number would.
+        public void BenchPick(int i) { if (falP && choiceItems != null && i >= 0 && i < choiceItems.Count) Pick(choiceItems[i]); }
         void ChoiceKeys()
         {
             if (!falP || choiceItems == null) return;

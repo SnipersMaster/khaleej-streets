@@ -52,7 +52,7 @@ namespace Khaleej
                 Box(root, P(v, -3, 0), 5.6f, a, new Vector3(20.4f, 1.3f, .2f), new Color(.1f, .08f, .07f));
                 var sg = new GameObject("banner").transform; sg.SetParent(root, false); var sp = P(v, -3.15f, 0); sg.position = Coords.U(sp.x, 5.6f, sp.y); sg.rotation = Coords.Heading(a + Mathf.PI);
                 var tm = sg.gameObject.AddComponent<TextMesh>(); tm.text = v.n.ToUpperInvariant(); tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontSize = 60; tm.characterSize = .07f; tm.color = new Color(1, .8f, .35f); tm.fontStyle = FontStyle.Bold;
-                var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; sg.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+                var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; sg.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(font); }
                 // sand berms down both sides (solid), flags, and spectators' 4x4s parked behind them
                 for (float s = -6; s <= L + 45; s += 6)
                     foreach (float side in new[] { -11f, 11f })

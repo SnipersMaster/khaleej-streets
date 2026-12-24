@@ -1,4 +1,4 @@
-// Arms that hold things: two-bone IK for the Mixamo rigs of the hero and the officers.
+﻿// Arms that hold things: two-bone IK for the Mixamo rigs of the hero and the officers.
 // - HeroArms: after the walk/run animation, places the drawn weapon (shouldered when aiming, low ready walking, across
 //   the chest running; in first person in front of the camera with the sights on the eye line) and puts both hands
 //   on it, fingers round the grip. Being cuffed: hands behind the back.
@@ -110,6 +110,7 @@ namespace Khaleej
             // true first person with a weapon: the body stays, the head goes (the camera is where the eyes are)
             HideHead(fp && Combat.Held != null);
             if (!onFoot) { have = false; return; }
+            if (Swim.Active) { have = false; return; }          // swimming: SwimPose has the arms
             if (PoliceOps.Cuffing && Combat.Held == null) { Cuffed(g); return; }
             Stance(g, view);
             var gun = Combat.Model; if (Combat.Held == null || !gun) { have = false; float fdt = Mathf.Min(Time.deltaTime, .05f); Fists(g, view, fdt); Idle(g, view, fdt); return; }
@@ -176,7 +177,10 @@ namespace Khaleej
                 // first person: in front of the camera; aiming puts the sights on the eye line
                 Vector3 cf = cam.forward, cu = cam.up, cr = cam.right;
                 var rAds = Quaternion.LookRotation(cf, cu); var gunR = rAds * Quaternion.Euler(0, 180, 0);
-                var ads = new Pose(cam.position + cf * (pistol ? .42f : .16f) - gunR * Combat.SightL, rAds);
+                // a pistol out at arm's length with its sights on the eye line; a long gun with the cheek on the stock: the eye
+                // where Combat.Measure put it (over the top of the gun or through the optic), the butt plate 15 cm behind it
+                var ads = pistol ? new Pose(cam.position + cf * .42f - gunR * Combat.SightL, rAds)
+                                 : new Pose(cam.position - gunR * new Vector3(0, Combat.AdsEyeY, Combat.BackL - .15f), rAds);
                 // not aiming: the stock in the shoulder just below the eye, muzzle a little down (a pistol at the chest)
                 var sh = cam.position + cr * .15f - cu * .17f - cf * .02f;
                 var hd = Quaternion.AngleAxis(7, cr) * Quaternion.AngleAxis(-3, cu) * cf; var rHip = Quaternion.LookRotation(hd, cu);
@@ -464,7 +468,7 @@ namespace Khaleej
             if (!R.Ok) return;
             if (mode == 1 && gun == null)
             {
-                gun = Weapons.Build(new OwnedWeapon { id = "najm", finish = "blued" });
+                gun = Weapons.Build(new OwnedWeapon { id = "najm", finish = "blued" }); Weapons.MuzzleToMinusZ(gun);
                 if (gun) { gun.SetParent(transform, true); grip = new Vector3(0, -.04f, .085f); foreach (var r in gun.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; }
             }
             if (gun) gun.gameObject.SetActive(mode == 1);

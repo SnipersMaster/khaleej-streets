@@ -14,6 +14,8 @@ namespace Khaleej
         static List<Rect> rects;
         // flattened copies are destroyed with their chunk (a static set kept every copy alive: a new one leaked each time a chunk streamed back in)
         class Owned : MonoBehaviour { public Mesh m; void OnDestroy() { if (m) Object.Destroy(m); } }
+        /// A mesh copy made for one object: destroyed with it (a copy kept in a list instead stays in memory for good).
+        public class MeshOwner : MonoBehaviour { public Mesh m; void OnDestroy() { if (m) Object.Destroy(m); } }
 
         static void Init()
         {

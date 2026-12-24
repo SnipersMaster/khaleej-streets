@@ -94,7 +94,7 @@ namespace Khaleej
         {
             var sg = new GameObject("sign").transform; sg.SetParent(root, false); sg.position = pos; sg.rotation = rot;
             var tm = sg.gameObject.AddComponent<TextMesh>(); tm.text = text; tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontSize = 64; tm.characterSize = size; tm.color = c; tm.fontStyle = FontStyle.Bold;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; sg.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; sg.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(font); }
         }
 
         public static void Scenery(float cx, float cz)
@@ -227,7 +227,7 @@ namespace Khaleej
             var dia = Glow(marker, Vector3.zero, new Vector3(.55f, .55f, .55f), new Color(1, .8f, .25f)); dia.localRotation = Quaternion.Euler(45, 0, 45); dia.localPosition = Vector3.zero;
             var nmGo = new GameObject("name"); nmGo.transform.SetParent(marker, false); nmGo.transform.localPosition = new Vector3(0, .75f, 0);
             markerName = nmGo.AddComponent<TextMesh>(); markerName.anchor = TextAnchor.LowerCenter; markerName.alignment = TextAlignment.Center; markerName.fontSize = 64; markerName.characterSize = .045f; markerName.color = new Color(1, .9f, .5f); markerName.fontStyle = FontStyle.Bold;
-            var mf = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (mf != null) { markerName.font = mf; nmGo.GetComponent<MeshRenderer>().sharedMaterial = mf.material; }
+            var mf = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (mf != null) { markerName.font = mf; nmGo.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(mf); }
             markerRing = Box(raceRoot, Vector3.zero, Quaternion.identity, new Vector3(2.6f, .02f, 2.6f), new Color(1, .8f, .25f), PrimitiveType.Cylinder);
             Place(0);
             G.BigMsg("🐪 Robot jockeys", "Since 2005 Gulf camels race with remote-controlled robot jockeys: a small box on the hump with a whip and a speaker. Owners follow in 4x4s and work them by radio.", 4.5f);

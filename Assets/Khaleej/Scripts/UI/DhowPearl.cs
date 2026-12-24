@@ -39,6 +39,7 @@ namespace Khaleej
         {
             SX = x; SZ = z; var root = new GameObject("Dhow").transform;
             var b = new Vector2(x + DIRX * 22, z); float y = Surf;
+            Sea.AddBerth(b.x, b.y, 26, 2.6f);                      // dredged at the mooring, so the hull floats clear of the sand
             var face = Quaternion.LookRotation(Coords.U(0, 0, 1));       // the dhow lies along the shore
             var dhowPf = Resources.Load<GameObject>("Acts/dhow");
             if (dhowPf != null)
@@ -168,8 +169,7 @@ namespace Khaleej
             var b = Boat; float bed = Surf - 9;
             seabed = new GameObject("Seabed").transform; seabed.SetParent(root, false);
             Box(seabed, Coords.U(b.x + DIRX * 30, bed - .1f, b.y), Quaternion.identity, new Vector3(80, .2f, 80), new Color(.78f, .7f, .52f));
-            // the sea surface is one-sided and opaque: from below you would see straight up into the sky, so give it an underside
-            Box(seabed, Coords.U(b.x + DIRX * 30, Surf - .06f, b.y), Quaternion.identity, new Vector3(160, .02f, 160), new Color(.25f, .55f, .6f));
+            SeaFloor.Hide = true;                                  // the dive has its own pearl bed 9 m down: the map's seabed steps aside
             var rnd = new System.Random(4242); float R(float a, float c) => a + (float)rnd.NextDouble() * (c - a);
             for (int i = 0; i < 40; i++)
             {
@@ -337,7 +337,7 @@ namespace Khaleej
 
         public override void Stop()
         {
-            base.Stop(); if (root) Object.Destroy(root.gameObject);
+            base.Stop(); if (root) Object.Destroy(root.gameObject); SeaFloor.Hide = false;
             if (fogSaved) { RenderSettings.fogColor = fogC; RenderSettings.fogDensity = fogD; }
             G.player.x = SX; G.player.z = SZ;
         }

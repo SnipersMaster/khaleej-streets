@@ -53,6 +53,14 @@ Shader "Khaleej/TerrainPBR"
                 V o; o.ws = TransformObjectToWorld(i.pos.xyz); o.cs = TransformWorldToHClip(o.ws); o.nw = TransformObjectToWorldNormal(i.n);
                 o.col = i.col; o.fog = ComputeFogFactor(o.cs.z); return o;
             }
+            float Hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+            float Noise(float2 p)
+            {
+                float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+                return lerp(lerp(Hash(i), Hash(i + float2(1,0)), f.x), lerp(Hash(i + float2(0,1)), Hash(i + float2(1,1)), f.x), f.y);
+            }
+            // the same uv 2.3 times larger and turned 37 degrees: blended in soft patches, it hides a texture's repeat
+            float2 Alt(float2 uv) { return float2(uv.x * 0.8 - uv.y * 0.6, uv.x * 0.6 + uv.y * 0.8) * 0.43 + 0.37; }
             // texture / its own average colour (smallest mip): grain without a colour shift
             float3 Rel(TEXTURE2D_PARAM(T, s), float2 uv)
             {
@@ -66,8 +74,10 @@ Shader "Khaleej/TerrainPBR"
                 float steep = 1 - smoothstep(0.55, 0.82, abs(n.y));
                 float3 bw = pow(abs(n), 4); bw /= (bw.x + bw.y + bw.z);
                 // gentle ground: sand or grass, top-down
-                float3 sand = Rel(TEXTURE2D_ARGS(_SandA, sampler_SandA), i.ws.xz / _Tiles.x);
-                float3 grass = Rel(TEXTURE2D_ARGS(_GrassA, sampler_SandA), i.ws.xz / _Tiles.y);
+                float anti = smoothstep(0.3, 0.7, Noise(i.ws.xz / 7.3 + 41.7));
+                float2 su = i.ws.xz / _Tiles.x, gu = i.ws.xz / _Tiles.y;
+                float3 sand = lerp(Rel(TEXTURE2D_ARGS(_SandA, sampler_SandA), su), Rel(TEXTURE2D_ARGS(_SandA, sampler_SandA), Alt(su)), anti);
+                float3 grass = lerp(Rel(TEXTURE2D_ARGS(_GrassA, sampler_SandA), gu), Rel(TEXTURE2D_ARGS(_GrassA, sampler_SandA), Alt(gu)), anti);
                 float3 ground = lerp(lerp(1.0.xxx, sand, _Detail.x), lerp(1.0.xxx, grass, _Detail.y), i.col.a);
                 // cliffs: rock, triplanar
                 float3 rx = Rel(TEXTURE2D_ARGS(_RockA, sampler_SandA), i.ws.zy / _Tiles.z), rz = Rel(TEXTURE2D_ARGS(_RockA, sampler_SandA), i.ws.xy / _Tiles.z), ry = Rel(TEXTURE2D_ARGS(_RockA, sampler_SandA), i.ws.xz / _Tiles.z);
@@ -75,6 +85,10 @@ Shader "Khaleej/TerrainPBR"
                 float3 det = lerp(ground, rock, steep);
                 det = clamp(lerp(dot(det, 0.333.xxx).xxx, det, 0.5), 0.55, 1.45);
                 float3 albedo = saturate(i.col.rgb * lerp(1.0.xxx, det, near));
+                // large drifts of paler and darker sand (about 80 m and 20 m across) at every distance
+                float m1 = Noise(i.ws.xz / 83.0 + 3.7), m2 = Noise(i.ws.xz / 21.0 + 9.2);
+                float3 macro = (0.9 + 0.12 * m1 + 0.06 * m2) * lerp(float3(1.02, 1.0, 0.96), float3(0.98, 1.0, 1.04), Noise(i.ws.xz / 140.0 + 1.3));
+                albedo = saturate(albedo * lerp(1.0.xxx, macro, (1 - steep) * (1 - i.col.a)));
                 // rock bumps on the cliffs
                 float3 nx = UnpackNormal(SAMPLE_TEXTURE2D(_RockN, sampler_SandA, i.ws.zy / _Tiles.z)), nz = UnpackNormal(SAMPLE_TEXTURE2D(_RockN, sampler_SandA, i.ws.xy / _Tiles.z));
                 float3 nt = float3(0, nx.y, nx.x) * bw.x + float3(nz.x, nz.y, 0) * bw.z;

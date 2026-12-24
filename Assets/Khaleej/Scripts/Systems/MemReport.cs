@@ -24,7 +24,7 @@ namespace Khaleej
 
         static string MB(long b) => (b / 1048576f).ToString("0.0") + " MB";
 
-        static void Write(string when)
+        public static void Write(string when)
         {
             var sb = new StringBuilder();
             sb.AppendLine("=== Khaleej memory report, " + when + " into Play ===");
@@ -54,7 +54,7 @@ namespace Khaleej
                 string k = string.IsNullOrEmpty(o.name) ? "(unnamed)" : o.name.Split('_', ' ', '.')[0];
                 groups.TryGetValue(k, out var g); groups[k] = (g.n + 1, g.s + s);
             }
-            foreach (var kv in groups.OrderByDescending(k => k.Value.s).Take(12)) sb.AppendLine($"   group {kv.Key,-24} {kv.Value.n,5} × = {MB(kv.Value.s)}");
+            foreach (var kv in groups.OrderByDescending(k => k.Value.s).Take(20)) sb.AppendLine($"   group {kv.Key,-24} {kv.Value.n,5} × = {MB(kv.Value.s)}");
             foreach (var (o, s) in all.Take(25)) sb.AppendLine($"   {MB(s),10}  {o.name}  {info(o)}");
         }
     }

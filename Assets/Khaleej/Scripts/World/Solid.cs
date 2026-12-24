@@ -207,9 +207,17 @@ namespace Khaleej
                     float over = Mathf.Max(0, Mathf.Abs(along) - s.len / 2); float d = Mathf.Sqrt(over * over + across * across);
                     if (d < bd) { bd = d; best = s; }
                 } }
+            foreach (var s in Extra)
+            {
+                float dx = x - s.x, dz = z - s.z, along = dx * s.ax + dz * s.az, across = Mathf.Abs(-dx * s.az + dz * s.ax);
+                float over = Mathf.Max(0, Mathf.Abs(along) - s.len / 2); float d = Mathf.Sqrt(over * over + across * across);
+                if (d < bd) { bd = d; best = s; }
+            }
             return best;
         }
-        public static IEnumerable<Seat> AllSeats() { foreach (var S in sets) if (S.root != null) foreach (var s in S.seats) yield return s; }
+        public static IEnumerable<Seat> AllSeats() { foreach (var S in sets) if (S.root != null) foreach (var s in S.seats) yield return s; foreach (var s in Extra) yield return s; }
+        /// Seats that are not part of a map model: the benches BlockFill puts in parks and along the corniche.
+        public static readonly List<Seat> Extra = new List<Seat>();
 
         public static bool Blocked(float x, float z, float r, float feet)
         {

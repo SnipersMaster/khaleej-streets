@@ -4,6 +4,7 @@
 // the model has a wall there (a vertical face crossing the edge at knee or chest height) the edge becomes solid; where
 // it does not - a doorway (DoorOpenings has already cut it), an arch, an open side - you can pass. A wall blocks from
 // the room's floor up to its ceiling, so a jump never carries you over it; on the roof above you are free.
+using System.Collections;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -18,18 +19,26 @@ namespace Khaleej
         const float Sample = .35f;
         static readonly List<List<int>> slots = new List<List<int>>();
 
-        public static void Build(GameObject go)
+        public static void Build(GameObject go) { var it = BuildSteps(go); while (it.MoveNext()) { } }
+
+        /// The same work in steps (one mesh, then one room per step), so a big fort is spread over many frames.
+        public static IEnumerator BuildSteps(GameObject go)
         {
-            if (go == null) return;
+            if (go == null) yield break;
             sets.RemoveAll(s => s.root == null);
             var vols = new List<Transform>();
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) if (t.name.Contains("_Vol")) vols.Add(t);
-            if (vols.Count == 0) return;
+            if (vols.Count == 0) yield break;
             // vertical faces of the model (world space), with their bounds for a quick reject
             var tris = new List<Vector3>(); var boxes = new List<Bounds>();
+            int vtx = 0;
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {
+                if (go == null) yield break;
+                if (vtx > 60000) { vtx = 0; yield return null; }
+                if (mf == null) continue;
                 var m = mf.sharedMesh; if (m == null || !m.isReadable) continue;
+                vtx += m.vertexCount;
                 var r = mf.GetComponent<Renderer>(); if (r == null || !r.enabled) continue;
                 if (Regex.IsMatch(mf.name, @"_Door_\d|^Gate_|^Keep stair")) continue;
                 var M = mf.transform.localToWorldMatrix; var vs = m.vertices; var w = new Vector3[vs.Length];
@@ -46,14 +55,37 @@ namespace Khaleej
             }
             var S = new Set { root = go.transform, x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue };
             var near = new List<int>();
+            // the faces sorted into a 4 m grid over the ground, so each room only looks at the faces around it (checking
+            // every face of a big fort for each of its 25 rooms cost up to a second when it loaded)
+            const float Cell = 4f; var grid = new Dictionary<long, List<int>>(); var big = new List<int>();
+            long Key(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                var bb = boxes[i];
+                int cx0 = Mathf.FloorToInt(bb.min.x / Cell), cx1 = Mathf.FloorToInt(bb.max.x / Cell), cz0 = Mathf.FloorToInt(bb.min.z / Cell), cz1 = Mathf.FloorToInt(bb.max.z / Cell);
+                if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > 400) { big.Add(i); continue; }      // a huge face: checked for every room
+                for (int cx = cx0; cx <= cx1; cx++) for (int cz = cz0; cz <= cz1; cz++)
+                {
+                    long k = Key(cx, cz); if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<int>(); l.Add(i);
+                }
+            }
+            var stamp = new int[boxes.Count]; int round = 0;
             foreach (var v in vols)
             {
+                yield return null;
+                if (go == null) yield break;
+                if (v == null) continue;
                 float floorW = v.TransformPoint(new Vector3(0, -1, 0)).y, ceilW = v.TransformPoint(new Vector3(0, 1, 0)).y, hgt = ceilW - floorW;
                 if (hgt < 1.2f) continue;
                 var vb = new Bounds(v.position, Vector3.zero);
                 for (int i = 0; i < 8; i++) vb.Encapsulate(v.TransformPoint(new Vector3((i & 1) * 2 - 1, (i >> 1 & 1) * 2 - 1, (i >> 2 & 1) * 2 - 1)));
                 vb.Expand(2.5f);
-                near.Clear(); for (int i = 0; i < boxes.Count; i++) if (boxes[i].Intersects(vb)) near.Add(i);
+                near.Clear(); round++;
+                for (int cx = Mathf.FloorToInt(vb.min.x / Cell); cx <= Mathf.FloorToInt(vb.max.x / Cell); cx++)
+                    for (int cz = Mathf.FloorToInt(vb.min.z / Cell); cz <= Mathf.FloorToInt(vb.max.z / Cell); cz++)
+                        if (grid.TryGetValue(Key(cx, cz), out var l))
+                            foreach (int i in l) if (stamp[i] != round) { stamp[i] = round; if (boxes[i].Intersects(vb)) near.Add(i); }
+                foreach (int i in big) if (boxes[i].Intersects(vb)) near.Add(i);
                 if (near.Count == 0) continue;
                 float knee = floorW + Mathf.Min(.5f, hgt * .2f), chest = floorW + Mathf.Min(1.2f, hgt * .45f);
                 for (int e = 0; e < 4; e++)

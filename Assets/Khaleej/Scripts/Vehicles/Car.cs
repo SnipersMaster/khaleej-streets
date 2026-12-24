@@ -10,6 +10,7 @@ namespace Khaleej
         public VehicleSpec s;
         public string type;
         public float x, z, a, vx, vz, steerV, roll, ey, epitch, pitch, lfs, bounce, bv;
+        public float vy, eroll, sideA, airT, airT0 = 1; public bool Air;   // over hills: vertical speed, side-slope tilt, time off the ground
         public float hp = 100, spd, wheelRot, wait;
         public bool dead, boost;
         public Driver drv;
@@ -19,7 +20,7 @@ namespace Khaleej
         // garage
         public Mods mods; public float nos = 1, flashT, yieldT, blindT, yo; public bool strobeOn; public Material[] strobeM;
         // police, jobs, parking
-        public bool chase, flee, keep, parked, locked, coast;
+        public bool chase, flee, keep, parked, locked, coast, lot;   // lot: parked in a BlockFill car park (not counted as a roadside car)
         public VehicleSpec sBase;
         public float rev, stuck, deadT, id = Random.value * 1000f;
         // realism: fuel (0..1 of the tank), ownership, punctured tyres (bits 1 FL, 2 FR, 4 RL, 8 RR), engine stalls, honking
@@ -75,17 +76,56 @@ namespace Khaleej
             bool off = World.Offroad(x, z), bo = boost && thr > 0;
             float eng = hp < 40 ? Mathf.Lerp(.55f, 1f, hp / 40f) : 1f, tyre = flat != 0 ? .68f : 1f;
             float max = s.max * (off ? s.off : 1) * (bo ? 1.35f : 1) * eng * tyre;
-            if (thr > 0) { if (fs < -1) fs += s.acc * 2.2f * thr * dt; else if (fs < max) fs += s.acc * eng * thr * dt * (bo ? 2.2f : 1); }
+            if (Air) { thr = 0; hb = false; }                                          // wheels off the ground: nothing to push on
+            // the player's car and cars rolling free drive by real limits (the AI drivers keep their simpler model):
+            // the pull fades as the car nears its top speed (power against drag), brakes stop at about 1 g (heavy
+            // vehicles 0.6 g), and with your foot off the pedals the car rolls on, slowed by tyres, engine and air
+            bool sim = drv == Driver.Player || drv == Driver.None;
+            bool heavyV = s.heavy == 1 || s.L > 6.5f;
+            float mu = Mathf.Lerp(.85f, 1.1f, Mathf.Clamp01((s.grip - 7f) / 3f)) * (heavyV ? .7f : 1) * (off ? Mathf.Max(.45f, s.offGrip > 0 ? s.offGrip : .6f) : 1) * Weather.GripK;
+            if (sim)
+            {
+                float A = s.acc * .51f * eng * (bo ? 1.6f : 1), brake = mu * 9.81f * .97f;
+                if (thr > 0) { if (fs < -1) fs += brake * thr * dt; else if (fs < max) fs += A * thr * dt * Mathf.Max(.06f, 1 - (fs / max) * (fs / max)); }
+                else if (thr < 0) { if (fs > 1) fs += brake * thr * dt; else if (fs > -max * .35f) fs += A * .6f * thr * dt; }
+                else if (!Air) { float drag = (heavyV ? .6f : .45f) + .00045f * fs * fs; fs -= Mathf.Sign(fs) * Mathf.Min(Mathf.Abs(fs), drag * dt); }
+            }
+            else if (thr > 0) { if (fs < -1) fs += s.acc * 2.2f * thr * dt; else if (fs < max) fs += s.acc * eng * thr * dt * (bo ? 2.2f : 1); }
             else if (thr < 0) { if (fs > 1) fs += s.acc * 2.4f * thr * dt; else if (fs > -max * .35f) fs += s.acc * .7f * thr * dt; }
-            else fs *= Mathf.Exp(-.35f * dt);
+            else if (!Air) fs *= Mathf.Exp(-.35f * dt);
+            // a hill: gravity along the slope slows you climbing and speeds you up going down (left to roll, a car on a
+            // steep track rolls back); a very steep face is more than the tyres can climb
+            if (!Air && epitch != 0)
+            {
+                float gs = 9.81f * Mathf.Sin(epitch);
+                // low gears: at crawling speed the engine has torque to spare and climbs a slope of up to about 25° without
+                // losing way; at road speed it has less in hand, so a long climb still slows you
+                if (thr > 0 && fs > -1 && gs > 0) gs -= Mathf.Min(gs, 4.1f) * thr * Mathf.Clamp01(1.3f - Mathf.Abs(fs) / 25f);
+                // stopped with your foot off the gas on anything short of a cliff: it sits there on the brake, in gear
+                if (thr == 0 && Mathf.Abs(fs) < 1.5f && Mathf.Abs(epitch) < .45f && drv == Driver.Player) { fs *= Mathf.Exp(-6 * dt); gs = 0; }
+                fs -= gs * dt;
+                if (epitch > .55f && fs > 0) fs *= Mathf.Exp(-2.5f * dt);                                   // wheelspin on a cliff-steep climb
+            }
             if (fs > max) fs -= (fs - max) * 3 * dt;
             float grip = off ? s.grip * (s.offGrip > 0 ? s.offGrip : .6f) : s.grip;
             if (flat != 0) { grip *= .72f; float pull = (((flat & 1) != 0 || (flat & 4) != 0) ? -1 : 0) + (((flat & 2) != 0 || (flat & 8) != 0) ? 1 : 0); a += pull * .05f * dt * Mathf.Clamp(fs / 10, -1, 1); }
             grip *= Weather.GripK;
-            if (hb) { fs *= Mathf.Exp(-1.1f * dt); grip = 1.1f; }
+            if (hb) { if (sim) fs -= Mathf.Sign(fs) * Mathf.Min(Mathf.Abs(fs), 4.5f * dt); else fs *= Mathf.Exp(-1.1f * dt); grip = 1.1f; }   // locked rear wheels: about 0.45 g
+            if (Air) grip = .05f;                                                       // sliding through the air keeps its way
+            else if (sideA != 0) ls += 9.81f * Mathf.Sin(sideA) * dt * (Mathf.Abs(sideA) > .42f ? 1.4f : .5f);   // across a hillside it slides downhill (a lot on a steep face)
             ls *= Mathf.Exp(-grip * dt);
             steerV += (steer - steerV) * Mathf.Min(1, dt * 7);
-            float yawRate = steerV * s.turn * Mathf.Clamp(fs / 7, -1, 1) * (hb ? 1.5f : 1) * (1 - Mathf.Clamp(Mathf.Abs(fs) / 110, 0, .45f));
+            float yawRate = (Air ? .1f : 1f) * steerV * s.turn * Mathf.Clamp(fs / 7, -1, 1) * (hb ? 1.5f : 1) * (1 - Mathf.Clamp(Mathf.Abs(fs) / 110, 0, .45f));
+            if (sim && !Air)
+            {
+                // how fast the car can really turn: at walking pace the steering lock (a turning circle of about its own
+                // length), above it the tyres (about 1 g sideways; with the handbrake the rear steps out and it rotates
+                // faster). Asking for more than the tyres give runs the front wide and scrubs off speed.
+                float v = Mathf.Abs(fs), wKin = v / Mathf.Max(3.2f, s.L * .95f), wGrip = mu * 9.81f / Mathf.Max(v, .5f) * (hb ? 1.8f : 1);
+                float want = Mathf.Abs(steerV) * Mathf.Min(wKin, s.turn * 1.2f);
+                yawRate = Mathf.Sign(steerV) * Mathf.Sign(fs) * Mathf.Min(want, wGrip);
+                if (want > wGrip && v > 3) fs -= Mathf.Sign(fs) * Mathf.Min(v, (want - wGrip) * v * .25f * dt);
+            }
             a += yawRate * dt;
             vx = fx * fs - fz * ls; vz = fz * fs + fx * ls;
             if (TwoWheel)
@@ -96,12 +136,26 @@ namespace Khaleej
                 float target = Mathf.Abs(fs) < .7f ? .12f : Mathf.Clamp(-Mathf.Atan(fs * yawRate / 9.81f), -.7f, .7f) + (Mathf.Abs(fs) < 4 ? Mathf.Sin(Time.time * 3.1f) * .025f : 0);
                 roll += (target - roll) * Mathf.Min(1, dt * (Mathf.Abs(fs) < .7f ? 2.5f : 4.5f));
             }
-            else roll = Mathf.Clamp(-ls * .03f, -.12f, .12f);
+            else roll = Mathf.Clamp(-ls * .03f + (sim ? fs * yawRate * .011f : 0), -.12f, .12f);   // the body leans out of the turn (about 5 degrees at 0.8 g)
             Move(dt);
         }
 
+        // last sane state: if a calculation ever produces NaN/infinity the car goes back here instead of vanishing
+        // (one NaN in the player's car spread to the camera and then threw thousands of errors a minute)
+        float gx, gz, ga, gey; bool gOk;
+        bool Sane() => !(float.IsNaN(x) || float.IsNaN(z) || float.IsNaN(a) || float.IsNaN(vx) || float.IsNaN(vz) || float.IsNaN(ey) || float.IsNaN(vy)
+                        || float.IsNaN(epitch) || float.IsNaN(eroll) || float.IsNaN(roll) || float.IsNaN(steerV) || float.IsInfinity(x) || float.IsInfinity(z) || float.IsInfinity(vx) || float.IsInfinity(vz));
+        static int nanLogs;
+        void Guard(string where)
+        {
+            if (Sane()) { gx = x; gz = z; ga = a; gey = ey; gOk = true; return; }
+            if (nanLogs++ < 5) Debug.LogWarning($"Khaleej: {type} ({drv}) got a NaN in {where}: x {x} z {z} a {a} vx {vx} vz {vz} ey {ey} vy {vy} pitch {epitch} sideroll {eroll} roll {roll} steer {steerV} air {Air} - put back");
+            if (gOk) { x = gx; z = gz; a = ga; ey = gey; } else { x = float.IsNaN(x) ? 0 : x; z = float.IsNaN(z) ? 0 : z; a = 0; ey = 0; }
+            vx = vz = vy = 0; epitch = eroll = sideA = roll = steerV = 0; Air = false;
+        }
         public void Move(float dt)
         {
+            Guard("physics");
             float nx = x + vx * dt, nz = z + vz * dt, bump = 0;
             if (World.TAt(nx, nz) == World.SEA)
             {
@@ -165,6 +219,14 @@ namespace Khaleej
         void Explode()
         {
             dead = true; hp = 0; vx *= .3f; vz *= .3f; burnT = 90;
+            // the tank goes up: fireball, flash, sparks, a roll of black smoke, felt and heard nearby
+            Fx.Explosion(x, ey + s.H * .55f, z, Mathf.Clamp(s.L / 4.5f, .8f, 2f));
+            var gm = GameManager.I;
+            if (gm != null)
+            {
+                float dd = Rng.Dist(x, z, gm.Focus.x, gm.Focus.y), near = Mathf.Clamp01(1 - dd / 90f);
+                if (near > 0) { gm.Shake(.4f + 1.1f * near); AudioFx.Note(4, 0, 0, .9f, .5f * near); AudioFx.Note(0, 70, 28, 1.1f, .55f * near); AudioFx.Note(3, 110, 40, .5f, .2f * near); }
+            }
             foreach (var m in view.paint) VehicleFactory.SetColour(m, new Color(.17f, .16f, .15f));
             foreach (var r in view.root.GetComponentsInChildren<Renderer>())
             {
@@ -418,6 +480,7 @@ namespace Khaleej
         public void Sync(float dt)
         {
             if (view == null || view.root == null) return;
+            Guard("sync");
             Indicators();
             if (dt > 0)
             {
@@ -425,19 +488,54 @@ namespace Khaleej
                 float fs0 = FwdSpeed, acc = (fs0 - lfs) / Mathf.Max(dt, 1e-3f); lfs = fs0;
                 pitch += (Mathf.Clamp(acc * .006f, -.07f, .07f) - pitch) * Mathf.Min(1, dt * 5);
             }
-            ey = World.ElevAt(x, z, ey);
-            if (ey > .05f || epitch != 0)
+            // ---- the ground under the wheels: hills, crests and side slopes ----
+            float gnd = World.ElevAt(x, z, ey);
+            if (dt <= 0 || ey < gnd - .4f || ey > gnd + 25f) { ey = gnd; vy = 0; Air = false; }      // placed / teleported
+            else if (Air)
             {
-                float fx = Mathf.Cos(a), fz = Mathf.Sin(a);
-                float sl = (World.ElevAt(x + fx * 1.5f, z + fz * 1.5f, ey) - World.ElevAt(x - fx * 1.5f, z - fz * 1.5f, ey)) / 3;
-                epitch += (Mathf.Atan(sl) - epitch) * Mathf.Min(1, dt * 10);
-                if (Mathf.Abs(epitch) < .002f && ey < .05f) epitch = 0;
+                // off the ground over a crest: it flies on its own momentum and comes down under gravity
+                vy -= 9.81f * dt; ey += vy * dt; airT += dt;
+                if (ey <= gnd)
+                {
+                    float hit = -vy; ey = gnd; Air = false; vy = 0;
+                    bv -= Mathf.Min(hit * .9f, 6f);                                   // the springs take the landing
+                    if (hit > 7.5f && drv == Driver.Player) { Damage((hit - 7.5f) * 3); GameManager.I.rig.Shake(Mathf.Min(1, hit / 14)); }
+                }
+            }
+            else
+            {
+                float follow = (gnd - ey) / dt;                                       // how fast the road rises or drops
+                // the road drops away faster than gravity can pull the car down with it: it leaves the ground
+                if (Speed > 9 && airT0 > .25f && follow < vy - 9.81f * dt * 1.6f && gnd < ey - .12f) { Air = true; airT = 0; vy -= 9.81f * dt; ey += vy * dt; }
+                else { vy = Mathf.Clamp(follow, -25, 25); ey = gnd; }
+            }
+            airT0 = Air ? 0 : airT0 + dt;
+            {
+                float fx = Mathf.Cos(a), fz = Mathf.Sin(a), hl = Mathf.Max(1.2f, s.L * .42f), hw = Mathf.Max(.5f, s.W * .42f);
+                if (Air)
+                {
+                    // in the air the nose follows the flight path, slowly
+                    float fs1 = Mathf.Max(3, Mathf.Abs(FwdSpeed));
+                    epitch += (Mathf.Atan(vy / fs1) * .7f - epitch) * Mathf.Min(1, dt * 1.6f);
+                }
+                else if (gnd > .05f || epitch != 0 || eroll != 0)
+                {
+                    // pitch from the wheels front and back, roll from the wheels left and right (a hillside tips the car)
+                    float sl = (World.ElevAt(x + fx * hl, z + fz * hl, ey) - World.ElevAt(x - fx * hl, z - fz * hl, ey)) / (2 * hl);
+                    float sd = (World.ElevAt(x + fz * hw, z - fx * hw, ey) - World.ElevAt(x - fz * hw, z + fx * hw, ey)) / (2 * hw);   // left minus right
+                    epitch += (Mathf.Atan(sl) - epitch) * Mathf.Min(1, dt * 10);
+                    // the body tips with the hillside, up to about 24°; steeper than that a car would be on its side, so it
+                    // stays at that tilt and slides down the slope instead (sideA keeps the real angle for that)
+                    sideA = -Mathf.Atan(sd);
+                    eroll += (Mathf.Clamp(sideA, -.42f, .42f) - eroll) * Mathf.Min(1, dt * 8);
+                    if (Mathf.Abs(epitch) < .002f && Mathf.Abs(eroll) < .002f && gnd < .05f) epitch = eroll = sideA = 0;
+                }
             }
             var t = view.root;
             t.position = Coords.U(x, ey + bounce, z);
             // nose up = negative pitch about the car's right axis in Unity
             float fr = flat == 0 ? 0 : ((((flat & 1) != 0 || (flat & 4) != 0) ? .035f : 0) - (((flat & 2) != 0 || (flat & 8) != 0) ? .035f : 0)), fp = flat == 0 ? 0 : (((flat & 3) != 0 ? .02f : 0) - ((flat & 12) != 0 ? .02f : 0));
-            t.rotation = Coords.Heading(a) * Quaternion.Euler(-(pitch + epitch - fp) * Mathf.Rad2Deg, 0, -(roll + fr) * Mathf.Rad2Deg);
+            t.rotation = Coords.Heading(a) * Quaternion.Euler(-(pitch + epitch - fp) * Mathf.Rad2Deg, 0, -(roll + fr + eroll) * Mathf.Rad2Deg);
             float fsp = drv == Driver.Npc ? spd : FwdSpeed;
             for (int i = 0; i < view.wheelSpin.Count; i++)
             {

@@ -12,6 +12,8 @@ namespace Khaleej
     public class Outfit
     {
         public string cut = "saudi", head = "shemagh", hair = null; public int col = 0xf7f6f1, bisht = -1, mcol = 0x6a3a8a; public bool agal = true, shades, sport, beard;
+        /// in the sea: just swim shorts (Swim.Kit makes this copy; the outfit you saved never has it)
+        [NonSerialized] public bool swim;
         public SportKit sp = new SportKit();
         public Outfit Clone() => JsonUtility.FromJson<Outfit>(JsonUtility.ToJson(this));
         public bool KitReady => sp != null && sp.top >= 0 && sp.bcol >= 0 && sp.shoes >= 0;
@@ -66,6 +68,14 @@ namespace Khaleej
         public static List<(string key, int tint)> Look(Outfit o)
         {
             var L = new List<(string, int)>();
+            if (o.swim)
+            {
+                // swimming: bare-chested in shorts, your own hair and beard
+                L.Add(("h_running_shorts_black", -1));
+                if (!string.IsNullOrEmpty(o.hair)) L.Add((o.hair, -1));
+                if (o.beard) L.Add(("hair_beard_khaleeji", -1));
+                return L;
+            }
             if (o.sport)
             {
                 var sp = o.sp; int tp = sp.top;
@@ -204,7 +214,7 @@ namespace Khaleej
         public void Dress(Outfit o)
         {
             var look = Catalog.Look(o);
-            string k = JsonUtility.ToJson(o); if (k == key) return; key = k;
+            string k = JsonUtility.ToJson(o) + (o.swim ? "|swim" : ""); if (k == key) return; key = k;
             foreach (var w in worn) if (w) UnityEngine.Object.Destroy(w); worn.Clear(); cloths.Clear();
             var hide = new List<string>(); string under = null; Material underMat = null;
             foreach (var (gk, tint) in look)

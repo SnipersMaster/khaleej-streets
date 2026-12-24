@@ -169,11 +169,14 @@ namespace Khaleej
             var aim = HeliHasYou ? dir.normalized : (heli.forward * .6f + Vector3.down).normalized;
             spot.transform.rotation = Quaternion.Slerp(spot.transform.rotation, Quaternion.LookRotation(aim), 1 - Mathf.Exp(-dt * 6));
             float night = g.day != null ? 1 - g.day.DayK : 0;
-            spot.intensity = Mathf.Lerp(60, 900, night) * (HeliHasYou ? 1 : .5f); spot.range = 140;
+            // bright enough to pick you out, not a floodlight in the player's face (900 at night was blinding)
+            spot.intensity = Mathf.Lerp(40, 320, night) * (HeliHasYou ? 1 : .5f); spot.range = 140;
             if (beamT)
             {
-                beamT.rotation = spot.transform.rotation; beamT.localScale = new Vector3(1, 1, Mathf.Min(dist, 120));
-                if (beamMat) beamMat.color = new Color(1, .97f, .85f, Mathf.Lerp(.025f, .09f, night));
+                // the visible cone stops well above your head, so the camera behind you never looks up a white column
+                beamT.rotation = spot.transform.rotation; beamT.localScale = new Vector3(1, 1, Mathf.Clamp(dist - 14, 0, 120));
+                float camD = Camera.main != null ? Vector3.Distance(Camera.main.transform.position, me) : 99;
+                if (beamMat) beamMat.color = new Color(1, .97f, .85f, Mathf.Lerp(.015f, .05f, night) * Mathf.Clamp01((camD - 2) / 8f + .4f));
             }
             // while it has you in the light, the police stay on you longer (but you can still lose them)
             if (HeliHasYou && g.police.wanted > 0) g.police.calm = Mathf.Max(0, g.police.calm - dt * .5f);

@@ -15,7 +15,7 @@ namespace Khaleej
         public static readonly int[,] DIRS = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
         // static collision shapes, bucketed by 160 m chunk like the web build
-        class Shape { public bool circle, thin; public float a, b, c, d; public float top = float.NaN; }   // top: wall height read from the model (climbing)
+        class Shape { public bool circle, thin, extra; public float a, b, c, d; public float top = float.NaN; }   // extra: added at run time by BlockFill (not a map building)   // top: wall height read from the model (climbing)
         static readonly Dictionary<int, List<Shape>> coll = new Dictionary<int, List<Shape>>();
         static DeckData[] decks;
         public static DeckData[] Decks => decks;
@@ -72,6 +72,27 @@ namespace Khaleej
 
         /// Extra solid round obstacle added at run time (the shooting range berms).
         public static void AddCircle(float x, float z, float r) { if (!CircleOnRoad(x, z, r)) Add(new Shape { circle = true, a = x, b = z, c = r }, x, z); }
+        /// Is (x, z) more than `inset` metres inside a solid building box of the map (not a thin wall, a round obstacle or
+        /// a box added at run time)? A negative inset asks whether it is within that distance of one.
+        public static bool InsideBuilding(float x, float z, float inset)
+        {
+            int kx = Mathf.FloorToInt(x / CHM), ky = Mathf.FloorToInt(z / CHM);
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                {
+                    if (!coll.TryGetValue(kx + i + (ky + j) * 64, out var L)) continue;
+                    foreach (var s in L) if (!s.circle && !s.thin && !s.extra && x > s.a + inset && x < s.c - inset && z > s.b + inset && z < s.d - inset) return true;
+                }
+            return false;
+        }
+
+        /// Extra solid box added at run time (BlockFill's hoardings, cabins and kiosks): game x0..x1, z0..z1. Long walls
+        /// should come in pieces of a few tens of metres, as each shape is looked up from the chunks round its middle.
+        public static void AddBox(float x0, float z0, float x1, float z1)
+        {
+            float a = Mathf.Min(x0, x1), b = Mathf.Min(z0, z1), c = Mathf.Max(x0, x1), d = Mathf.Max(z0, z1);
+            Add(new Shape { a = a, b = b, c = c, d = d, extra = true }, (a + c) * .5f, (b + d) * .5f);
+        }
 
         [Serializable] class GhostFile { public float[] c, r; public string[] d; }
         [Serializable] class TerraceGrid { public string n; public int nt, nv; public float[] h; }
@@ -80,7 +101,7 @@ namespace Khaleej
         /// Height of a gridded terrace at deck-local (t, v), or -1 where the model has no surface (ground).
         static float GridH(DeckData d, float t, float v)
         {
-            float hw = d.w / 2; if (t < 0 || t > d.L || v < -hw || v > hw) return -1;
+            float hw = d.w / 2; if (!(t >= 0 && t <= d.L && v >= -hw && v <= hw) || d.grid == null || d.L <= 0 || d.w <= 0) return -1;   // NaN-safe
             float fi = t / d.L * d.gnt, fj = (v + hw) / d.w * d.gnv; int i = Mathf.Min(d.gnt - 1, (int)fi), j = Mathf.Min(d.gnv - 1, (int)fj); if (d.gnt == 0) i = 0; if (d.gnv == 0) j = 0;
             float a = fi - i, b = fj - j; int W = d.gnv + 1;
             float h00 = d.grid[i * W + j], h01 = d.grid[i * W + Mathf.Min(j + 1, d.gnv)], h10 = d.grid[Mathf.Min(i + 1, d.gnt) * W + j], h11 = d.grid[Mathf.Min(i + 1, d.gnt) * W + Mathf.Min(j + 1, d.gnv)];
@@ -328,19 +349,21 @@ namespace Khaleej
                     if (!coll.TryGetValue(kx + ky * 64, out var L)) continue;
                     foreach (var s in L)
                     {
-                        if (s.circle || s.thin || s.c < x0 || s.a > x1 || s.d < z0 || s.b > z1) continue;
+                        if (s.circle || s.thin || s.extra || s.c < x0 || s.a > x1 || s.d < z0 || s.b > z1) continue;
                         // each shape is bucketed in one chunk only when it starts there; skip copies from neighbours
                         var v = new Vector4(s.a, s.b, s.c, s.d); if (!outRects.Contains(v)) outRects.Add(v);
                     }
                 }
         }
 
-        public static void SampleWallTops(GameObject go)
+        public static void SampleWallTops(GameObject go) { var it = SampleWallTopsSteps(go); while (it.MoveNext()) { } }
+        /// The same, a slice at a time (about 50,000 vertices a frame), for landmarks set up while you play.
+        public static System.Collections.IEnumerator SampleWallTopsSteps(GameObject go)
         {
-            if (go == null || coll.Count == 0) return;
+            if (go == null || coll.Count == 0) yield break;
             Bounds wb = default; bool none = true;
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) { if (none) { wb = r.bounds; none = false; } else wb.Encapsulate(r.bounds); }
-            if (none) return;
+            if (none) yield break;
             var g0 = Coords.G(wb.min); var g1 = Coords.G(wb.max);
             float x0 = Mathf.Min(g0.x, g1.x), x1 = Mathf.Max(g0.x, g1.x), z0 = Mathf.Min(g0.y, g1.y), z1 = Mathf.Max(g0.y, g1.y);
             const float C = 2f, Pad = .3f;
@@ -362,9 +385,11 @@ namespace Khaleej
                         n++;
                     }
                 }
-            if (n == 0) return;
+            if (n == 0) yield break;
+            int work = 0;
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {
+                if (mf == null) yield break;
                 var m = mf.sharedMesh; if (m == null || !m.isReadable || m.vertexCount > 400000) continue;
                 var M = mf.transform.localToWorldMatrix; var vs = m.vertices;
                 for (int i = 0; i < vs.Length; i++)
@@ -379,6 +404,7 @@ namespace Khaleej
                         if (float.IsNaN(s.top) || w.y > s.top) s.top = w.y;
                     }
                 }
+                work += vs.Length; if (work > 50000) { work = 0; yield return null; if (go == null) yield break; }
             }
         }
 

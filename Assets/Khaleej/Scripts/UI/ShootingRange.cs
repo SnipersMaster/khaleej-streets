@@ -190,7 +190,7 @@ namespace Khaleej
         {
             var go = new GameObject("sign"); go.transform.SetParent(root, false); go.transform.position = p; go.transform.rotation = Quaternion.LookRotation(-facing);
             var tm = go.AddComponent<TextMesh>(); tm.text = text; tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontSize = 64; tm.characterSize = .05f; tm.color = Color.white; tm.fontStyle = FontStyle.Bold;
-            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (f != null) { tm.font = f; go.GetComponent<MeshRenderer>().sharedMaterial = f.material; }
+            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (f != null) { tm.font = f; go.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(f); }
         }
 
         static Material BoardMat()

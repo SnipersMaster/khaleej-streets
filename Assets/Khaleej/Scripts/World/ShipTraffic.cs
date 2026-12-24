@@ -69,7 +69,7 @@ namespace Khaleej
                 r.cum = new float[r.p.Length];
                 for (int i = 1; i < r.p.Length; i++) r.cum[i] = r.cum[i - 1] + Vector2.Distance(r.p[i - 1], r.p[i]);
                 r.len = r.cum[r.p.Length - 1];
-                if (r.len > 200) routes.Add(r);
+                if (r.len > 200) { routes.Add(r); Sea.AddChannel(r.p, Mathf.Max(14, r.w * .7f), r.w >= 45 ? 11f : r.w >= 18 ? 7.5f : 4.5f); }   // dredged lanes
             }
             // fleet: about one ship per 1.6 km of lane; big ships only where the water is wide
             var rng = new System.Random(1971);

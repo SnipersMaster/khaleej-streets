@@ -3,6 +3,7 @@
 // cuts a real opening behind every door leaf: the wall faces inside the closed leaf's outline are removed on both
 // sides of the wall (triangles crossing the outline are clipped to it) and the opening is lined with jambs and a
 // head in the wall's own material, so it reads as a doorway.
+using System.Collections;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -31,8 +32,12 @@ namespace Khaleej
             void OnDestroy() { foreach (var m in meshes) if (m) Destroy(m); }
         }
 
-        public static void Cut(Transform inst)
+        public static void Cut(Transform inst) { var it = CutSteps(inst); while (it.MoveNext()) { } }
+
+        /// The same work in steps: one wall mesh per step, so a big fort (600+ ms) is spread over many frames.
+        public static IEnumerator CutSteps(Transform inst)
         {
+            if (inst == null) yield break;
             var doors = new List<Door>(); var leafMfs = new HashSet<MeshFilter>();
             foreach (var t in inst.GetComponentsInChildren<Transform>(true))
             {
@@ -67,31 +72,40 @@ namespace Khaleej
                 wb.Expand((gate ? GateBand : Band) * 2 * Mathf.Max(1, t.lossyScale.x));
                 doors.Add(new Door { f = t, thin = thin, wide = wide, a0 = mn[wide], a1 = mx[wide], y0 = mn.y, y1 = mx.y, t0 = (mn[thin] + mx[thin]) / 2, world = wb, band = gate ? GateBand : Band });
             }
-            if (doors.Count == 0) return;
+            if (doors.Count == 0) yield break;
             Owned own = null; int cutTris = 0;
             // first pass: how far behind each door each wall mesh starts
             var work = new List<(MeshFilter mf, List<Door> mine, float[] near)>(); var baseHit = new HashSet<Door>();
             foreach (var mf in inst.GetComponentsInChildren<MeshFilter>(true))
             {
-                if (leafMfs.Contains(mf) || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                if (inst == null) yield break;
+                if (mf == null || leafMfs.Contains(mf) || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
                 var r = mf.GetComponent<Renderer>(); if (r == null) continue;
                 var mine = doors.FindAll(d => d.world.Intersects(Grow(r.bounds, DeepBand))); if (mine.Count == 0) continue;
                 var near = new float[mine.Count]; var vs = mf.sharedMesh.vertices; var all = mf.sharedMesh.triangles;
+                // world positions once per mesh; then each door only looks at the triangles inside its own box (a big fort
+                // wall mesh has 100k+ triangles and dozens of doors: transforming every vertex once per door took >1 s)
+                var wv = ToFrame(mf.transform.localToWorldMatrix, vs);
                 for (int k = 0; k < mine.Count; k++)
                 {
-                    var d = mine[k]; var fv = ToFrame(d.f.worldToLocalMatrix * mf.transform.localToWorldMatrix, vs); near[k] = float.MaxValue;
+                    var d = mine[k]; var toF = d.f.worldToLocalMatrix * mf.transform.localToWorldMatrix; near[k] = float.MaxValue;
+                    var box = Grow(d.world, DeepBand);
                     for (int i = 0; i + 2 < all.Length; i += 3)
                     {
-                        Vector3 A = fv[all[i]], B = fv[all[i + 1]], C = fv[all[i + 2]];
+                        if (!InBox(box, wv[all[i]], wv[all[i + 1]], wv[all[i + 2]])) continue;
+                        Vector3 A = toF.MultiplyPoint3x4(vs[all[i]]), B = toF.MultiplyPoint3x4(vs[all[i + 1]]), C = toF.MultiplyPoint3x4(vs[all[i + 2]]);
                         if (!TouchesF(d, A, B, C, DeepBand)) continue;
                         near[k] = Mathf.Min(near[k], Mathf.Abs((A[d.thin] + B[d.thin] + C[d.thin]) / 3 - d.t0));
                     }
                     if (near[k] <= d.band) baseHit.Add(d);
                 }
                 work.Add((mf, mine, near));
+                yield return null;
             }
             foreach (var (mf, mine0, near) in work)
             {
+                if (inst == null) yield break;
+                if (mf == null) continue;
                 // the band per door for this mesh: deeper through a thick wall already being cut, or through the
                 // first structural wall behind a door that stands clear in front of it (nothing else was cut)
                 var mine = new List<Door>(); var bands = new List<float>();
@@ -105,6 +119,7 @@ namespace Khaleej
                 var copy = CutMesh(mf, mine, bands.ToArray(), ref cutTris); if (copy == null) continue;
                 if (own == null) own = inst.gameObject.AddComponent<Owned>();
                 own.meshes.Add(copy);
+                yield return null;
             }
             // line each opening: jambs and head across the wall thickness, in the cut wall's material
             foreach (var d in doors)
@@ -122,7 +137,8 @@ namespace Khaleej
             bool hasN = ns != null && ns.Length == vs.Length, hasUv = uv != null && uv.Length == vs.Length, hasUv2 = uv2 != null && uv2.Length == vs.Length, hasC = cs != null && cs.Length == vs.Length;
             var toF = new Matrix4x4[mine.Count]; var toFn = new Matrix4x4[mine.Count];
             for (int i = 0; i < mine.Count; i++) { toF[i] = mine[i].f.worldToLocalMatrix * mf.transform.localToWorldMatrix; toFn[i] = toF[i].inverse.transpose; }
-            var fvs = new Vector3[mine.Count][]; for (int i = 0; i < mine.Count; i++) fvs[i] = ToFrame(toF[i], vs);
+            var wv = ToFrame(mf.transform.localToWorldMatrix, vs); var boxes = new Bounds[mine.Count];
+            for (int i = 0; i < mine.Count; i++) boxes[i] = Grow(mine[i].world, Mathf.Max(DeepBand, band[i]));
             V Get(int i) => new V { p = vs[i], n = hasN ? ns[i] : Vector3.up, uv = hasUv ? uv[i] : Vector2.zero, uv2 = hasUv2 ? uv2[i] : Vector2.zero, c = hasC ? cs[i] : Color.white };
 
             int subs = src.subMeshCount; var keep = new List<int>[subs]; var loose = new List<V[]>[subs]; bool any = false;
@@ -132,7 +148,11 @@ namespace Khaleej
                 for (int i = 0; i + 2 < tri.Length; i += 3)
                 {
                     int a = tri[i], b = tri[i + 1], c = tri[i + 2]; bool touched = false;
-                    for (int k = 0; k < mine.Count && !touched; k++) { var fv = fvs[k]; if (TouchesF(mine[k], fv[a], fv[b], fv[c], band[k])) touched = true; }
+                    for (int k = 0; k < mine.Count && !touched; k++)
+                    {
+                        if (!InBox(boxes[k], wv[a], wv[b], wv[c])) continue;     // nowhere near this door: skip the transform
+                        if (TouchesF(mine[k], toF[k].MultiplyPoint3x4(vs[a]), toF[k].MultiplyPoint3x4(vs[b]), toF[k].MultiplyPoint3x4(vs[c]), band[k])) touched = true;
+                    }
                     if (!touched) { keep[s].Add(a); keep[s].Add(b); keep[s].Add(c); continue; }
                     loose[s].Add(new[] { Get(a), Get(b), Get(c) });
                 }
@@ -186,6 +206,15 @@ namespace Khaleej
             float ymin = Mathf.Min(A.y, Mathf.Min(B.y, C.y)), ymax = Mathf.Max(A.y, Mathf.Max(B.y, C.y)); if (ymax <= d.y0 + .01f || ymin >= d.y1 - .01f) return false;
             float amin = Mathf.Min(A[d.wide], Mathf.Min(B[d.wide], C[d.wide])), amax = Mathf.Max(A[d.wide], Mathf.Max(B[d.wide], C[d.wide])); if (amax <= d.a0 + .01f || amin >= d.a1 - .01f) return false;
             var n = Vector3.Cross(B - A, C - A); float nl = n.magnitude; return nl >= 1e-8f && Mathf.Abs(n[d.thin]) / nl >= .8f;
+        }
+        /// The triangle's own box overlaps the door's box (world space): a cheap first test before the exact one.
+        static bool InBox(Bounds b, Vector3 A, Vector3 B, Vector3 C)
+        {
+            Vector3 mn = b.min, mx = b.max;
+            if (A.x < mn.x && B.x < mn.x && C.x < mn.x) return false; if (A.x > mx.x && B.x > mx.x && C.x > mx.x) return false;
+            if (A.y < mn.y && B.y < mn.y && C.y < mn.y) return false; if (A.y > mx.y && B.y > mx.y && C.y > mx.y) return false;
+            if (A.z < mn.z && B.z < mn.z && C.z < mn.z) return false; if (A.z > mx.z && B.z > mx.z && C.z > mx.z) return false;
+            return true;
         }
         static Vector3[] ToFrame(Matrix4x4 m, Vector3[] vs) { var o = new Vector3[vs.Length]; for (int i = 0; i < vs.Length; i++) o[i] = m.MultiplyPoint3x4(vs[i]); return o; }
 

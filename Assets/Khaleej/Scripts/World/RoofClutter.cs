@@ -99,11 +99,21 @@ namespace Khaleej
             if (!logged && props > 0) { logged = true; Debug.Log($"[Khaleej] roofs: water tanks, AC units and dishes ({props} in {go.name}, {roofs.Count} m² of roof) and street furniture ({street})"); }
         }
         /// Pavement furniture along the kerbs: bollards, litter bins, benches facing the road and planters with shrubs.
-        static GameObject elecPf; static bool elecTried; public static int Elec;
+        /// Each piece is solid (World collision), added the first time its chunk is built, so you walk round it.
+        static GameObject elecPf; static bool elecTried; public static int Elec, Solids;
+        static readonly HashSet<int> solidDone = new HashSet<int>();
         static int Street(GameObject go)
         {
             var nm = go.name.Split('_'); if (nm.Length < 3 || !int.TryParse(nm[1], out int ccx) || !int.TryParse(nm[2], out int ccz)) return 0;
             int per = World.CHM / World.TS, n = 0;
+            bool first = solidDone.Add(ccx + ccz * 4096);
+            void Round(Vector2 p, float r) { if (first) { World.AddCircle(p.x, p.y, r); Solids++; } }
+            void Rect(Vector2 p, Vector2 along, Vector2 inward, float halfAlong, float halfIn)
+            {
+                if (!first) return;
+                float ex = Mathf.Abs(along.x) * halfAlong + Mathf.Abs(inward.x) * halfIn, ez = Mathf.Abs(along.y) * halfAlong + Mathf.Abs(inward.y) * halfIn;
+                World.AddBox(p.x - ex, p.y - ez, p.x + ex, p.y + ez); Solids++;
+            }
             if (elecPf == null && !elecTried) { elecTried = true; elecPf = Resources.Load<GameObject>("Props/p_elecbox"); }
             for (int ty = ccz * per; ty < (ccz + 1) * per; ty++)
                 for (int tx = ccx * per; tx < (ccx + 1) * per; tx++)
@@ -121,10 +131,10 @@ namespace Khaleej
                         float yaw = Mathf.Atan2(inward.x * Coords.SX, inward.y * Coords.SZ) * Mathf.Rad2Deg;   // faces away from the road
                         float r = R01(ref h);
                         if (r < .3f)
-                            for (int b = -1; b <= 1; b++) { var p = kerb + along * (b * 3f); Bollard(p.x, World.WalkY(p.x, p.y), p.y); n++; }
-                        else if (r < .42f) { var p = kerb + along * (R01(ref h) * 6f - 3f); Bin(p.x, World.WalkY(p.x, p.y), p.y, yaw); n++; }
-                        else if (r < .52f) { var p = kerb + inward * 1.2f + along * (R01(ref h) * 4f - 2f); Bench(p.x, World.WalkY(p.x, p.y), p.y, yaw + 180f); n++; }
-                        else if (r < .6f) { var p = kerb + inward * 1.3f + along * (R01(ref h) * 4f - 2f); Planter(p.x, World.WalkY(p.x, p.y), p.y, yaw, R01(ref h)); n++; }
+                            for (int b = -1; b <= 1; b++) { var p = kerb + along * (b * 3f); Bollard(p.x, World.WalkY(p.x, p.y), p.y); Round(p, .12f); n++; }
+                        else if (r < .42f) { var p = kerb + along * (R01(ref h) * 6f - 3f); Bin(p.x, World.WalkY(p.x, p.y), p.y, yaw); Round(p, .26f); n++; }
+                        else if (r < .52f) { var p = kerb + inward * 1.2f + along * (R01(ref h) * 4f - 2f); Bench(p.x, World.WalkY(p.x, p.y), p.y, yaw + 180f); Rect(p + inward * .02f, along, inward, .9f, .27f); n++; }
+                        else if (r < .6f) { var p = kerb + inward * 1.3f + along * (R01(ref h) * 4f - 2f); Planter(p.x, World.WalkY(p.x, p.y), p.y, yaw, R01(ref h)); Rect(p, along, inward, .6f, .6f); n++; }
                         else if (r < .66f && elecPf != null)
                         {
                             // a roadside electricity cabinet, back to the buildings, doors to the road
@@ -133,6 +143,7 @@ namespace Khaleej
                             foreach (var c in eg.GetComponentsInChildren<Collider>()) Object.Destroy(c);
                             eg.transform.position = Coords.U(p.x, World.WalkY(p.x, p.y), p.y);
                             eg.transform.rotation = Quaternion.Euler(0, yaw + 180f, 0);
+                            Rect(p, along, inward, .62f, .32f);
                             n++; Elec++;
                         }
                     }

@@ -238,7 +238,7 @@ namespace Khaleej
             for (int k = 0; k < 4; k++) B(new Vector3(-.8f + k * .53f, 1.3f, 3.04f), new Vector3(.05f, 2.4f, .05f), steel);   // door locking bars
             var tg = new GameObject("name").transform; tg.SetParent(c, false); tg.localPosition = new Vector3(1.27f, 1.9f, 0); tg.localRotation = Quaternion.Euler(0, -90, 0);
             var tm = tg.gameObject.AddComponent<TextMesh>(); tm.text = line; tm.anchor = TextAnchor.MiddleCenter; tm.fontSize = 64; tm.characterSize = .07f; tm.color = Color.white; tm.fontStyle = FontStyle.Bold;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; tg.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; tg.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(font); }
             return c;
         }
         void PlaceBox(Box20 b) { b.tr.position = Coords.U(b.p.x, World.WalkY(b.p.x, b.p.y) + b.y, b.p.y); b.tr.rotation = Coords.Heading(b.a); }

@@ -130,7 +130,7 @@ namespace Khaleej
                 var lg = new GameObject("WeaponIconLight"); iconLight = lg.AddComponent<Light>(); iconLight.type = LightType.Point;
                 iconLight.range = 8; iconLight.intensity = 6; iconLight.color = new Color(1, .97f, .92f);
             }
-            // looking at the weapon's left side (the muzzle is -Z, so it points left on the card)
+            // looking at the weapon's right side: Weapons.Build leaves the muzzle at +Z, so it points right on the card
             iconCam.transform.position = b.center + Vector3.right * 4; iconCam.transform.LookAt(b.center, Vector3.up);
             iconCam.orthographicSize = Mathf.Max(b.size.y * .62f, b.size.z * .29f, .05f);
             iconLight.transform.position = b.center + new Vector3(2.2f, 1.6f, 1.2f); iconLight.enabled = true;

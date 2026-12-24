@@ -90,16 +90,26 @@ Shader "Khaleej/GroundPBR"
                 float rest = saturate(1 - wsum);
 
                 float3 rel = rest.xxx; float3 nt = float3(0, 0, rest); float sm = rest * 0.15;
+                // natural ground (sand, beach, mud, rock) hides its repeat: in soft patches the same material is read
+                // 2.3 times larger and turned 37 degrees, so no 3-4 m grid of light and dark spots lines up across a beach
+                float anti = smoothstep(0.3, 0.7, Noise(w / 7.3 + 41.7));
                 #define LAYER(W, TA, TN, TILE, MEAN, K, SMOOTH) if (W > 0.001) { float2 uv = w / TILE; \
                     float3 a = SAMPLE_TEXTURE2D(TA, sampler_SandA, uv).rgb; \
                     rel += W * lerp(1.0.xxx, a / max(MEAN.rgb, 0.02), K); \
                     nt += W * UnpackNormal(SAMPLE_TEXTURE2D(TN, sampler_SandA, uv)); sm += W * SMOOTH; }
-                LAYER(sand, _SandA, _SandN, _Tiles.x, _MeanSand, _Contrast.x, _Smooth.x)
+                #define NLAYER(W, TA, TN, TILE, MEAN, K, SMOOTH) if (W > 0.001) { float2 uv = w / TILE; \
+                    float2 uv2 = float2(uv.x * 0.8 - uv.y * 0.6, uv.x * 0.6 + uv.y * 0.8) * 0.43 + 0.37; \
+                    float3 a = lerp(SAMPLE_TEXTURE2D(TA, sampler_SandA, uv).rgb, SAMPLE_TEXTURE2D(TA, sampler_SandA, uv2).rgb, anti); \
+                    rel += W * lerp(1.0.xxx, a / max(MEAN.rgb, 0.02), K); \
+                    float3 n1 = UnpackNormal(SAMPLE_TEXTURE2D(TN, sampler_SandA, uv)), n2 = UnpackNormal(SAMPLE_TEXTURE2D(TN, sampler_SandA, uv2)); \
+                    n2.xy = float2(0.8 * n2.x + 0.6 * n2.y, -0.6 * n2.x + 0.8 * n2.y); \
+                    nt += W * lerp(n1, n2, anti); sm += W * SMOOTH; }
+                NLAYER(sand, _SandA, _SandN, _Tiles.x, _MeanSand, _Contrast.x, _Smooth.x)
                 LAYER(ty.g, _PaveA, _PaveN, _Tiles.y, _MeanPave, _Contrast.y, _Smooth.y)
                 LAYER(ty.b, _AsphA, _AsphN, _Tiles.z, _MeanAsph, _Contrast.z, _Smooth.z)
-                LAYER(ty.a, _BeachA, _BeachN, _Tiles.w, _MeanBeach, _Contrast.w, _Smooth.w)
-                LAYER(mud, _MudA, _MudN, _Tiles2.x, _MeanMud, _Contrast2.x, 0.1)
-                LAYER(rock, _RockA, _RockN, _Tiles2.y, _MeanRock, _Contrast2.y, 0.12)
+                NLAYER(ty.a, _BeachA, _BeachN, _Tiles.w, _MeanBeach, _Contrast.w, _Smooth.w)
+                NLAYER(mud, _MudA, _MudN, _Tiles2.x, _MeanMud, _Contrast2.x, 0.1)
+                NLAYER(rock, _RockA, _RockN, _Tiles2.y, _MeanRock, _Contrast2.y, 0.12)
 
                 // fade the detail out with distance (it only aliases far away)
                 float dist = distance(GetCameraPositionWS(), i.ws);
@@ -107,6 +117,17 @@ Shader "Khaleej/GroundPBR"
                 rel = lerp(1.0.xxx, rel, near);
                 nt = normalize(lerp(float3(0,0,1), float3(nt.xy * _Contrast2.z, max(nt.z, 0.2)), near));
 
+                // large-scale variation on natural ground, at every distance: wind-sorted paler and darker drifts (about
+                // 80 m and 20 m across) with a slight shift between pinkish and greyish sand, as on a real beach or plain
+                float natural = saturate(sand + ty.a + mud + rock);
+                float m1 = Noise(w / 83.0 + 3.7), m2 = Noise(w / 21.0 + 9.2);
+                float3 macro = (0.9 + 0.12 * m1 + 0.06 * m2) * lerp(float3(1.02, 1.0, 0.96), float3(0.98, 1.0, 1.04), Noise(w / 140.0 + 1.3));
+                rel *= lerp(1.0.xxx, macro, natural);
+                // sun-bleached, dusty asphalt: the map paints roads near-black (fresh asphalt, about 4% reflectance);
+                // dusty, sun-bleached Gulf roads are grey (about 14%). Only the dark road surface is lifted, so the markings keep their colour.
+                float lum = dot(baked.rgb, float3(0.2126, 0.7152, 0.0722));
+                float lift = clamp(0.135 / max(lum, 0.01), 1, 3.6);
+                rel *= lerp(1.0.xxx, lift * float3(1.0, 0.98, 0.93), saturate(ty.b) * (1 - smoothstep(0.12, 0.3, lum)));
                 float3 albedo = saturate(baked.rgb * rel);
                 // tangent space -> world: u along world x, v along world z, the ground faces up
                 float3 nW = normalize(float3(nt.x, nt.z, nt.y));

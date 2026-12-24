@@ -1,5 +1,6 @@
 // Streams the exported 160 m world chunks and the landmark models around the camera, and places the sea,
 // the far ground, the coast and the flyovers.
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -23,24 +24,74 @@ namespace Khaleej
         /// The placed model of a landmark (loaded now if it isn't yet; null when it has none).
         public GameObject LandmarkObject(string name)
         {
-            foreach (var e in landmarks) if (e.l.n == name) { if (e.go == null && !e.none) LoadNow(e); return e.go; }
+            foreach (var e in landmarks) if (e.l.n == name) { if (e.go == null && !e.none) LoadNow(e); else FinishJob(e); return e.go; }
             return null;
         }
+
+        // A streamed landmark is set up over several frames (door openings, room walls, floors...): a big fort took up to
+        // 1.8 s in one frame. A landmark that is needed at once (LoadNow, LandmarkObject) is still set up in one go.
+        class Job { public Lm e; public GameObject go; public IEnumerator it; }
+        readonly List<Job> jobs = new List<Job>();
+        const double JobBudgetMs = 5;
+        void RunJobs()
+        {
+            if (jobs.Count == 0) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (jobs.Count > 0 && sw.Elapsed.TotalMilliseconds < JobBudgetMs)
+            {
+                var j = jobs[0];
+                if (j.go == null || !j.it.MoveNext()) jobs.RemoveAt(0);
+            }
+        }
+        void FinishJob(Lm e)
+        {
+            for (int i = jobs.Count - 1; i >= 0; i--)
+                if (jobs[i].e == e) { var j = jobs[i]; jobs.RemoveAt(i); if (j.go != null) while (j.it.MoveNext()) { } }
+        }
+        public int SetupJobs => jobs.Count;
         static string LmPath(LandmarkData l) => Relief.Replaces(l.n) ? null : l.proc >= 0 ? $"Landmarks/lmp_{l.proc:00}" : !string.IsNullOrEmpty(l.glb) ? "Landmarks/" + l.glb : null;
-        GameObject Spawn(Lm e, GameObject pf)
+        GameObject Spawn(Lm e, GameObject pf, bool sliced = false)
         {
             if (pf == null) { e.none = true; return null; }
-            var sw = System.Diagnostics.Stopwatch.StartNew(); long t0, t1, t2, t3, t4;
-            var go = e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf); t0 = sw.ElapsedMilliseconds;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var go = e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf, !sliced);
+            long place = sw.ElapsedMilliseconds;
             if (go != null)       // sample while the meshes are still readable
             {
-                World.SampleTerraces(e.l.n, go); t1 = sw.ElapsedMilliseconds; World.SampleWater(e.l.n, go); t2 = sw.ElapsedMilliseconds;
-                LandmarkFloors.Build(go); t3 = sw.ElapsedMilliseconds; LandmarkWalls.Build(go); World.SampleWallTops(go); t4 = sw.ElapsedMilliseconds;
-                // its solid walls are read over the next frames; the CPU mesh copies are dropped once that is done
-                var keep = go; Solid.BuildLater(go, Mathf.FloorToInt(e.l.x / World.CHM), Mathf.FloorToInt(e.l.z / World.CHM), () => { if (keep != null) FreeMeshCopies(keep); });
-                if (sw.ElapsedMilliseconds > 150 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"{e.l.n}: place {t0} terraces {t1 - t0} water {t2 - t1} floors {t3 - t2} walls {t4 - t3} free {sw.ElapsedMilliseconds - t4} ms\n");
+                var job = new Job { e = e, go = go, it = Setup(e, go, sliced && e.l.proc < 0, place) };
+                if (sliced) jobs.Add(job); else while (job.it.MoveNext()) { }
             }
             return go;
+        }
+
+        /// Door openings (when not cut at placing), terraces, water, floors, room walls, wall tops, then the solid walls
+        /// over the next frames; yields between steps so a streamed landmark costs a few ms a frame.
+        IEnumerator Setup(Lm e, GameObject go, bool cutDoors, long placeMs)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew(); double worst = 0, last = 0; int steps = 0; string worstAt = "";
+            void Mark(string what) { double t = sw.Elapsed.TotalMilliseconds; if (t - last > worst) { worst = t - last; worstAt = what; } last = t; steps++; }
+            if (cutDoors && go.transform.childCount > 0)
+            {
+                var inst = go.transform.GetChild(0);
+                var it = DoorOpenings.CutSteps(inst);
+                while (it.MoveNext()) { Mark("door cut"); yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break; }
+                Mark("door cut"); inst.gameObject.AddComponent<LandmarkDoors>();
+                yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break;
+            }
+            World.SampleTerraces(e.l.n, go); World.SampleWater(e.l.n, go); Mark("terraces and water");
+            yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break;
+            var fl = LandmarkFloors.BuildSteps(go);
+            while (fl.MoveNext()) { Mark("floors"); yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break; }
+            Mark("floors");
+            yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break;
+            var w = LandmarkWalls.BuildSteps(go);
+            while (w.MoveNext()) { Mark("room walls"); yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break; }
+            var wt = World.SampleWallTopsSteps(go);
+            while (wt.MoveNext()) { Mark("wall tops"); yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break; }
+            Mark("wall tops");
+            // its solid walls are read over the next frames; the CPU mesh copies are dropped once that is done
+            var keep = go; Solid.BuildLater(go, Mathf.FloorToInt(e.l.x / World.CHM), Mathf.FloorToInt(e.l.z / World.CHM), () => { if (keep != null) FreeMeshCopies(keep); });
+            if ((worst > 60 || placeMs > 150) && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"{e.l.n}: place {placeMs} ms, set-up in {steps} steps, worst step {worst:0} ms ({worstAt})\n");
         }
 
         /// Landmark meshes are only drawn, never read by the game: once they are on the GPU, drop the CPU copy the
@@ -95,7 +146,7 @@ namespace Khaleej
             {
                 var b = r.bounds; if (b.size.x < span || b.size.z < span || b.size.y > .5f) continue;
                 var src = r.sharedMaterial; if (src == null) continue;
-                var m = Mats.Ground(src); if (m == null) continue;
+                var m = Mats.Ground(src, go.name); if (m == null) continue;
                 var mf = r.GetComponent<MeshFilter>(); var mesh = mf != null ? mf.sharedMesh : null;
                 if (mesh != null && mesh.isReadable && (mesh.tangents == null || mesh.tangents.Length == 0)) mesh.RecalculateTangents();   // the bump needs them
                 r.sharedMaterial = m;
@@ -179,11 +230,12 @@ namespace Khaleej
             var go = Object.Instantiate(pf, root, false);
             go.name = path.Substring(path.LastIndexOf('/') + 1);
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            Mats.LandmarkSurfaces(go.transform);
             return go;
         }
 
         // heritage forts and palaces: same placement as the web build (offset, scale, ground plate hidden)
-        GameObject PlaceGlb(LandmarkData l, GameObject pf)
+        GameObject PlaceGlb(LandmarkData l, GameObject pf, bool cutDoors = true)
         {
             if (pf == null) return null;
             var g = new GameObject(l.n).transform; g.SetParent(root, false);
@@ -205,6 +257,8 @@ namespace Khaleej
             }
             foreach (var c in inst.GetComponentsInChildren<Collider>()) Object.Destroy(c);
             Mats.FoliageFix(inst);
+            Mats.LandmarkSurfaces(inst);           // plain plaster, stone and wood colours get photo-scanned surfaces
+            if (!cutDoors) return g.gameObject;    // streamed: the openings are cut over the next frames (Setup)
             var sw =System.Diagnostics.Stopwatch.StartNew();
             DoorOpenings.Cut(inst.transform);     // open up the walls behind the door leaves while the meshes are readable
             long tCut = sw.ElapsedMilliseconds; inst.gameObject.AddComponent<LandmarkDoors>();
@@ -239,6 +293,7 @@ namespace Khaleej
                 else if (d2 > lim) kv.Value.go.SetActive(false);  // just outside: keep it ready
             }
             foreach (var k in drop) { Object.Destroy(chunks[k].go); chunks.Remove(k); unloadPending = true; }   // its ground texture can be freed too
+            RunJobs();
             // landmarks: load the near ones (in the background, one started per frame; all at once when forced,
             // e.g. at the start or after a teleport), destroy the far ones and free their textures
             float near = LoadNear, far = near + LoadSlack; int started = 0;
@@ -267,7 +322,7 @@ namespace Khaleej
                         continue;
                     }
                     e.retried = false;
-                    var sw = System.Diagnostics.Stopwatch.StartNew(); e.go = Spawn(e, pf); e.req = null;
+                    var sw = System.Diagnostics.Stopwatch.StartNew(); e.go = Spawn(e, pf, true); e.req = null;
                     LogLoad(e.l.n, Time.realtimeSinceStartup - e.reqT, e.reqWorst, sw.ElapsedMilliseconds);
                 }
                 else e.reqWorst = Mathf.Max(e.reqWorst, Time.unscaledDeltaTime);
@@ -303,6 +358,22 @@ namespace Khaleej
     /// Materials created by the editor setup (Resources/Materials), with run-time fallbacks.
     public static class Mats
     {
+        /// Lettering on signs (TextMesh, built-in font): the font's own material draws through walls in URP and from both
+        /// sides (a sign read mirrored from behind). This one (Shaders/SignText) is hidden by what stands in front of it
+        /// and shows on its front face only. Falls back to the font's material if the shader is missing.
+        static Material signText;
+        public static Material SignText(Font f)
+        {
+            if (f == null) return null;
+            if (signText == null)
+            {
+                var sh = Resources.Load<Shader>("Shaders/SignText");
+                if (sh == null || !sh.isSupported) return f.material;
+                signText = new Material(sh) { name = "sign text", mainTexture = f.material.mainTexture, renderQueue = 3000 };
+                Font.textureRebuilt += ft => { if (ft == f && signText != null) signText.mainTexture = f.material.mainTexture; };
+            }
+            return signText;
+        }
         static Material sea, far, nav;
         static readonly Dictionary<int, Material> solids = new Dictionary<int, Material>();
         static Shader Unlit => Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
@@ -372,15 +443,72 @@ namespace Khaleej
                 if (ch) r.sharedMaterials = ms;
             }
         }
+        // ---------------- landmarks: flat-coloured walls get photo-scanned surfaces ----------------
+        /// About half the landmark models' materials are plain colours with no texture, so their walls look like smooth
+        /// plastic. Plain plaster and render colours (light, warm or neutral, not shiny), and materials named for stone,
+        /// coral, wood or plaster, get the matching world-space scanned surface (Surface), with lighter weathering. Glass,
+        /// metal, lights, screens, fabric, plants, water, tiles, anything see-through and interiors keep their own.
+        static readonly Dictionary<Material, Material> lmSurf = new Dictionary<Material, Material>();
+        static readonly string[] lmSkip = { "glass", "crystal", "clear", "lens", "mirror", "water", "pool", "aquarium", "sea", "shallow", "spray", "fabric",
+            "cloth", "cushion", "leather", "rug", "carpet", "flag", "net", "rubber", "gold", "brass", "copper", "chrome", "steel", "iron", "metal", "alumin",
+            "lamp", "light", "led", "screen", "emit", "neon", "sign", "text", "logo", "art", "plant", "leaf", "palm", "tree", "trunk", "grass", "juniper",
+            "olive", "flower", "pomegranate", "rose", "drone", "motor", "prop", "hull", "buoy", "shadow", "sky", "tile", "stripe", "shell", "fibreglass" };
+        public static int LandmarkSwaps;
+        public static void LandmarkSurfaces(Transform root)
+        {
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (r.name.StartsWith("Interior_")) continue;
+                var ms = r.sharedMaterials; bool ch = false;
+                for (int i = 0; i < ms.Length; i++) { var m = LandmarkSurface(ms[i]); if (m != ms[i]) { ms[i] = m; ch = true; } }
+                if (ch) r.sharedMaterials = ms;
+            }
+        }
+        static Material LandmarkSurface(Material src)
+        {
+            if (src == null) return null;
+            if (lmSurf.TryGetValue(src, out var done)) return done != null ? done : src;
+            Material m = null;
+            if (src.HasProperty("baseColorFactor"))
+            {
+                bool tex = src.HasProperty("baseColorTexture") && src.GetTexture("baseColorTexture") != null;
+                bool see = src.renderQueue >= 2450 || src.IsKeywordEnabled("_ALPHATEST_ON") || src.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT");
+                float metal = src.HasProperty("metallicFactor") ? src.GetFloat("metallicFactor") : 0;
+                Color e = src.HasProperty("emissiveFactor") ? src.GetColor("emissiveFactor") : Color.black;
+                Color c = src.GetColor("baseColorFactor");
+                string n = src.name.ToLowerInvariant(); bool skip = false;
+                foreach (var w in lmSkip) if (n.Contains(w)) { skip = true; break; }
+                if (!tex && !see && !skip && metal < .4f && c.a > .99f && Mathf.Max(e.r, Mathf.Max(e.g, e.b)) < .05f)
+                {
+                    string kind = null;
+                    if (n.Contains("coral")) kind = "coral";
+                    else if (n.Contains("stone") || n.Contains("rock") || n.Contains("brick") || n.Contains("masonry") || n.Contains("marble")) kind = "stone";
+                    else if (n.Contains("wood") || n.Contains("door") || n.Contains("gate") || n.Contains("beam") || n.Contains("timber") || n.Contains("plank") || n.Contains("shutter") || n.Contains("roshan")) kind = "wood";
+                    else if (n.Contains("concrete") || n.Contains("cement")) kind = "concrete";
+                    else if (n.Contains("plaster") || n.Contains("wall") || n.Contains("render") || n.Contains("stucco") || n.Contains("mud") || n.Contains("sarooj") || n.Contains("clay") || n.Contains("paint")) kind = "plaster";
+                    else
+                    {
+                        // unnamed: light, warm or neutral, not strongly coloured = a plastered or rendered surface
+                        float mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), mn = Mathf.Min(c.r, Mathf.Min(c.g, c.b));
+                        float lum = .2126f * c.r + .7152f * c.g + .0722f * c.b, sat = mx > 0 ? (mx - mn) / mx : 0;
+                        if (lum > .55f && sat < .32f && c.r >= c.b - .01f) kind = "plaster";
+                    }
+                    if (kind != null) { m = Surface(c, kind, .55f); LandmarkSwaps++; }
+                }
+            }
+            lmSurf[src] = m; return m != null ? m : src;
+        }
         // ---------------- photo-scanned surfaces for props and activity scenery ----------------
         static readonly Dictionary<string, Material> surfaces = new Dictionary<string, Material>();
         static Shader buildSh; static bool buildShTried;
         /// A world-space (triplanar) photo-scanned surface tinted with colour c, on the BuildingPBR shader with one
         /// material in all three slots: "coral" (coral-stone fort wall), "metal" (tread plate), "wood" (planks),
         /// "plaster", "stone" or "concrete". Scale-free, so it works on stretched primitives. Falls back to Solid.
-        public static Material Surface(Color c, string kind)
+        public static Material Surface(Color c, string kind) => Surface(c, kind, 1);
+        /// weather: 1 = full dust band and rain streaks, less for surfaces that are looked after (landmarks)
+        public static Material Surface(Color c, string kind, float weather)
         {
-            string key = kind + ColorUtility.ToHtmlStringRGB(c);
+            string key = kind + ColorUtility.ToHtmlStringRGB(c) + (weather != 1 ? weather.ToString("0.00") : "");
             if (surfaces.TryGetValue(key, out var m) && m) return m;
             if (!buildShTried) { buildShTried = true; buildSh = Resources.Load<Shader>("Shaders/BuildingPBR"); if (buildSh != null && !buildSh.isSupported) buildSh = null; }
             string a, n; Vector4 mean; float tile, det; float grime = 1;
@@ -400,6 +528,7 @@ namespace Khaleej
             if (tn != null) foreach (var slot in new[] { "_PlasterN", "_StoneN", "_ConcN" }) m.SetTexture(slot, tn);
             foreach (var mv in new[] { "_MeanPlaster", "_MeanStone", "_MeanConc" }) m.SetVector(mv, mean);
             m.SetVector("_Tiles", new Vector4(tile, tile, tile, tile)); m.SetVector("_Detail", new Vector4(det, det, det, .9f));
+            grime *= weather;
             m.SetVector("_Grime", new Vector4(1.2f * grime, .3f * grime, .12f * grime, 120)); m.SetColor("_BaseColor", c);
             return surfaces[key] = m;
         }
@@ -417,6 +546,20 @@ namespace Khaleej
             return surfaces[key] = m;
         }
 
+        /// The same flat ground in any of the scanned sets: 0 sand, 1 the city's paving, 2 asphalt, 3 beach sand.
+        public static Material FloorKind(Color c, int kind)
+        {
+            if (kind == 0 || kind == 2) return Floor(c, kind == 2);
+            string key = "fk" + kind + ColorUtility.ToHtmlStringRGB(c);
+            if (surfaces.TryGetValue(key, out var m) && m) return m;
+            if (!pbrTried) GroundPBR(Texture2D.whiteTexture, Solid(Color.white));
+            if (pbrBase == null) return surfaces[key] = Solid(c);
+            var bm = new Texture2D(1, 1, TextureFormat.RGBA32, false); bm.SetPixel(0, 0, new Color(c.r, c.g, c.b, 1)); bm.Apply();
+            var ty = new Texture2D(1, 1, TextureFormat.RGBA32, false, true); ty.SetPixel(0, 0, kind == 1 ? new Color(0, 1, 0, 0) : new Color(0, 0, 0, 1)); ty.Apply();
+            m = new Material(pbrBase) { name = "Floor " + key }; m.SetTexture("_BaseMap", bm); m.SetTexture("_TypeMap", ty);
+            return surfaces[key] = m;
+        }
+
         /// Plain lit colour (cached per colour).
         public static Material Solid(Color c)
         {
@@ -430,12 +573,14 @@ namespace Khaleej
         static Material groundBase; static bool groundTried;
         static readonly Dictionary<Texture, Material> grounds = new Dictionary<Texture, Material>();
         /// Ground material (Resources/Materials/Ground: URP Lit with the asphalt detail maps) showing `src`'s baked map.
-        public static Material Ground(Material src)
+        /// chunk: the chunk object's name (..._cx_cz), which finds its type map; the baked texture inside the chunk model is
+        /// named image_0 by the importer, so its own name cannot be used for that.
+        public static Material Ground(Material src, string chunk = null)
         {
             Texture t = src.HasProperty("baseColorTexture") ? src.GetTexture("baseColorTexture") : src.HasProperty("_BaseMap") ? src.GetTexture("_BaseMap") : null;
             if (t == null) return null;
             if (grounds.TryGetValue(t, out var m) && m) return m;
-            var pbr = GroundPBR(t, src);
+            var pbr = GroundPBR(t, src, chunk);
             if (pbr != null) { t.anisoLevel = 8; grounds[t] = pbr; return pbr; }
             if (!groundTried)
             {
@@ -461,7 +606,7 @@ namespace Khaleej
         static Material pbrBase; static bool pbrTried;
         /// Photo-scanned ground (Resources/Shaders/GroundPBR): the baked map keeps the layout and markings, the chunk's
         /// type map (World/tex/t_cx_cz) picks sand, paving, asphalt or beach, each a 4k Poly Haven set cut to 1k.
-        static Material GroundPBR(Texture t, Material src)
+        static Material GroundPBR(Texture t, Material src, string chunk = null)
         {
             if (!pbrTried)
             {
@@ -482,8 +627,13 @@ namespace Khaleej
                 else Debug.Log("[Khaleej] ground: GroundPBR shader " + (sh == null ? "missing" : "not supported") + ", using the detail-map ground");
             }
             if (pbrBase == null) return null;
-            var n = System.IO.Path.GetFileNameWithoutExtension(t.name);
-            if (!n.StartsWith("g_")) return null;
+            string n = null;
+            if (!string.IsNullOrEmpty(chunk))
+            {
+                var p = chunk.Split('_');
+                if (p.Length >= 3 && int.TryParse(p[p.Length - 2], out int pcx) && int.TryParse(p[p.Length - 1], out int pcz)) n = "g_" + pcx + "_" + pcz;
+            }
+            if (n == null) { n = System.IO.Path.GetFileNameWithoutExtension(t.name); if (!n.StartsWith("g_")) return null; }
             var tm = Resources.Load<Texture2D>("World/tex/t" + n.Substring(1));
             if (tm == null) return null;
             var m = new Material(pbrBase) { name = "GroundPBR " + n };

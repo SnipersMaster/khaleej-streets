@@ -31,8 +31,11 @@ namespace Khaleej
 
         public void Look(float dt, bool inCar, float carHeading, float carFwdSpeed)
         {
+            if (float.IsNaN(camYaw) || float.IsInfinity(camYaw)) { camYaw = float.IsNaN(carHeading) ? 0 : carHeading; Debug.LogWarning("Khaleej: camera yaw was NaN - reset"); }
+            if (float.IsNaN(camPitch)) camPitch = .28f;
             Vector2 d = GameInput.TouchLook;
             if (GameManager.MouseLook) d += GameInput.MouseDelta;                 // pointer captured: just move the mouse
+            if (float.IsNaN(d.x) || float.IsNaN(d.y) || float.IsInfinity(d.x) || float.IsInfinity(d.y)) d = Vector2.zero;
             else
             {
                 bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
@@ -158,11 +161,20 @@ namespace Khaleej
             else
             {
                 float back = inCar ? 9 + sp * .12f : 5.2f, ht = inCar ? 1.6f : 1.5f;
+                if (!inCar && Swim.Active) { ht = Swim.CamHt; if (Swim.Under) back = 4.4f; }
                 if (inCar && car.s.L > 7) back += car.s.L * .6f;
                 back = KeepInSight(dt, tx, tz, ty, back, inCar);
                 float cx = tx - Mathf.Cos(camYaw) * back * Mathf.Cos(camPitch), cz = tz - Mathf.Sin(camYaw) * back * Mathf.Cos(camPitch);
                 float cy = ty + ht + back * Mathf.Sin(camPitch) + 1.2f;
-                float g = World.ElevAt(cx, cz) + .4f; if (cy < g) cy = g;
+                float g = World.ElevAt(cx, cz) + .4f;
+                // over the sea: stay above the water - or, diving, below it and above the seabed (never half in)
+                if (!inCar && Sea.Ready && World.TAt(cx, cz) == World.SEA && World.ElevAt(cx, cz) <= .3f)
+                {
+                    float wy = Sea.WaterY(cx, cz);
+                    if (Swim.Under) { g = Sea.FloorY(cx, cz) + .4f; cy = Mathf.Min(cy, wy - .45f); }
+                    else g = Mathf.Max(g, wy + .45f);
+                }
+                if (cy < g) cy = g;
                 pos = Coords.U(cx, cy, cz);
                 look = Coords.U(tx, ty + ht + .6f, tz);
                 cam.transform.position = pos + Shk();

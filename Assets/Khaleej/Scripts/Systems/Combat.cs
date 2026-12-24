@@ -1,4 +1,4 @@
-// Weapons in the open world: the hero draws a weapon he owns from Al Qanas, aims and fires.
+﻿// Weapons in the open world: the hero draws a weapon he owns from Al Qanas, aims and fires.
 // Switching: your hands and every weapon you own make one cycle (Hands → pistol → rifle → … → Hands).
 //   PC: the mouse wheel steps either way and the weapon carousel (WeaponWheel.cs) slides in to show where you are;
 //   1 = hands and 2-9 pick a weapon. Touch: the carousel's centre card stays on screen; swipe it or tap a neighbour.
@@ -34,6 +34,8 @@ namespace Khaleej
         public static Transform Model => model;
         /// Points on the drawn weapon in its own space (the muzzle is -Z): the grip, the support hand, the sight line, the butt.
         public static Vector3 GripL, ForeL, SightL, MagL; public static float BackL = .5f, FrontL = .5f;
+        /// First person, aiming a long gun: how high the eye sits over the bore (on the line along the top of the gun, or through its optic).
+        public static float AdsEyeY = .05f;
         static Transform model; static Light flash; static float cd, reloadT, flashT, brandT, wheelCd, aimCopT, hintT;
         static RectTransform cross, scopeRt; static Text crossT, ammoT, hintTx; static Image hurtImg, ringImg;
         static GameManager G => GameManager.I;
@@ -50,7 +52,7 @@ namespace Khaleej
         }
 
         static bool Free(GameManager g) => g.playerCar == null && g.shops.open == null && !g.scene.Active && !g.activities.Ranging && g.activities.act == null
-                                            && !g.hud.MenuOpen && !g.hud.MapOpen && !Climb.Active && g.lockT <= 0 && !g.camp.open && !PoliceOps.Cuffing;
+                                            && !g.hud.MenuOpen && !g.hud.MapOpen && !Climb.Active && g.lockT <= 0 && !g.camp.open && !PoliceOps.Cuffing && !Swim.Active;
 
         public static void Tick(float dt, GameManager g)
         {
@@ -68,7 +70,7 @@ namespace Khaleej
             // number keys: 1 hands, 2-9 your weapons in order (not while a choice list is open: its numbers pick)
             if (owns && !g.phone.open && !g.activities.FalconPanelOpen && Time.frameCount != Activities.PickFrame)
                 for (int n = 0; n < 9; n++) if (GameInput.KeyDown(KeyCode.Alpha1 + n)) { Select(g, n); break; }
-            if (benchDraw != null) { var bw = g.arsenal.list.Find(x => x.id == benchDraw); benchDraw = null; if (bw != null) { bw.ammo = Mathf.Max(bw.ammo, Weapons.Def(bw.id).ammoBox); Draw(g, bw); } }   // bench: with a box of ammunition
+            if (benchDraw != null) { var bw = g.arsenal.list.Find(x => x.id == benchDraw) ?? (Weapons.Def(benchDraw) != null ? new OwnedWeapon { id = benchDraw } : null); benchDraw = null; if (bw != null) { bw.ammo = Mathf.Max(bw.ammo, Weapons.Def(bw.id).ammoBox); Draw(g, bw); } }   // bench: with a box of ammunition
             // shooting positions (only with a weapon drawn): X kneel, Z lie down; sprinting gets you up
             // (also without a weapon: crouch and lie down to keep out of sight)
             if (!Sitting.On)
@@ -155,6 +157,7 @@ namespace Khaleej
             if (w.inMag < 0) { w.inMag = 0; if (w.ammo < 0) w.ammo = Weapons.Def(w.id).ammoBox; }   // bought before ammunition existed: a starter box
             if (w.inMag == 0 && w.ammo > 0) { int t = Mathf.Min(S.mag, w.ammo); w.inMag = t; w.ammo -= t; }
             model = Weapons.Build(w);
+            if (model && Weapons.MuzzleToMinusZ(model)) Debug.Log("[Khaleej] weapons: " + w.id + " turned muzzle-forward");
             if (model) { Measure(w); foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; }
             HeroArms.Ensure(g);
             AudioFx.Note(0, 420, 300, .06f, .2f);
@@ -177,6 +180,10 @@ namespace Khaleej
             { "najm",   (new Vector3(-.085f, 0, -.04f), new Vector3(-.09f, 0, -.06f),  new Vector3(-.01f, 0, .068f), -.124f) },
             { "ghazal", (new Vector3(-.15f, 0, -.045f), new Vector3(.11f, 0, -.04f),   new Vector3(.25f, 0, .03f),   -.46f) },
             { "rimal",  (new Vector3(-.125f, 0, -.1f),  new Vector3(.15f, 0, -.055f),  new Vector3(0, 0, .03f),     -.45f) },
+            // wpn_shaheen.glb is not a kit model: its origin sits 9 cm behind and 13 cm under the middle of the gun, so the
+            // size-based guesses put both hands under it. Measured from the model (same convention, as B2L would read
+            // them): the thumbhole stock's grip, under the wooden fore-end, the scope's line, the butt plate.
+            { "shaheen", (new Vector3(-.072f, 0, .061f), new Vector3(.168f, 0, .091f), new Vector3(.043f, 0, .216f), -.354f) },
         };
         static Vector3 B2L(Vector3 b) => new Vector3(-b.y, b.z, -b.x);
         static void Measure(OwnedWeapon w)
@@ -193,6 +200,25 @@ namespace Khaleej
             }
             var opt = Find(model, "sock_optic");
             if (opt != null && !string.IsNullOrEmpty(w.Get("optic"))) SightL = model.InverseTransformPoint(opt.position) + new Vector3(0, w.Get("optic") == "dot" ? .033f : .042f, 0);
+            // first person: the cheek on the stock, the eye 15 cm in front of the butt plate, through the optic if one is fitted,
+            // otherwise just over everything along the top of the gun in front of it (the receiver, the rib), so the gun does
+            // not fill the view
+            AdsEyeY = SightL.y;
+            if (opt == null || string.IsNullOrEmpty(w.Get("optic")))
+            {
+                float ez = BackL - .15f, top = float.MinValue;
+                foreach (var mf in model.GetComponentsInChildren<MeshFilter>())
+                {
+                    var me = mf.sharedMesh; if (me == null || !me.isReadable) continue;
+                    var tr = mf.transform; var vs = me.vertices;
+                    for (int i = 0; i < vs.Length; i++)
+                    {
+                        var p = model.InverseTransformPoint(tr.TransformPoint(vs[i]));
+                        if (p.z < ez - .04f && p.z > ez - .6f && Mathf.Abs(p.x) < .025f && p.y > top) top = p.y;
+                    }
+                }
+                if (top > float.MinValue) AdsEyeY = Mathf.Max(SightL.y, top + .012f);
+            }
             var mag = Find(model, "sock_mag"); MagL = mag != null ? model.InverseTransformPoint(mag.position) : GripL + new Vector3(0, -.02f, -.08f);
         }
         /// Guns without measured points: make sure the stock is at +z (towards the shoulder) and the muzzle at -z. The

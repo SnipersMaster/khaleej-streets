@@ -92,12 +92,12 @@ namespace Khaleej
             {
                 var c = cars[i];
                 if (c == g.playerCar || c == g.lastCar || c.keep) continue;   // the car you last drove stays where you left it
-                if (c.parked && c.drv != Driver.None) c.parked = false;
+                if (c.parked && c.drv != Driver.None) { c.parked = false; c.lot = false; }
                 float d = Rng.Dist(c.x, c.z, tg.x, tg.y);
                 if (d > (c.chase ? 650 : 430) || (c.dead && c.deadT > 30 && d > 120)) Remove(c);
             }
             bool inC = World.CityAt(tg.x, tg.y) >= 0; int npc = 0, parkedN = 0;
-            foreach (var c in cars) { if (c.chase) { } else if (c.drv == Driver.Npc || c.drv == Driver.Cop) npc++; if (c.parked) parkedN++; }
+            foreach (var c in cars) { if (c.chase) { } else if (c.drv == Driver.Npc || c.drv == Driver.Cop) npc++; if (c.parked && !c.lot) parkedN++; }
             // rush hour, quiet nights, Friday mornings, prayer time in Saudi cities
             float busy = g.daily != null ? g.daily.TrafficK : 1; if (DeviceProfile.Touch) busy = Mathf.Min(busy, 1);
             int cap = Mathf.Max(2, Mathf.RoundToInt((inC ? DeviceProfile.TrafficCity : 8) * busy));

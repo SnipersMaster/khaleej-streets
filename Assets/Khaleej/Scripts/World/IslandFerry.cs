@@ -22,6 +22,8 @@ namespace Khaleej
             new Vector2(5582, 1990), new Vector2(5562, 1880), new Vector2(5470, 1858), new Vector2(5408, 1925), new Vector2(5428, 1992), new Vector2(5452, 1997),
         };
         const float Cruise = 7.5f;
+        /// Sea.Init: keep the water at both ends deep enough for the hull.
+        public static void Berths() { Sea.AddBerth(Route[0].x, Route[0].y, 34, 2.8f); Sea.AddBerth(Route[Route.Length - 1].x, Route[Route.Length - 1].y, 34, 2.8f); }
         static float Surf => World.SEAY - .3f;
 
         readonly List<Vector3> path = new List<Vector3>(); readonly float[] cum; readonly float len;

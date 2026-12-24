@@ -1,5 +1,5 @@
 // A seated driver in every car that is driven by the game (traffic, police, the Tawseel driver you ride with),
-// and a helmeted rider on traffic scooters.
+// and a helmeted rider astride traffic scooters and quads (RiderPose).
 // The models (Resources/Peds/driver_*) are the pedestrian figures cut at the waist, arms forward to the wheel,
 // with the origin at the hip point, so they are placed with the same seat position the player uses.
 using System.Collections.Generic;
@@ -40,6 +40,9 @@ namespace Khaleej
             bool cop = c.drv == Driver.Cop || c.type == "police" || c.type == "interceptor";
             int pick = Mathf.Abs(Mathf.FloorToInt(c.id * 7.31f)) % Civil.Length;
             bool rider = c.type == "scooter" || c.type == "quad" || c.type == "quad2";
+            // riders: a whole figure astride, legs on the footrests and hands on the turning bar (RiderPose); the old
+            // waist-up figure only if that cannot be built
+            if (rider) { var rf = RiderPose.Make(c); if (rf != null) { c.driverFig = rf; return; } }
             var pf = Load(rider ? "driver_rider_0" : cop ? "driver_officer_0" : Civil[pick]) ?? Load("driver_thobe_0");
             if (pf == null) return;
             var s = c.s; var root = c.view.root;

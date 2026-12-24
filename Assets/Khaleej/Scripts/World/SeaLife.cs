@@ -50,7 +50,7 @@ namespace Khaleej
                         float outX = -World.DIRS[d, 0], outZ = -World.DIRS[d, 1];
                         bool isRow = beach || (r * 7 % 1) < .25f;
                         var pf = isRow ? row : fish; if (pf == null) continue;
-                        float off = isRow ? 2.2f : 3.4f, along = ((h >> 16) & 0xff) / 255f * 6 - 3;
+                        float off = isRow ? (beach ? 6.6f : 2.2f) : 3.4f, along = ((h >> 16) & 0xff) / 255f * 6 - 3;   // beach boats sit at the waterline, ~7 m down the beach face
                         float x = ex + outX * off - outZ * along, z = ez + outZ * off + outX * along;
                         // moored side-on to a quay; rowing boats pulled up bow-first to the beach
                         float a = quay && !isRow ? Mathf.Atan2(outX, -outZ) : Mathf.Atan2(-outZ, -outX);

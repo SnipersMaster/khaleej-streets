@@ -220,7 +220,7 @@ namespace Khaleej
         static float Dhofar(float u, float v, float x, float z, Site s)
         {
             float ridge = 1 - Mathf.Abs(N(x, z, 90, 11) * 2 - 1);
-            float hh = 42 * Mathf.Pow(ridge, 1.6f) * (.55f + .45f * N(x, z, 140, 12)) + 8 * N(x, z, 25, 13);
+            float hh = 42 * Mathf.Pow(Mathf.Max(0, ridge), 1.6f) * (.55f + .45f * N(x, z, 140, 12)) + 8 * N(x, z, 25, 13);
             return hh * Sm(-s.hd, -s.hd + 60, -v + 40);
         }
 
@@ -233,7 +233,7 @@ namespace Khaleej
                 float vc = k * 88 + 14 * Mathf.Sin(u / 61f + k * 1.3f);
                 float hk = 24 + 9 * Mathf.Sin(u / 83f + k);
                 float dv = v - vc, prof = dv < 0 ? Sm(-46, 0, dv) : 1 - Sm(0, 18, dv);
-                best = Mathf.Max(best, hk * Mathf.Pow(prof, 1.7f));
+                best = Mathf.Max(best, hk * Mathf.Pow(Mathf.Max(0, prof), 1.7f));
             }
             return best + 1.5f * N(x, z, 50, 14);
         }
@@ -247,10 +247,10 @@ namespace Khaleej
             float body = Mathf.Pow(1 - across, 1.1f);
             // three octaves of ridged noise: knife-edge ridges, spurs and broken crags, not a smooth hump
             float r1 = 1 - Mathf.Abs(N(x, z, 42, 32) * 2 - 1), r2 = 1 - Mathf.Abs(N(x, z, 17, 34) * 2 - 1), r3 = 1 - Mathf.Abs(N(x, z, 7, 36) * 2 - 1);
-            float hh = peak * body * (.3f + .45f * r1 * r1 + .25f * Mathf.Pow(r2, 1.5f));
+            float hh = peak * body * (.3f + .45f * r1 * r1 + .25f * Mathf.Pow(Mathf.Max(0, r2), 1.5f));   // the noise can overshoot 1 a hair: Pow of a negative is NaN
             hh += 7f * (r3 - .5f) * Mathf.Sqrt(body) + 3f * (N(x, z, 4, 33) - .5f) * body;
             float gully = 1 - Mathf.Abs(Mathf.Sin((a + 30 * N(x, z, 90, 35)) / 61f));      // wadis cutting across the range
-            hh *= 1 - .5f * Mathf.Pow(gully, 6) * (1 - body * .4f);
+            hh *= 1 - .5f * Mathf.Pow(Mathf.Max(0, gully), 6) * (1 - body * .4f);
             return hh;
         }
 
@@ -275,7 +275,7 @@ namespace Khaleej
         static float Rolling(float x, float z)
         {
             float d1 = Mathf.Sin(x / 37f + Mathf.Sin(z / 53f) * 1.5f) * .5f + .5f, d2 = N(x, z, 70, 51);
-            return 10f * Mathf.Pow(d1, 2.2f) * (.35f + .65f * d2) + 2f * N(x, z, 18, 52);
+            return 10f * Mathf.Pow(Mathf.Max(0, d1), 2.2f) * (.35f + .65f * d2) + 2f * N(x, z, 18, 52);
         }
 
         // ---------------- meshes ----------------
@@ -301,7 +301,8 @@ namespace Khaleej
             {
                 m = new Material(sh) { name = "Terrain" };
                 m.SetTexture("_SandA", Resources.Load<Texture2D>("World/pbr/pbr_sand_a"));
-                m.SetTexture("_GrassA", Resources.Load<Texture2D>("World/pbr/pbr_park_a"));
+                // pbr_park_a is square paving tiles, not grass: the green hills showed a tile grid (Unity's sample moss-grass scan now)
+                m.SetTexture("_GrassA", Resources.Load<Texture2D>("World/pbr/pbr_grass_a") ?? Resources.Load<Texture2D>("World/pbr/pbr_park_a"));
                 m.SetTexture("_RockA", Resources.Load<Texture2D>("World/pbr/pbr_rock_a"));
                 m.SetTexture("_RockN", Resources.Load<Texture2D>("World/pbr/pbr_rock_n"));
             }

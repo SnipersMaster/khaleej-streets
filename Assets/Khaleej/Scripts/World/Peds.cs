@@ -161,7 +161,7 @@ namespace Khaleej
         {
             var LM = GameData.W.landmarks; if (LM == null) return;
             var counts = new Dictionary<int, int>(); int total = 0; foreach (var p in list) if (p.home >= 0) { counts[p.home] = (counts.TryGetValue(p.home, out var n) ? n : 0) + 1; total++; }
-            int want = g.day.Night ? 3 : g.day.DayK < .6f ? 6 : 10; if (DeviceProfile.Touch) want = Mathf.CeilToInt(want * .6f);
+            int want = Mathf.Clamp(Mathf.RoundToInt(12 * CrowdNow()), 2, 12); if (DeviceProfile.Touch) want = Mathf.CeilToInt(want * .6f);
             if (Weather.Bad) want = Mathf.Max(1, want / 3);
             // one budget for all landmarks together: Doha or Dubai have a dozen landmarks within 240 m, and 14 visitors
             // each grew the crowd past 120 skinned, animated people (15 fps, and the memory that froze the PC)
@@ -191,16 +191,38 @@ namespace Khaleej
             }
         }
 
+        /// How busy the streets are by the clock (1 = the evening peak): a quiet night, the morning commute, the midday
+        /// heat when few walk outside, and the evening when families come out (and the Corniche fills).
+        /// The midday lull follows the heat (Weather.Temp): a winter noon is busy, a 40-degree summer one nearly empty, and
+        /// a sandstorm or rain keeps people indoors.
+        public static float CrowdK(float tod, int temp = 30, bool bad = false)
+        {
+            float h = Mathf.Repeat(tod, 1) * 24, noon = temp >= 38 ? .35f : temp >= 32 ? .45f : temp >= 27 ? .6f : .75f;
+            float k = h < 5 ? .22f : h < 6.5f ? .4f : h < 9 ? .85f : h < 12 ? Mathf.Max(noon, .6f) : h < 16 ? noon : h < 18 ? .75f : h < 23 ? 1f : .45f;
+            return bad ? k * .5f : k;
+        }
+        public static float CrowdNow()
+        {
+            var g = GameManager.I; if (g == null || g.day == null) return 1;
+            return CrowdK(g.day.tod, Weather.Temp(g.day), Weather.Bad);
+        }
         void Spawn(Vector2 tg)
         {
             int hum = 0, cam = 0; foreach (var p in list) if (p.kind == "camel") cam++; else hum++;
+            float tod = GameManager.I != null && GameManager.I.day != null ? GameManager.I.day.tod : .5f, hh = Mathf.Repeat(tod, 1) * 24;
+            int cap = Mathf.RoundToInt((DeviceProfile.Touch ? 18 : 26) * CrowdNow());
+            bool morning = hh > 5.5f && hh < 10, evening = hh > 17.5f && hh < 23.5f;
             for (int k = 0; k < 5; k++)
             {
                 float a = Rng.MR(0, 6.28f), d = Rng.MR(70, 220), x = tg.x + Mathf.Cos(a) * d, z = tg.y + Mathf.Sin(a) * d; int t = World.TAt(x, z), ci = World.CityAt(x, z);
                 if (Activities.Reserved(x, z)) continue;      // never on a race track, strip or range
-                if (t == World.PAVE && ci >= 0 && hum < (DeviceProfile.Touch ? 18 : 26) && !World.PointBlocked(x, z, 1))
+                if (t == World.PAVE && ci >= 0 && hum < cap && !World.PointBlocked(x, z, 1))
                 {
-                    float r = Random.value; string kind = ci == 5 && r < .25f ? "tourist" : r < .45f ? "thobe" : r < .7f ? "abaya" : r < .88f ? "worker" : "tourist";
+                    // workers and men in thobes on the morning commute; families and visitors in the evening
+                    float r = Random.value; string kind = ci == 5 && r < .25f ? "tourist"
+                        : morning ? (r < .45f ? "thobe" : r < .58f ? "abaya" : r < .93f ? "worker" : "tourist")
+                        : evening ? (r < .36f ? "thobe" : r < .7f ? "abaya" : r < .8f ? "worker" : "tourist")
+                        : (r < .45f ? "thobe" : r < .7f ? "abaya" : r < .88f ? "worker" : "tourist");
                     Make(x, z, kind); hum++;
                 }
                 else if ((t == World.SAND || t == World.GRASS) && ci < 0 && cam < 8 && Random.value < .35f)

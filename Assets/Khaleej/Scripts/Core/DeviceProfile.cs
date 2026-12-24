@@ -39,6 +39,12 @@ namespace Khaleej
             // PC too: capped at 60 and synced to the screen. Uncapped, the graphics card and processor run flat out every
             // second of play (hundreds of frames a second in light areas), which heats the whole machine and can hang it.
             Application.targetFrameRate = 60; if (!Touch) QualitySettings.vSyncCount = 1;
+            // Streamed models upload their meshes and textures to the graphics card a slice per frame. A model whose data
+            // is bigger than the upload buffer (Unity's default is small) goes up in one piece and stops the game for
+            // seconds (Riyadh Water Tower 2.6 s, Jeddah Tower 1.6 s): a bigger, persistent buffer keeps it in slices.
+            QualitySettings.asyncUploadBufferSize = Touch ? 64 : 128;      // MB
+            QualitySettings.asyncUploadTimeSlice = 4;                      // ms a frame
+            QualitySettings.asyncUploadPersistentBuffer = true;
             // ordinary log lines without a stack trace each (the world streamer writes hundreds; each trace costs time and memory)
             Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
             Screen.sleepTimeout = SleepTimeout.NeverSleep;

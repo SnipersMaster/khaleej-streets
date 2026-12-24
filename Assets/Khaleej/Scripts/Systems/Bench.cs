@@ -1,4 +1,4 @@
-// Benchmark: every 2 s a line in Logs/bench.csv (builds: persistentDataPath/bench.csv) with frame times and memory,
+﻿// Benchmark: every 2 s a line in Logs/bench.csv (builds: persistentDataPath/bench.csv) with frame times and memory,
 // and F9 starts a tour that drops the hero in every city in turn (25 s each), so streaming is stressed the same way
 // every run. Written to find what froze the whole PC: compare the "reserved" column with the RAM the PC has.
 using System.Globalization;
@@ -17,14 +17,20 @@ namespace Khaleej
         static void Boot() { var g = new GameObject("Bench") { hideFlags = HideFlags.HideAndDontSave }; DontDestroyOnLoad(g); g.AddComponent<Bench>(); }
 
         string path; float t, win; int frames; float worst; long lastReserved; int stage = -1; float stageT; float rbT; int benchFuel, benchRoom, benchLm, benchDoor, benchTower, benchAct, benchMut, benchOm, benchLadder, benchWall, benchTod, benchShot;
-        bool heroCam; float heroD, heroH, heroS, heroYaw;
+        bool heroCam; float heroD, heroH, heroS, heroYaw; Car benchFollow;   // benchFollow: a traffic vehicle the hero camera follows (npcride)
+        /// swimmove: scripted swim input for the bench (Swim reads it while SwimT > 0)
+        public static float SwimFwd, SwimSide, SwimUp, SwimT;
+        float walkT, pressT; Vector2 walkV; Btn pressB;
         bool benchPod; float benchPoll, benchShotAt, benchSim, benchSimLog, benchSimV = 26, benchEsc; Camera benchCam;
         static bool benchGod;   // test car and hero cannot be hurt
         readonly StringBuilder sb = new StringBuilder();
+        float lastCmdT; bool heldStill;
 
         void Start()
         {
 #if UNITY_EDITOR
+            // the test bench drives the game from outside the editor (shot.trigger): keep playing when Unity isn't in front
+            Application.runInBackground = true;
             path = Path.Combine(Application.dataPath, "..", "Logs", "bench.csv");
 #else
             path = Path.Combine(Application.persistentDataPath, "bench.csv");
@@ -89,6 +95,16 @@ namespace Khaleej
             float dt = Time.unscaledDeltaTime; t += dt; win += dt; frames++; worst = Mathf.Max(worst, dt);
             var g = GameManager.I;
             if (uiLog) UiLogTick();
+            // scripted on-foot input (walk) and button presses (press)
+#if UNITY_EDITOR
+            // Unity in the background with nothing driving the bench for 5 minutes: hold the game still, as it did before
+            // the bench kept it running in the background (left alone, the hero tired, collapsed and paid hospital bills).
+            bool away = !UnityEditorInternal.InternalEditorUtility.isApplicationActive && Time.unscaledTime - lastCmdT > 300f;
+            if (away && !heldStill) { heldStill = true; Time.timeScale = 0; Debug.Log("[Khaleej] bench: Unity is in the background and idle - game held still"); }
+            else if (!away && heldStill) { heldStill = false; Time.timeScale = 1; }
+#endif
+            if (walkT > 0) { walkT -= dt; GameInput.Joystick = walkT > 0 ? walkV : Vector2.zero; }
+            if (pressT > 0) { pressT -= dt; if (pressT <= 0) GameInput.TouchRelease(pressB); }
             if (GameInput.KeyDown(KeyCode.F9) && g != null && g.playerCar == null) { stage = 0; stageT = 0; Hop(g); }
 #if UNITY_EDITOR
             // traffic at the Mutrah roundabout (3470,590): every 2 s, each car within 60 m and why it is holding
@@ -230,6 +246,7 @@ namespace Khaleej
                 if (File.Exists(trf))
                 {
                     string txt; try { txt = File.ReadAllText(trf).Trim(); File.Delete(trf); } catch (IOException) { txt = null; }
+                    lastCmdT = Time.unscaledTime;
                     if (txt == null) { }
                     else if (txt.StartsWith("view ") && g != null)
                     {
@@ -316,6 +333,24 @@ namespace Khaleej
                     else if (txt == "rstate" && g != null && g.activities.range != null) Debug.Log("[Khaleej] bench: range " + g.activities.range.BenchState);
                     else if (txt.StartsWith("wdraw ") && g != null) { Combat.BenchDraw(txt.Substring(6)); g.Later(.3f, () => Debug.Log("[Khaleej] bench: weapon " + Combat.BenchState(g))); }
                     else if (txt.StartsWith("waim ")) Combat.ForceAim = txt.EndsWith("1");
+                    else if (txt == "wdiag" && g != null && Combat.Model != null)
+                    {
+                        var m = Combat.Model; var sb = new System.Text.StringBuilder("[Khaleej] bench: wdiag " + m.name + " fwd(hero) ");
+                        var hf = g.player.view != null ? g.player.view.forward : Vector3.forward; hf.y = 0; hf.Normalize();
+                        foreach (var tr in m.GetComponentsInChildren<Transform>(true))
+                        {
+                            string nm = tr.name.ToLower();
+                            if (!(nm.Contains("stock") || nm.Contains("pad") || nm.Contains("butt") || nm.EndsWith("_top") || nm.Contains("barrel") || nm.Contains("choke0") || nm.StartsWith("wpn_") || nm == "model")) continue;
+                            var r = tr.GetComponent<Renderer>(); var c = r != null ? r.bounds.center : tr.position;
+                            var wlp = m.InverseTransformPoint(c);
+                            sb.Append(" | ").Append(tr.name).Append(" local ").Append(wlp.ToString("F2")).Append(" ahead ").Append(Vector3.Dot(c - g.player.view.position, hf).ToString("F2"))
+                              .Append(" lrot ").Append(tr.localRotation.eulerAngles.ToString("F0")).Append(" ls ").Append(tr.localScale.ToString("F2"));
+                        }
+                        sb.Append(" | gripL ").Append(Combat.GripL.ToString("F3")).Append(" foreL ").Append(Combat.ForeL.ToString("F3")).Append(" sightL ").Append(Combat.SightL.ToString("F3")).Append(" back ").Append(Combat.BackL.ToString("F2")).Append(" front ").Append(Combat.FrontL.ToString("F2"));
+                        var wrg = Rig.Find(g.player.view);
+                        if (wrg.Ok) sb.Append(" | handR ").Append(m.InverseTransformPoint(wrg.rHand.position).ToString("F3")).Append(" handL ").Append(m.InverseTransformPoint(wrg.lHand.position).ToString("F3"));
+                        Debug.Log(sb.ToString());
+                    }
                     else if (txt.StartsWith("wfire") && g != null) { Combat.ForceFire = txt.Length > 6 ? int.Parse(txt.Substring(6)) : 1; g.Later(1.5f, () => Debug.Log("[Khaleej] bench: weapon " + Combat.BenchState(g))); }
                     else if (txt.StartsWith("cop ") && g != null) { PoliceOps.BenchOfficer(g, float.Parse(txt.Substring(4))); Debug.Log("[Khaleej] bench: police " + PoliceOps.State(g)); }
                     else if (txt == "lethal" && g != null) { g.police.wanted = Mathf.Max(3, g.police.wanted); PoliceOps.Lethal(g, "bench"); Debug.Log("[Khaleej] bench: police " + PoliceOps.State(g)); }
@@ -352,6 +387,19 @@ namespace Khaleej
                     }
                     else if (txt == "toseat" && g != null) { var ns = Solid.NearestSeat(g.player.x, g.player.z, 400); if (ns != null) { g.player.x = ns.x - ns.az * .8f; g.player.z = ns.z + ns.ax * .8f; g.player.a = Mathf.Atan2(ns.z - g.player.z, ns.x - g.player.x); g.rig.camYaw = g.player.a; Debug.Log("[Khaleej] bench: walked to a seat"); } }
                     else if (txt == "sit" && g != null) Debug.Log("[Khaleej] bench: sit " + Sitting.Act(g) + " on " + Sitting.On);
+                    else if (txt == "lounger" && g != null)
+                    {
+                        // lounger: walk up to the nearest beach lounger and sit on its foot, facing the sea
+                        Solid.Seat best = null; float bd = 1e9f;
+                        foreach (var s in BeachLife.SeatList) { float d = (s.x - g.player.x) * (s.x - g.player.x) + (s.z - g.player.z) * (s.z - g.player.z); if (d < bd && !s.taken) { bd = d; best = s; } }
+                        if (best != null)
+                        {
+                            if (g.playerCar != null) g.ExitCar(true);
+                            g.player.x = best.x + best.az * .5f; g.player.z = best.z - best.ax * .5f;        // just in front of it (the sea side)
+                            g.Later(.4f, () => Debug.Log($"[Khaleej] bench: lounger at {best.x:0.0},{best.z:0.0} seat {best.y:0.00} m - sit {Sitting.Act(g)}"));
+                        }
+                        else Debug.Log("[Khaleej] bench: lounger - none");
+                    }
                     else if (txt == "duck" && g != null) Hide.Ducked = !Hide.Ducked;
                     else if (txt.StartsWith("hitarc ") && g != null) { float an = float.Parse(txt.Substring(7)) * Mathf.Deg2Rad + g.rig.camYaw; HitArcs.From(new Vector2(g.player.x + Mathf.Cos(an) * 10, g.player.z + Mathf.Sin(an) * 10)); }
                     else if (txt == "punch" && g != null) { Brawl.BenchPunch = true; g.Later(.5f, () => Debug.Log("[Khaleej] bench: punch " + Brawl.Last + " hp " + g.life.hp.ToString("0") + " wanted " + g.police.wanted)); }
@@ -374,12 +422,24 @@ namespace Khaleej
                         var ec = g.playerCar; if (ec != null) { ec.x += 900; ec.vx = ec.vz = 0; } else g.player.x += 900;
                         benchSim = -50; benchEsc = 90; Debug.Log("[Khaleej] bench: escape - moved 900 m away");
                     }
+                    else if (txt == "heal" && g != null) { g.life.hp = 100; g.life.hunger = 100; Debug.Log("[Khaleej] bench: heal - health and hunger back to 100"); }
+                    else if (txt == "groundmat" && g != null)
+                    {
+                        // groundmat: which wide, low meshes lie under the hero, with their material and shader
+                        var gsb = new StringBuilder($"[Khaleej] bench: ground at {g.player.x:0},{g.player.z:0}:"); var gp = Coords.U(g.player.x, 0, g.player.z);
+                        foreach (var mr in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                        {
+                            var b = mr.bounds; if (!mr.enabled || gp.x < b.min.x || gp.x > b.max.x || gp.z < b.min.z || gp.z > b.max.z || b.min.y > 2 || b.max.y < -2 || (b.size.x < 20 && b.size.z < 20)) continue;
+                            var sm = mr.sharedMaterial; gsb.Append(" | ").Append(mr.name).Append(" [").Append(sm ? sm.name + " / " + sm.shader.name : "none").Append("]");
+                        }
+                        Debug.Log(gsb.ToString());
+                    }
                     else if (txt.StartsWith("probe "))
                     {
                         // ground check: "probe x z" logs the terrain height, steepness and walk height there
                         var pa = txt.Substring(6).Split(' '); var ci = System.Globalization.CultureInfo.InvariantCulture;
                         float px = float.Parse(pa[0], ci), pz = float.Parse(pa[1], ci);
-                        Debug.Log($"[Khaleej] bench: probe {px:0},{pz:0} - relief {Relief.H(px, pz):0.00} m, steep {Relief.Steep(px, pz)}, walk y {World.WalkY(px, pz):0.00}");
+                        Debug.Log($"[Khaleej] bench: probe {px:0},{pz:0} - relief {Relief.H(px, pz):0.00} m, steep {Relief.Steep(px, pz)}, walk y {World.WalkY(px, pz):0.00}, solid within 0.3 m {World.PointBlocked(px, pz, .3f)}, street clutter shapes {RoofClutter.Solids}, landmark surfaces {Mats.LandmarkSwaps}");
                     }
                     else if (txt == "polstate" && g != null)
                     {
@@ -476,7 +536,7 @@ namespace Khaleej
                         Debug.Log($"[Khaleej] bench: door test - {n - bad} of {n} doorways free ({DoorOpenings.Stretched} short leaves stretched), blocked: {sbd}");
                     }
                     else if (txt == "phonepos") { foreach (var s2 in FindObjectsByType<UnityEngine.UI.ScrollRect>(FindObjectsSortMode.None)) if (s2.isActiveAndEnabled) Debug.Log($"[Khaleej] bench: scroll list {s2.name} at {s2.content.anchoredPosition.y:0} (sensitivity {s2.scrollSensitivity}, module {UnityEngine.EventSystems.EventSystem.current?.currentInputModule?.GetType().Name})"); }
-                    else if (txt == "noview") { if (benchCam != null) Destroy(benchCam.gameObject); benchCam = null; heroCam = false; }
+                    else if (txt == "noview") { if (benchCam != null) Destroy(benchCam.gameObject); benchCam = null; heroCam = false; if (benchFollow != null) benchFollow.keep = false; benchFollow = null; RiderPose.DiagCar = null; }
                     else if (txt.StartsWith("heroview") && g != null)
                     {
                         // heroview [dist height side yawOff]: a camera that keeps looking at the hero (or his bike) from in front
@@ -490,13 +550,22 @@ namespace Khaleej
                         }
                         Debug.Log($"[Khaleej] bench: heroview {heroD} {heroH} {heroS}");
                     }
+                    else if (txt.StartsWith("camview ") && g != null) { var m = txt.Substring(8).Trim(); g.rig.mode = m == "first" ? ViewMode.First : m == "bird" ? ViewMode.Bird : ViewMode.Third; Debug.Log("[Khaleej] bench: camview " + g.rig.mode); }
+                    else if (txt.StartsWith("memreport")) MemReport.Write(txt.Length > 10 ? txt.Substring(10) : "bench");
+                    else if (txt == "tour" && g != null) { if (g.playerCar != null) g.ExitCar(true); stage = 0; stageT = 0; Hop(g); Debug.Log("[Khaleej] bench: tour started"); }
                     else if (txt.StartsWith("guard ")) { Brawl.BenchGuard = txt.EndsWith("1"); Debug.Log("[Khaleej] bench: guard " + Brawl.BenchGuard); }
                     else if (txt.StartsWith("ride ") && g != null)
                     {
                         // ride <type>: park one beside you and get on
                         var want = txt.Substring(5).Trim();
                         if (g.playerCar != null) g.ExitCar(true);
-                        if (GameData.Specs.ContainsKey(want)) { var sc = g.owner.SpawnBeside(want, Color.white, null); sc.fuel = 1; g.Later(.6f, () => { g.EnterOrExit(); Debug.Log("[Khaleej] bench: ride " + want + " -> " + (g.playerCar != null ? g.playerCar.type : "none")); }); }
+                        if (GameData.Specs.ContainsKey(want))
+                        {
+                            // right beside you (a road point can be out of reach), facing your way
+                            var sc = g.owner.SpawnBeside(want, Color.white, null); sc.fuel = 1;
+                            sc.x = g.player.x + Mathf.Cos(g.player.a + 1.57f) * 1.7f; sc.z = g.player.z + Mathf.Sin(g.player.a + 1.57f) * 1.7f; sc.a = g.player.a; sc.vx = sc.vz = 0;
+                            g.Later(.6f, () => { g.EnterOrExit(); Debug.Log("[Khaleej] bench: ride " + want + " -> " + (g.playerCar != null ? g.playerCar.type : "none (" + Rng.Dist(sc.x, sc.z, g.player.x, g.player.z).ToString("0.0") + " m away)")); });
+                        }
                         else Debug.Log("[Khaleej] bench: ride - no " + want);
                     }
                     else if (txt.StartsWith("drive ") && g != null)
@@ -505,10 +574,108 @@ namespace Khaleej
                         var pa = txt.Substring(6).Split(' '); var ci = System.Globalization.CultureInfo.InvariantCulture;
                         GameManager.BenchThr = float.Parse(pa[0], ci); GameManager.BenchSteer = float.Parse(pa[1], ci); GameManager.BenchDriveT = float.Parse(pa[2], ci);
                     }
+                    else if (txt.StartsWith("pick ") && g != null) { g.activities.BenchPick(int.Parse(txt.Substring(5)) - 1); Debug.Log("[Khaleej] bench: pick " + txt.Substring(5)); }
+                    else if (txt.StartsWith("money ") && g != null) { g.money = int.Parse(txt.Substring(6)); Debug.Log("[Khaleej] bench: money set to " + g.money); }
+                    else if (txt == "calm" && g != null) { g.police.Clear(g); PoliceOps.Reset(g); Debug.Log("[Khaleej] bench: calm - wanted cleared, officers on foot gone"); }
+                    else if (txt == "ridediag" && g != null) Debug.Log("[Khaleej] bench: ridediag " + (g.playerCar != null ? PlayerController.RideReport : "on foot"));
+                    else if (txt == "blocks" && g != null) Debug.Log("[Khaleej] bench: blocks " + BlockFill.Report());
+                    else if (txt.StartsWith("physbench") && g != null)
+                    {
+                        // physbench [types]: each car driven on the spot (held in place, its physics stepped at 60 Hz): 0-100 km/h,
+                        // top speed, braking from 100 km/h, coasting 5 s from 100 km/h and the sideways grip at full lock at 60 km/h
+                        var types = txt.Length > 10 ? txt.Substring(10).Trim().Split(' ') : new[] { "sedan", "suv", "sports", "hyper", "pickup", "bus", "truck", "scooter" };
+                        var sb = new System.Text.StringBuilder(); var rp = World.NearestRoad(g.player.x, g.player.z); const float pdt = 1 / 60f;
+                        foreach (var t in types)
+                        {
+                            if (!GameData.Specs.ContainsKey(t)) continue;
+                            var c = g.traffic.Spawn(t, rp.x, rp.y, 0, Driver.None); c.fuel = 1; c.ey = World.ElevAt(rp.x, rp.y); c.vy = 0;
+                            void Hold() { c.x = rp.x; c.z = rp.y; }
+                            float tt = 0, t100 = -1, vmax = 0;
+                            for (int i = 0; i < 60 * 40; i++) { c.Physics(1, 0, false, pdt); Hold(); tt += pdt; float v = c.FwdSpeed * 3.6f; vmax = Mathf.Max(vmax, v); if (t100 < 0 && v >= 100) t100 = tt; }
+                            c.vx = Mathf.Cos(c.a) * 27.78f; c.vz = Mathf.Sin(c.a) * 27.78f; float dist = 0; tt = 0;
+                            while (c.FwdSpeed > .3f && tt < 20) { float v = c.FwdSpeed; c.Physics(-1, 0, false, pdt); Hold(); dist += v * pdt; tt += pdt; }
+                            c.vx = Mathf.Cos(c.a) * 27.78f; c.vz = Mathf.Sin(c.a) * 27.78f;
+                            for (int i = 0; i < 300; i++) { c.Physics(0, 0, false, pdt); Hold(); }
+                            float coast = c.FwdSpeed * 3.6f;
+                            c.vx = Mathf.Cos(c.a) * 16.67f; c.vz = Mathf.Sin(c.a) * 16.67f; float lat = 0, sp = 0;
+                            for (int i = 0; i < 120; i++) { float a0 = c.a; c.Physics(.35f, 1, false, pdt); Hold(); float w = Mathf.DeltaAngle(a0 * Mathf.Rad2Deg, c.a * Mathf.Rad2Deg) * Mathf.Deg2Rad / pdt; sp = c.Speed; lat = Mathf.Abs(w) * sp / 9.81f; }
+                            sb.Append($"{t}: 0-100 {(t100 < 0 ? "n/a" : t100.ToString("0.0") + " s")}, top {vmax:0} km/h, brake 100-0 {dist:0} m in {tt:0.0} s, coast 5 s from 100 -> {coast:0} km/h, full lock at 60 -> {lat:0.00} g at {sp * 3.6f:0} km/h | ");
+                            g.traffic.Remove(c);
+                        }
+                        Debug.Log("[Khaleej] bench: physbench " + sb);
+                    }
+                    else if (txt == "riderdiag" && g != null) Debug.Log("[Khaleej] bench: riderdiag " + (RiderPose.DiagCar != null ? RiderPose.Report : "no rider followed"));
+                    // swimming and the sea: swim [depth] / dive [depth] put the hero in the nearest water that deep
+                    else if ((txt == "swim" || txt.StartsWith("swim ") || txt == "dive" || txt.StartsWith("dive ")) && g != null && g.playerCar == null)
+                    {
+                        bool dv = txt.StartsWith("dive"); float dep = 3;
+                        var parts = txt.Split(' '); if (parts.Length > 1) float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dep);
+                        Debug.Log("[Khaleej] bench: " + (dv ? "dive " : "swim ") + Swim.BenchSwim(g.player, dep, dv));
+                    }
+                    else if (txt == "swimstate" && g != null)
+                    {
+                        var pl = g.player; float wy = Sea.WaterY(pl.x, pl.z);
+                        Debug.Log($"[Khaleej] bench: swimstate {Swim.Report} | at {pl.x:0.0},{pl.z:0.0} ey {pl.ey:0.00} water {wy:0.00} bed {Sea.FloorY(pl.x, pl.z):0.00} shore {Sea.DistAt(pl.x, pl.z):0.0}m quay {Sea.QuayAt(pl.x, pl.z)} camUnder {SkyWater.CamUnder} hp {g.life.hp:0} seabed {SeaFloor.Report} shown {SeaFloor.Shown} built {SeaFloor.Built} fx {Fx.Live}");
+                    }
+                    else if (txt.StartsWith("breath ") && g != null) { float.TryParse(txt.Substring(7), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float bv); Swim.Breath = bv; Debug.Log("[Khaleej] bench: breath " + bv); }
+                    else if (txt.StartsWith("swimmove ") && g != null)
+                    {
+                        // swimmove fwd side up secs: scripted swimming input (like drive)
+                        var a = txt.Substring(9).Split(' '); var ci = System.Globalization.CultureInfo.InvariantCulture;
+                        if (a.Length >= 4) { float.TryParse(a[0], System.Globalization.NumberStyles.Float, ci, out SwimFwd); float.TryParse(a[1], System.Globalization.NumberStyles.Float, ci, out SwimSide); float.TryParse(a[2], System.Globalization.NumberStyles.Float, ci, out SwimUp); float.TryParse(a[3], System.Globalization.NumberStyles.Float, ci, out SwimT); }
+                        Debug.Log($"[Khaleej] bench: swimmove {SwimFwd} {SwimSide} {SwimUp} for {SwimT}s");
+                    }
+                    else if (txt.StartsWith("weather ") && g != null)
+                    {
+                        // weather clear|haze|dust|fog|rain|khareef
+                        if (System.Enum.TryParse<Weather.Kind>(txt.Substring(8).Trim(), true, out var wk)) { Weather.Force(wk); Weather.cur = wk; Weather.amt = 1; Debug.Log("[Khaleej] bench: weather " + wk); }
+                    }
+                    else if (txt.StartsWith("walk ") && g != null)
+                    {
+                        // walk fwd side secs: the on-screen stick held (0.9+ runs)
+                        var a = txt.Substring(5).Split(' '); var ci = System.Globalization.CultureInfo.InvariantCulture;
+                        if (a.Length >= 3) { float.TryParse(a[0], System.Globalization.NumberStyles.Float, ci, out float wf); float.TryParse(a[1], System.Globalization.NumberStyles.Float, ci, out float ws); float.TryParse(a[2], System.Globalization.NumberStyles.Float, ci, out walkT); walkV = new Vector2(ws, wf); }
+                        // optional 4th: the heading to walk along (game degrees: 0 = +x east, 90 = +z south, 180 = west, -90 = north)
+                        if (a.Length >= 4 && float.TryParse(a[3], System.Globalization.NumberStyles.Float, ci, out float wy)) { g.rig.camYaw = wy * Mathf.Deg2Rad; g.player.a = g.rig.camYaw; heroCam = false; }
+                        Debug.Log($"[Khaleej] bench: walk {walkV} for {walkT}s");
+                    }
+                    else if (txt.StartsWith("press ") && g != null)
+                    {
+                        // press <button> [secs]: Jump, Kneel, Action, Enter...
+                        var a = txt.Substring(6).Split(' ');
+                        if (System.Enum.TryParse<Btn>(a[0], true, out var bt)) { pressB = bt; pressT = .12f; if (a.Length > 1) float.TryParse(a[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pressT); GameInput.TouchPress(bt); Debug.Log("[Khaleej] bench: press " + bt); }
+                    }
+                    else if (txt == "splash" && g != null) { var pl = g.player; Fx.Splash(pl.x + Mathf.Cos(pl.a) * 3, Sea.WaterY(pl.x + Mathf.Cos(pl.a) * 3, pl.z + Mathf.Sin(pl.a) * 3), pl.z + Mathf.Sin(pl.a) * 3, 2); Debug.Log("[Khaleej] bench: splash"); }
+                    else if (txt == "burn" && g != null)
+                    {
+                        // the nearest car (not yours) goes up in flames
+                        Car best = null; float bd = 1e9f; var f = g.Focus;
+                        foreach (var c in g.traffic.cars) { if (c == g.playerCar || c.dead) continue; float d = Rng.Dist(c.x, c.z, f.x, f.y); if (d < bd) { bd = d; best = c; } }
+                        if (best != null) { best.Damage(9999); Debug.Log($"[Khaleej] bench: burn {best.type} at {best.x:0},{best.z:0} ({bd:0} m)"); } else Debug.Log("[Khaleej] bench: burn - no car");
+                    }
+                    else if (txt.StartsWith("npcride ") && g != null)
+                    {
+                        // npcride <type>: a traffic rider on that vehicle on the road nearest the hero, followed by the hero camera
+                        var want = txt.Substring(8).Trim();
+                        if (GameData.Specs.ContainsKey(want))
+                        {
+                            var rp = World.NearestRoad(g.player.x, g.player.z);
+                            var nc = g.traffic.Spawn(want, rp.x, rp.y, g.player.a, Driver.Npc); nc.spd = 5; nc.keep = true;
+                            benchFollow = nc; RiderPose.DiagCar = nc; heroCam = true;
+                            if (heroD == 0) { heroD = 3.2f; heroH = 1.5f; }
+                            if (benchCam == null)
+                            {
+                                var cgo = new GameObject("BenchCamera"); benchCam = cgo.AddComponent<Camera>(); benchCam.depth = 50; benchCam.farClipPlane = 4000; benchCam.fieldOfView = 50;
+                                var ad = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(benchCam); ad.renderPostProcessing = true;
+                            }
+                            Debug.Log($"[Khaleej] bench: npcride {want} at {rp.x:0},{rp.y:0}");
+                        }
+                        else Debug.Log("[Khaleej] bench: npcride - no " + want);
+                    }
                     else if (txt == "ridestate" && g != null)
                     {
                         var rc = g.playerCar;
-                        Debug.Log(rc == null ? "[Khaleej] bench: ridestate - on foot" : $"[Khaleej] bench: ridestate {rc.type} speed {rc.FwdSpeed:0.0} roll {rc.roll:0.00} steer {rc.steerV:0.00} thr {rc.thrIn:0.00} | arms {HeroArms.Report}");
+                        Debug.Log(rc == null ? "[Khaleej] bench: ridestate - on foot" : $"[Khaleej] bench: ridestate {rc.type} at {rc.x:0},{rc.z:0} speed {rc.FwdSpeed:0.0} roll {rc.roll:0.00} steer {rc.steerV:0.00} thr {rc.thrIn:0.00} ey {rc.ey:0.0} vy {rc.vy:0.0} air {rc.Air} pitch {rc.epitch:0.00} sideroll {rc.eroll:0.00} hp {rc.hp:0}");
                     }
                     else if (txt == "off" || txt == "on") { Cinematic.Off = txt == "off"; frames = 0; win = 0; Debug.Log($"[Khaleej] bench: film look {txt}"); }
                     else if (g != null && float.TryParse(txt, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tv)) { g.day.tod = tv; benchShotAt = Time.unscaledTime + 2.5f; }
@@ -533,12 +700,13 @@ namespace Khaleej
             // chasesim: the car drives itself east along the road at ~95 km/h (no arrest while it does), then stops
             if (heroCam && benchCam != null && g != null && g.player != null)
             {
-                var pc = g.playerCar; float ha = (pc != null ? pc.a : g.player.a) + heroYaw;
+                var pc = benchFollow != null && g.traffic.cars.Contains(benchFollow) ? benchFollow : g.playerCar; float ha = (pc != null ? pc.a : g.player.a) + heroYaw;
                 var basePos = pc != null && pc.view != null && pc.view.root ? pc.view.root.position : Coords.U(g.player.x, 0, g.player.z) + Vector3.up * (g.player.view ? g.player.view.position.y : 0);
                 var f = Coords.Dir(ha); var r = new Vector3(-f.z, 0, f.x);
                 var look = basePos + Vector3.up * 1.15f;
                 benchCam.transform.position = basePos + f * heroD + r * heroS + Vector3.up * heroH;
                 benchCam.transform.rotation = Quaternion.LookRotation(look - benchCam.transform.position);
+                var mc = Camera.main; if (mc != null && mc != benchCam) { benchCam.clearFlags = mc.clearFlags; benchCam.backgroundColor = mc.backgroundColor; }   // the same sky or underwater murk as the game camera
             }
             if (benchSim > -8 && benchSim != 0 && g != null && g.playerCar != null)
             {

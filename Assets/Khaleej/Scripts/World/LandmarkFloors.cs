@@ -33,17 +33,20 @@ namespace Khaleej
         static readonly List<Room> rooms = new List<Room>();
 
         // ---------------- build ----------------
-        public static void Build(GameObject go)
+        public static void Build(GameObject go) { var it = BuildSteps(go); while (it.MoveNext()) { } }
+        /// The same, a slice at a time (about 60,000 vertices, then one room, a frame), for landmarks set up while you play.
+        public static System.Collections.IEnumerator BuildSteps(GameObject go)
         {
-            if (go == null) return;
+            if (go == null) yield break;
             rooms.RemoveAll(r => r.root == null);
             var vols = new List<Transform>();
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) if (t.name.Contains("_Vol")) vols.Add(t);
-            if (vols.Count == 0) return;
+            if (vols.Count == 0) yield break;
             // every upward-facing triangle of the model, game space
-            var up = new List<Vector3>();
+            var up = new List<Vector3>(); int work = 0;
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {
+                if (mf == null) yield break;
                 var m = mf.sharedMesh; if (m == null || !m.isReadable) continue;
                 var r = mf.GetComponent<Renderer>(); if (r == null || !r.enabled) continue;
                 if (Regex.IsMatch(mf.name, @"_Door_\d|^Gate_")) continue;
@@ -58,13 +61,17 @@ namespace Khaleej
                     if (nl < 1e-6f || n.y / nl < .7f) continue;
                     up.Add(a); up.Add(b); up.Add(c);
                 }
+                work += vs.Length; if (work > 60000) { work = 0; yield return null; if (go == null) yield break; }
             }
             int made = 0;
             foreach (var v in vols)
             {
-                var room = Scan(v, up, go.transform, Mathf.Max(.05f, go.transform.lossyScale.y)); if (room == null) continue;
-                rooms.Add(room); made++;
+                if (v == null || go == null) yield break;
+                var room = Scan(v, up, go.transform, Mathf.Max(.05f, go.transform.lossyScale.y));
+                if (room != null) { rooms.Add(room); made++; }
+                yield return null;
             }
+            if (go == null) yield break;
 #if UNITY_EDITOR
             if (made > 0) Debug.Log("[Khaleej] stairs: " + go.name + " " + made + " rooms with stairs" + (rooms.Exists(r => r.root == go.transform && r.tower && !float.IsNaN(r.roofY)) ? " (tower roof reachable)" : ""));
 #endif
@@ -76,9 +83,15 @@ namespace Khaleej
             float floorW = v.TransformPoint(new Vector3(0, -1, 0)).y, ceilW = v.TransformPoint(new Vector3(0, 1, 0)).y;
             // height bins (0.1 m) of the surfaces inside the room, by area
             var bins = new Dictionary<int, float>(); var inRoom = new List<int>();
+            // the room box's extent in the world, to skip most of the model's triangles with four comparisons
+            Vector3 bmn = Vector3.positiveInfinity, bmx = Vector3.negativeInfinity;
+            for (int ex = -1; ex <= 1; ex += 2) for (int ey = -1; ey <= 1; ey += 2) for (int ez = -1; ez <= 1; ez += 2)
+                    { var q = v.TransformPoint(new Vector3(ex * 1.03f, ey, ez * 1.03f)); bmn = Vector3.Min(bmn, q); bmx = Vector3.Max(bmx, q); }
             for (int k = 0; k < up.Count; k += 3)
             {
-                var c = (up[k] + up[k + 1] + up[k + 2]) / 3; var l = W2L.MultiplyPoint3x4(c);
+                var c = (up[k] + up[k + 1] + up[k + 2]) / 3;
+                if (c.x < bmn.x || c.x > bmx.x || c.z < bmn.z || c.z > bmx.z) continue;
+                var l = W2L.MultiplyPoint3x4(c);
                 if (Mathf.Abs(l.x) > 1.02f || Mathf.Abs(l.z) > 1.02f || c.y < floorW - .4f || c.y > ceilW - .3f) continue;
                 inRoom.Add(k);
                 float ar = Vector3.Cross(up[k + 1] - up[k], up[k + 2] - up[k]).magnitude / 2;

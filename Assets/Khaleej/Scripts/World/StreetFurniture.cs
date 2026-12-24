@@ -20,7 +20,6 @@ namespace Khaleej
 
         readonly Dictionary<int, List<SF>> grid = new Dictionary<int, List<SF>>();
         readonly List<Fall> falling = new List<Fall>();
-        readonly HashSet<Mesh> owned = new HashSet<Mesh>();
         static List<object> creditsRaw;
         GameManager G => GameManager.I;
         static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>();
@@ -42,10 +41,14 @@ namespace Khaleej
             if (!(MiniJson.Parse(ta.text) is Dictionary<string, object> d)) return;
             if (d.TryGetValue("credits", out var cr)) creditsRaw = cr as List<object>;
             if (!(d.TryGetValue("sf", out var so) && so is List<object> L)) return;
+            int buried = 0;
             foreach (List<object> e in L)
             {
                 string k = (string)e[0]; if (!INFO.ContainsKey(k)) continue;
                 var s = new SF { k = k, x = (float)(double)e[1], z = (float)(double)e[2], a = (float)(double)e[3], course = (double)e[4] > 0, r = INFO[k].r };
+                // the map rebuild left some traffic-light poles a metre or more inside a building's footprint (11 of them
+                // in the middle of a block, nowhere near a junction): leave those out (no pole model, nothing to hit)
+                if (k == "sig" && World.InsideBuilding(s.x, s.z, 1f)) { buried++; continue; }
                 int key = Key(s.x, s.z); if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<SF>(); l.Add(s);
                 if (k == "pump")
                 {
@@ -54,7 +57,9 @@ namespace Khaleej
                 }
             }
             AddExtraStations();
+            if (buried > 0) Debug.Log("[Khaleej] street furniture: " + buried + " traffic-light poles inside buildings left out");
         }
+
 
         // The map rebuild left only 11 fuel stations, none in Jeddah, Kuwait City, Manama, Doha, Dubai, Abu Dhabi, Salalah or
         // Muscat. Data/fuel_extra.json adds one per city (worked out from the tiles: open ground beside a straight stretch of
@@ -351,7 +356,7 @@ namespace Khaleej
                     wv.y = gy - .6f; v[i] = tr.InverseTransformPoint(wv); hit = true;
                 }
                 if (!hit) continue;
-                if (!owned.Contains(mesh)) { mesh = Object.Instantiate(mesh); owned.Add(mesh); mf.sharedMesh = mesh; }
+                if (!mesh.name.EndsWith(" ~sf")) { var src = mesh.name; mesh = Object.Instantiate(mesh); mesh.name = src + " ~sf"; mf.sharedMesh = mesh; mf.gameObject.AddComponent<CityRestyle.MeshOwner>().m = mesh; }   // marked by name, not held in a set: freed with its chunk
                 mesh.vertices = v; mesh.RecalculateBounds();
             }
         }
@@ -410,7 +415,7 @@ namespace Khaleej
                     }
                 }
                 if (!hit) continue;
-                if (!owned.Contains(mesh)) { mesh = Object.Instantiate(mesh); owned.Add(mesh); mf.sharedMesh = mesh; }
+                if (!mesh.name.EndsWith(" ~sf")) { var src = mesh.name; mesh = Object.Instantiate(mesh); mesh.name = src + " ~sf"; mf.sharedMesh = mesh; mf.gameObject.AddComponent<CityRestyle.MeshOwner>().m = mesh; }   // marked by name, not held in a set: freed with its chunk
                 mesh.vertices = v; mesh.RecalculateBounds();
             }
         }
@@ -431,7 +436,7 @@ namespace Khaleej
                     if ((v[i].y > yMin && d2 < rPost * rPost) || (rHead > 0 && v[i].y > yHead && d2 < rHead * rHead)) { v[i] = new Vector3(lp.x, lp.y, lp.z); hit = true; }
                 }
                 if (!hit) continue;
-                if (!owned.Contains(mesh)) { mesh = Object.Instantiate(mesh); owned.Add(mesh); mf.sharedMesh = mesh; }
+                if (!mesh.name.EndsWith(" ~sf")) { var src = mesh.name; mesh = Object.Instantiate(mesh); mesh.name = src + " ~sf"; mf.sharedMesh = mesh; mf.gameObject.AddComponent<CityRestyle.MeshOwner>().m = mesh; }   // marked by name, not held in a set: freed with its chunk
                 mesh.vertices = v;
             }
         }

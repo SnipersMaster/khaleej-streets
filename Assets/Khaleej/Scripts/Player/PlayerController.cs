@@ -36,6 +36,10 @@ namespace Khaleej
         const float Gravity = 24f, JumpV = 6.6f, RunJumpV = 7.2f;   // about 0.9 m (1.1 m from a run), quick and weighty
         float fallV; bool wasAir;
         public bool Airborne => jy > 0;
+        /// height of the jump above the floor and its vertical speed; the ground speed carried into a jump (Swim reads these)
+        public float AirY { get => jy; set => jy = value; }
+        public float AirV { get => jv; set => jv = value; }
+        public float VelX => vx; public float VelZ => vz;
 
         void FootShadow(Transform root)
         {
@@ -161,12 +165,29 @@ namespace Khaleej
         }
 
         /// camYaw: camera heading in game radians (port of the on-foot part of controlPlayer).
+        float gx, gz, ga; bool gOk; static int nanLogs;
+        /// If the hero's position ever turns NaN, put him back where he last was (and say so once in the log).
+        public void Guard(string where)
+        {
+            if (!(float.IsNaN(x) || float.IsNaN(z) || float.IsNaN(a) || float.IsNaN(ey) || float.IsInfinity(x) || float.IsInfinity(z))) { gx = x; gz = z; ga = a; gOk = true; return; }
+            if (nanLogs++ < 5) Debug.LogWarning($"Khaleej: hero got a NaN in {where}: x {x} z {z} a {a} ey {ey} vx {vx} vz {vz} - put back");
+            if (gOk) { x = gx; z = gz; a = ga; } else { x = GameData.W.start.x; z = GameData.W.start.z; a = 0; }
+            ey = 0; vx = vz = 0;
+        }
         public void Control(float dt, float camYaw, bool bird, Traffic traffic, Life life)
         {
+            Guard("control");
+            if (float.IsNaN(camYaw)) camYaw = a;
+            // go by where the camera on screen actually looks, not the rig's nominal heading: inside a fort room, at a
+            // doorway or in a tight corridor the camera is placed elsewhere (sometimes in front of the hero), and facing
+            // the rig heading then turned the hero - and his gun - towards the screen
+            if (!bird && Camera.main != null) { var cf = Coords.G(Camera.main.transform.forward); if (cf.sqrMagnitude > .04f) camYaw = Mathf.Atan2(cf.y, cf.x); }
             // Space: jump. About 0.9 m standing, 1.1 m from a run; let go early for a lower one. A press just before
             // landing still counts (buffer), and so does one just after stepping off an edge (coyote time).
             // climbing: on a ladder or pulling up onto a ledge, the climb moves the hero
             if (Climb.Active) { Climb.Tick(this, dt); jy = jv = 0; vx = vz = 0; moving = Climb.Moving; running = false; lastSp = 0; return; }
+            // in the sea: swimming and diving take over
+            if (Swim.Active) { Swim.Tick(this, dt, camYaw, bird, life); jy = jv = 0; vx = vz = 0; moving = Swim.Moving; running = false; walkBack = false; lastSp = 0; return; }
             {
                 Vector2 mv0 = GameInput.Move; float yr0 = bird ? -Mathf.PI / 2 : camYaw, c0 = Mathf.Cos(yr0), s0 = Mathf.Sin(yr0);
                 float wdx = c0 * mv0.y - s0 * mv0.x, wdz = s0 * mv0.y + c0 * mv0.x, wl = Mathf.Sqrt(wdx * wdx + wdz * wdz);
@@ -220,8 +241,9 @@ namespace Khaleej
             else if (m > .05f)
             {
                 running = (GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Joystick.magnitude > .92f) && life.hp > 20 && life.weight < 85 && !life.Winded && !Combat.Aiming && Combat.Stance == 0;
+                float wade = Swim.WadeK(x, z, ey, out bool deep); if (deep) running = false;
                 float yr = bird ? -Mathf.PI / 2 : camYaw;
-                float sp = (running ? 6.5f * (1 + life.fit * .0012f) : life.hp < 20 ? 2.4f : 3.4f) * (1 - life.weight * .0035f) * m * Combat.SpeedMul;
+                float sp = (running ? 6.5f * (1 + life.fit * .0012f) : life.hp < 20 ? 2.4f : 3.4f) * (1 - life.weight * .0035f) * m * Combat.SpeedMul * wade;
                 float fx = Mathf.Cos(yr), fz = Mathf.Sin(yr), rx = -fz, rz = fx;
                 // game space keeps the web build's handedness: (-fz, fx) is the camera's right
                 float dx = fx * mv.y + rx * mv.x, dz = fz * mv.y + rz * mv.x, l = Mathf.Sqrt(dx * dx + dz * dz);
@@ -255,6 +277,8 @@ namespace Khaleej
             }
             if (!moving) walkBack = false;
             PushFromBodies();
+            Swim.Wade(this, dt);
+            Swim.Check(this, life);                  // deep enough and under the surface: swim
         }
 
         /// Start falling from feet height feetY with ground speed (dvx, dvz) - letting go of a ladder, dropping off a wall.
@@ -265,8 +289,23 @@ namespace Khaleej
 
         bool Walkable(float nx, float nz)
         {
-            if (World.TAt(nx, nz) == World.SEA && World.ElevAt(nx, nz, ey) <= .3f) return false;
+            if (World.TAt(nx, nz) == World.SEA && World.ElevAt(nx, nz, ey) <= .3f)
+            {
+                // the sea: wade in off a beach; off a quay or a sea wall you have to jump
+                if (!Sea.Ready) return false;
+                return jy > 0 || Sea.FloorY(nx, nz) > ey - .6f;
+            }
+            // out of the sea onto the land: only where it is no higher than a step (a beach, not a quay wall)
+            if (ey < -.3f && World.TAt(x, z) == World.SEA && World.ElevAt(nx, nz, ey + jy) > ey + jy + .6f) return false;
             return !World.WaterAt(nx, nz, World.ElevAt(nx, nz, ey + jy), .3f);
+        }
+
+        /// The floor under (x,z): the ground or a deck, or the seabed out in the sea.
+        static float Ground(float x, float z, float prev)
+        {
+            float g = World.ElevAt(x, z, prev);
+            if (Sea.Ready && g <= .3f && World.TAt(x, z) == World.SEA) g = Sea.FloorY(x, z);
+            return g;
         }
 
         /// People and animals are solid: walk round them, not through them.
@@ -312,7 +351,7 @@ namespace Khaleej
             if (view == null) return;
             if (!visible)
             {
-                jy = jv = 0; if (Climb.Active) Climb.Cancel();
+                jy = jv = 0; if (Climb.Active) Climb.Cancel(); Swim.Cancel();
                 if (SeatAnchor != null) { SitOn(SeatAnchor); return; }          // a seat outside a car: cable car cabin, ferry
                 var pc =GameManager.I != null ? GameManager.I.playerCar : null;
                 if (pc != null && pc.view != null && pc.view.root != null) { SitIn(pc); return; }
@@ -320,7 +359,19 @@ namespace Khaleej
             }
             Stand();
             view.gameObject.SetActive(true);
-            if (poser) poser.ground = true;
+            if (Swim.Active)
+            {
+                // swimming: Swim places and tips the body; the idle clip underneath, the limbs from SwimPose
+                if (poser) { poser.ground = false; poser.air = false; poser.hold = true; }     // keeps the standing offset: soles on the root
+                Swim.Place(this, view);
+                if (footShadow && footShadow.gameObject.activeSelf) footShadow.gameObject.SetActive(false);
+                syncX = x; syncZ = z; wasAir = false; fallV = 0;
+                if (dresser != null) dresser.Dress(Swim.Kit(GameManager.I.outfit));
+                if (anim != null) Play(clipIdle); else Blend(0, dt);
+                return;
+            }
+            if (footShadow && !footShadow.gameObject.activeSelf) footShadow.gameObject.SetActive(true);
+            if (poser) { poser.ground = true; poser.hold = false; }
             float top = ey + jy;
             bool jumped = (x - syncX) * (x - syncX) + (z - syncZ) * (z - syncZ) > 1f;    // teleported (car, taxi, map): just stand there
             syncX = x; syncZ = z;
@@ -330,7 +381,7 @@ namespace Khaleej
             {
                 // airborne you can land on anything up to a little above your feet; walking, step up as before
                 float prev = jy > 0 ? top - .85f : top;
-                float floor = Mathf.Max(World.ElevAt(x, z, prev), LandmarkFloors.At(x, z, jy > 0 ? top - .35f : top));     // stairs inside landmark rooms
+                float floor = Mathf.Max(Ground(x, z, prev), LandmarkFloors.At(x, z, jy > 0 ? top - .35f : top));     // stairs inside landmark rooms
                 if (jy > 0)
                 {
                     ey = floor; jy = Mathf.Max(0, top - ey); if (jy == 0) { fallV = Mathf.Min(fallV, jv); jv = 0; }          // landed (on the ground or something higher)
@@ -353,7 +404,7 @@ namespace Khaleej
             view.position = Coords.U(x, ey + jy, z);
             if (footShadow) footShadow.localPosition = new Vector3(0, .03f - jy, 0);   // the shadow stays on the ground
             view.rotation = Coords.Heading(a);
-            if (dresser != null) dresser.Dress(GameManager.I.outfit);
+            if (dresser != null) dresser.Dress(Swim.Wet(x, z, ey + jy) ? Swim.Kit(GameManager.I.outfit) : GameManager.I.outfit);   // in the sea: swim shorts (feet in the water, not jumping over it)
             if (anim != null)
             {
                 Play(moving && jy <= .02f ? (running && clipRun != null ? clipRun : clipWalk ?? clipIdle) : clipIdle);   // no walking in mid-air
@@ -495,7 +546,9 @@ namespace Khaleej
         // when you accelerate, the body is pushed back when the bike pulls and forward under braking, tucks down at
         // speed and hangs into the turns (on the scooter the whole bike leans, see Car.Physics), the head stays level,
         // and when the scooter stops the left foot goes down to hold it up.
-        Rig rideRig; float throttleK, brakeK;
+        Rig rideRig; float throttleK, brakeK, armLenL, armLenR, footK;
+        /// Bench: how the last ride frame came out (hands to their grips, lean, the bar).
+        public static string RideReport = "";
         void RideOn(Car c)
         {
             var root = c.view.root; var s = c.s; bool two = c.TwoWheel;
@@ -510,60 +563,101 @@ namespace Khaleej
                 current = null; seatedIn = c;
                 skins = view.GetComponentsInChildren<SkinnedMeshRenderer>(true); rends = view.GetComponentsInChildren<Renderer>(true);
                 foreach (var sk in skins) sk.updateWhenOffscreen = true;
-                rideRig = Rig.Find(view);
+                rideRig = Rig.Find(view); armLenL = armLenR = 0;
             }
             RestPose();
             var R = rideRig; if (R == null || !R.Ok) return;
+            if (armLenR <= 0)
+            {
+                armLenL = Vector3.Distance(R.lArm.position, R.lFore.position) + Vector3.Distance(R.lFore.position, R.lHand.position);
+                armLenR = Vector3.Distance(R.rArm.position, R.rFore.position) + Vector3.Distance(R.rFore.position, R.rHand.position);
+            }
             float dt = Mathf.Min(Time.deltaTime, .05f);
             Vector3 F = root.forward, U = root.up, Rt = root.right;
-            // seat, bar and pegs on the model (measured from the rider figure the traffic scooters carry: seat 0.93 m
-            // high, 0.28 m behind the middle at L 1.9 m; quads sit lower with the bar closer)
-            Vector3 hipL = two ? new Vector3(0, s.L * .5f, -s.L * .15f) : new Vector3(0, .86f, -s.L * .14f);
-            Vector3 barL = two ? new Vector3(0, s.L * .58f, s.L * .26f) : new Vector3(0, 1.0f, s.L * .17f); float barW = two ? .32f : .38f;
-            Vector3 pegL(int sd) => two ? new Vector3(sd * .17f, s.L * .17f, s.L * .02f) : new Vector3(sd * .36f, .36f, -s.L * .03f);
+            // seat, grips, footrests and steering pivot measured from each model (RideFit); proportional guesses for
+            // anything not measured
+            var fit = RideFit.For(c); float fk = fit != null ? s.L / fit.L : 1;
+            Vector3 hipL = fit != null ? fit.hip * fk : two ? new Vector3(0, s.L * .5f, -s.L * .15f) : new Vector3(0, .86f, -s.L * .14f);
+            Vector3 pegL(int sd) => fit != null ? RideFit.Side(fit.foot, sd) * fk : two ? new Vector3(sd * .17f, s.L * .17f, s.L * .02f) : new Vector3(sd * .36f, .36f, -s.L * .03f);
+            // the handlebar is cut out of the body mesh and turns with the front wheels (RideBar); the hands go with it
+            var bar = RideBar.Ensure(c, fit); bool turns = bar != null && bar.pivot != null;
+            Vector3 piv; Quaternion barQ;
+            if (fit != null) { piv = root.TransformPoint(fit.pivot * fk); barQ = turns ? Quaternion.AngleAxis(RideBar.Angle(c), root.TransformDirection(fit.axis.normalized)) : Quaternion.identity; }
+            else { piv = root.TransformPoint(two ? new Vector3(0, s.L * .58f, s.L * .26f) : new Vector3(0, 1.0f, s.L * .17f)); barQ = Quaternion.AngleAxis(c.steerV * 22f, U); }
             float sp = c.FwdSpeed, thr = c.thrIn;
             throttleK = Mathf.MoveTowards(throttleK, Mathf.Clamp01(thr), dt * 5);
             brakeK = Mathf.MoveTowards(brakeK, sp > 1 && thr < 0 ? 1 : 0, dt * 5);
             float accel = Mathf.Clamp(c.pitch / .07f, -1, 1);                 // the car's own surge: + pulling away, - braking
             float tuck = Mathf.Clamp01((sp - 7) / 16f), turn = Mathf.Clamp(c.steerV, -1, 1) * Mathf.Clamp01(sp / 6);
             bool footDown = two && Mathf.Abs(sp) < .7f;
+            footK = Mathf.MoveTowards(footK, footDown ? 1 : 0, dt * 3);
+            hipL += new Vector3(-.05f, -.03f, 0) * footK;                         // at a stop the hips slide over to the foot that goes down
             view.position = root.TransformPoint(hipL); view.rotation = root.rotation;
             if (R.hips) view.position += root.TransformPoint(hipL) - R.hips.position;     // hips on the seat (before the limbs are placed)
+            // where the wrists go: on each grip, the hand wrapped over it from behind, knuckles forward and down (a
+            // little outwards), index finger to the inside; the right wrist rolls back to open the throttle
+            var wrist = new Vector3[2]; var Fh = new Vector3[2]; var Th = new Vector3[2];
+            for (int i = 0; i < 2; i++)
+            {
+                int sd = i == 0 ? -1 : 1;
+                Vector3 o = barQ * (fit != null ? root.TransformDirection(RideFit.Side(fit.gripOut, sd).normalized) : Rt * sd);
+                Vector3 g = fit != null ? piv + barQ * (root.TransformPoint(RideFit.Side(fit.grip, sd) * fk) - piv) : piv + barQ * (Rt * sd * (two ? .32f : .38f));
+                Vector3 fw = Vector3.ProjectOnPlane(barQ * F, o).normalized;
+                Fh[i] = (fw * .75f - U * .35f + o * .25f).normalized; Th[i] = (-o * .85f + U * .35f).normalized;
+                if (sd > 0 && throttleK > 0) { var tq = Quaternion.AngleAxis(-28 * throttleK, o); Fh[i] = tq * Fh[i]; Th[i] = tq * Th[i]; }
+                wrist[i] = g - Fh[i] * .07f + U * .02f;
+            }
             // the body: leaning forward to the bar, further when tucked, pushed back by the pull and forward by the brakes;
-            // into the turn (a quad rider hangs off to the inside); the head is kept level with the horizon
-            float fwdLean = .42f + .32f * tuck - .22f * Mathf.Max(0, accel) + .25f * brakeK;
-            Vector3 torso = (U + F * fwdLean + Rt * turn * (two ? .12f : .35f)).normalized;
-            Aim(R.spine, R.spine1 ?? R.neck, Vector3.Slerp(U, torso, .5f));
-            Aim(R.spine1, R.spine2 ?? R.neck, torso);
-            Aim(R.spine2, R.neck, torso);
+            // into the turn (a quad rider hangs off to the inside); the shoulders turn a little with the bar; and only as
+            // far forward as it takes to keep both wrists within 95% of the arm (the scooter's bar is a long reach)
+            float lean0 = (fit != null ? fit.lean : .42f) + .32f * tuck - .22f * Mathf.Max(0, accel) + .25f * brakeK;
+            float twist = turns ? RideBar.Angle(c) * .45f : 0;
+            Quaternion s0 = R.spine ? R.spine.rotation : Quaternion.identity, s1 = R.spine1 ? R.spine1.rotation : Quaternion.identity, s2 = R.spine2 ? R.spine2.rotation : Quaternion.identity;
+            float Pose(float ln)
+            {
+                if (R.spine) R.spine.rotation = s0; if (R.spine1) R.spine1.rotation = s1; if (R.spine2) R.spine2.rotation = s2;   // from the rest pose each try
+                Vector3 torso = (U + F * ln + Rt * turn * (two ? .12f : .35f)).normalized;
+                Aim(R.spine, R.spine1 ?? R.neck, Vector3.Slerp(U, torso, .5f));
+                Aim(R.spine1, R.spine2 ?? R.neck, torso);
+                Aim(R.spine2, R.neck, torso);
+                if (twist != 0) { if (R.spine1) R.spine1.rotation = Quaternion.AngleAxis(twist * .4f, torso) * R.spine1.rotation; if (R.spine2) R.spine2.rotation = Quaternion.AngleAxis(twist * .6f, torso) * R.spine2.rotation; }
+                return Mathf.Max(Vector3.Distance(R.lArm.position, wrist[0]) - .95f * armLenL, Vector3.Distance(R.rArm.position, wrist[1]) - .95f * armLenR);
+            }
+            float fwdLean = lean0, need = Pose(lean0);
+            if (need > .004f)
+            {
+                float lo = lean0, hi = 1.5f;
+                if (Pose(hi) > .004f) fwdLean = hi;
+                else { for (int it = 0; it < 7; it++) { float mid = (lo + hi) * .5f; if (Pose(mid) > .004f) lo = mid; else hi = mid; } fwdLean = hi; }
+                need = Pose(fwdLean);
+            }
+            // the head is kept level with the horizon
             if (R.neck && R.head) Aim(R.neck, R.head, (Vector3.Lerp(U, Vector3.up, .7f) + F * (.15f + .25f * tuck)).normalized);
-            // legs astride: knees out round the tank, feet on the pegs (or the left foot down at a stop)
+            // legs astride: knees out round the tank, feet on the footboard / footrests (or the left foot down at a stop)
             foreach (int sd in new[] { -1, 1 })
             {
                 Transform up_ = sd < 0 ? R.lUp : R.rUp, leg = sd < 0 ? R.lLeg : R.rLeg, foot = sd < 0 ? R.lFoot : R.rFoot;
                 if (!up_ || !leg || !foot) continue;
                 Vector3 peg = root.TransformPoint(pegL(sd));
-                if (footDown && sd < 0) peg = root.TransformPoint(new Vector3(-.42f, .05f, -.02f)) - U * .1f;
+                if (footDown && sd < 0) peg = fit != null ? root.TransformPoint(fit.footDown * fk) : root.TransformPoint(new Vector3(-.42f, .05f, -.02f)) - U * .1f;
                 Vector3 hip = up_.position, knee = hip + (F * .62f - U * .18f + Rt * sd * (two ? .16f : .26f)).normalized * Vector3.Distance(up_.position, leg.position);
                 ArmIK.TwoBone(up_, leg, foot, peg, knee + F * .3f, 1);
             }
-            // hands on the grips; the bar swings with the steering
-            Vector3 col = root.TransformPoint(barL); var steerQ = Quaternion.AngleAxis(c.steerV * 22f, U);
-            foreach (int sd in new[] { -1, 1 })
+            // hands on the grips
+            for (int i = 0; i < 2; i++)
             {
-                Vector3 grip = col + steerQ * (Rt * sd * barW);
+                int sd = i == 0 ? -1 : 1;
                 Transform arm = sd < 0 ? R.lArm : R.rArm, fore = sd < 0 ? R.lFore : R.rFore, hand = sd < 0 ? R.lHand : R.rHand;
                 Transform mid = sd < 0 ? R.lMid : R.rMid, idx = sd < 0 ? R.lIdx : R.rIdx, pinky = sd < 0 ? R.lPinky : R.rPinky;
-                // wrist-to-knuckles forward and down over the grip, index finger to the inside
-                Vector3 Fh = steerQ * (F * .75f - U * .35f + Rt * sd * .25f).normalized, Th = steerQ * (-Rt * sd * .85f + U * .35f).normalized;
-                // the right wrist rolls back to open the throttle (and the fingers close on the brake lever when braking)
-                if (sd > 0 && throttleK > 0) { var tq = Quaternion.AngleAxis(-28 * throttleK, steerQ * Rt); Fh = tq * Fh; Th = tq * Th; }
-                Vector3 wrist = grip - Fh * .07f + U * .02f;
-                ArmIK.TwoBone(arm, fore, hand, wrist, arm.position - U * .35f + Rt * sd * .35f - F * .1f, 1);
-                ArmIK.Hand(hand, mid, idx, pinky, Fh, Th, 1);
-                var N = sd > 0 ? Vector3.Cross(Fh, Th) : Vector3.Cross(Th, Fh);
+                ArmIK.TwoBone(arm, fore, hand, wrist[i], arm.position - U * .35f + Rt * sd * .35f - F * .1f, 1);
+                ArmIK.Hand(hand, mid, idx, pinky, Fh[i], Th[i], 1);
+                var N = sd > 0 ? Vector3.Cross(Fh[i], Th[i]) : Vector3.Cross(Th[i], Fh[i]);
                 ArmIK.Curl(sd < 0 ? R.lFingers : R.rFingers, N, 62, brakeK > .3f ? 20 : 62);
             }
+            RideReport = $"{c.type} measured {(fit != null)} bar {(bar != null ? bar.why : "-")} turn {(turns ? RideBar.Angle(c) : 0):0}deg lean {fwdLean:0.00} reach {need * 100:0}cm"
+                + $" | wrist~target L {Vector3.Distance(R.lHand.position, wrist[0]) * 100:0.0}cm R {Vector3.Distance(R.rHand.position, wrist[1]) * 100:0.0}cm"
+                + $" | hips {root.InverseTransformPoint(R.hips ? R.hips.position : view.position).ToString("F2")} feet L {root.InverseTransformPoint(R.lFoot ? R.lFoot.position : view.position).ToString("F2")} R {root.InverseTransformPoint(R.rFoot ? R.rFoot.position : view.position).ToString("F2")}"
+                + $" | handR {root.InverseTransformPoint(R.rHand.position).ToString("F2")} arm {armLenR:0.00}";
             bool first = GameManager.I.rig != null && GameManager.I.rig.mode == ViewMode.First;
             if (rends != null) foreach (var r in rends) if (r) r.enabled = !first;
         }

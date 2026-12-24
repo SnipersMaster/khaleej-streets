@@ -91,7 +91,7 @@ namespace Khaleej
             var sg = new GameObject("sign").transform; sg.SetParent(root, false); sg.localPosition = new Vector3(0, 4.9f, 3.63f); sg.localRotation = Quaternion.Euler(0, 180, 0);
             var tm = sg.gameObject.AddComponent<TextMesh>(); tm.text = v.n.ToUpperInvariant() + "\n<size=40>SHISHA · " + (v.show == "dance" ? "LIVE SHOW" : v.show == "oud" ? "LIVE OUD" : "LIVE SPORTS") + "</size>"; tm.richText = true;
             tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontSize = 64; tm.characterSize = .045f; tm.color = v.trim; tm.fontStyle = FontStyle.Bold;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; sg.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; sg.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(font); }
             // potted palms and a velvet rope
             foreach (float s in new[] { -2.6f, 2.6f })
             {
@@ -412,7 +412,7 @@ namespace Khaleej
             for (int i = 0; i < 10; i++) players.Add(P(root, new Vector3(0, 2.2f, 5.795f), new Vector3(.11f, .11f, .02f), i < 5 ? new Color(.9f, .2f, .2f) : new Color(.2f, .4f, 1f), PrimitiveType.Sphere, null, true));
             var sg = Node(root, "score", new Vector3(0, 4.05f, 5.8f)); sg.localRotation = Quaternion.Euler(0, 180, 0);
             score = sg.gameObject.AddComponent<TextMesh>(); score.anchor = TextAnchor.MiddleCenter; score.alignment = TextAlignment.Center; score.fontSize = 64; score.characterSize = .035f; score.color = Color.white; score.fontStyle = FontStyle.Bold;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { score.font = font; sg.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { score.font = font; sg.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(font); }
             Score();
             Lamp(root, new Vector3(0, 2.2f, 4.6f), new Color(.5f, .9f, .6f), 1.2f, 6);
         }

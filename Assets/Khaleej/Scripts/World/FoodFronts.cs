@@ -32,7 +32,6 @@ namespace Khaleej
 
         /// The map chunks have a small booth baked in at every food spot of the old layout: sink it (the vertices standing
         /// within 2.4 m of the spot, up to roof height) so the new shopfront is the only café there.
-        static readonly HashSet<Mesh> owned = new HashSet<Mesh>();
         public static void OnChunk(GameObject go, int cx, int cz)
         {
             var W = GameData.W; if (W == null || W.shops == null || go == null) return;
@@ -53,7 +52,9 @@ namespace Khaleej
                     }
                 }
                 if (!hit) continue;
-                if (!owned.Contains(mesh)) { mesh = Object.Instantiate(mesh); owned.Add(mesh); mf.sharedMesh = mesh; }
+                // our own copy, marked by name rather than kept in a set (a set held every visited chunk's copy for good);
+                // UnloadUnusedAssets frees it with its chunk
+                if (!mesh.name.EndsWith(" ~ff")) { var src = mesh.name; mesh = Object.Instantiate(mesh); mesh.name = src + " ~ff"; mf.sharedMesh = mesh; mf.gameObject.AddComponent<CityRestyle.MeshOwner>().m = mesh; }
                 mesh.vertices = v; mesh.RecalculateBounds();
             }
         }
@@ -128,7 +129,7 @@ namespace Khaleej
         {
             var tg = new GameObject("text").transform; tg.SetParent(root, true); tg.position = at; tg.rotation = rot;
             var tm = tg.gameObject.AddComponent<TextMesh>(); tm.text = s; tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontSize = 64; tm.characterSize = size; tm.color = c; tm.fontStyle = FontStyle.Bold;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; tg.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; tg.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(font); }
         }
     }
 }

@@ -1,4 +1,4 @@
-// Al Qanas (القناص): sporting arms, optics and a gunsmith. The catalogue, what the hero owns, the models and how
+﻿// Al Qanas (القناص): sporting arms, optics and a gunsmith. The catalogue, what the hero owns, the models and how
 // each weapon and its parts behave at the shooting range.
 // - Every weapon and part is fictional. Licensed sporting weapons (air rifle, target pistol, over-under shotgun,
 //   precision rifle) can be taken to the Desert shooting range; the collection pieces (a marksman rifle, a heritage
@@ -117,6 +117,7 @@ namespace Khaleej
             s.recoil = d.recoil * (w.muzzle == "brake" ? .6f : 1);
             s.spread = d.spread * (w.trigger == "match" ? .7f : 1);
             s.cd = d.cd * (w.trigger == "match" ? .75f : 1);
+            if (w.id == "shaheen") s.zoom = Mathf.Max(s.zoom, 2.4f);          // its own 4x scope (part of the model): aiming looks through it
             s.mag = w.mag == "ext" ? d.magExt : d.mag; s.reload = d.reload;
             s.cone = w.choke == "skeet" ? 3.4f : w.choke == "imp" ? 2.8f : 2.1f;
             return s;
@@ -156,6 +157,26 @@ namespace Khaleej
             Tint(root, w.finish, d.cat == "collect" && d.node.Contains("/"));
             foreach (var r in root.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return root;
+        }
+
+        /// The hands, sights and stances are worked out for a gun whose muzzle points along its local -Z (butt at +Z).
+        /// How the glTF importer maps the kit's axes has changed between versions, so look at the built gun itself: if
+        /// its barrel/muzzle parts sit on the +Z side of its stock/grip parts, turn the model round. (It had been held
+        /// back to front - butt out in front, barrel into the shoulder - for every kit weapon.)
+        public static bool MuzzleToMinusZ(Transform root)
+        {
+            if (root == null) return false;
+            float mz = 0, rz = 0; int mn = 0, rn = 0;
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                string n = r.name.ToLower(); var z = root.InverseTransformPoint(r.bounds.center).z;
+                if (n.Contains("barrel") || n.Contains("choke") || n.Contains("muzzle")) { mz += z; mn++; }
+                else if (n.Contains("_pad") || n.Contains("butt") || n.Contains("stock") || n.Contains("_grip")) { rz += z; rn++; }
+            }
+            if (mn == 0 || rn == 0 || mz / mn < rz / rn) return false;       // can't tell, or already right
+            var holder = root.Find("model") ?? root;
+            holder.localRotation = Quaternion.AngleAxis(180, Vector3.up) * holder.localRotation;
+            return true;
         }
 
         static Transform FindPrefix(Transform t, string prefix)
@@ -235,7 +256,7 @@ namespace Khaleej
         {
             var go = new GameObject("text"); go.transform.SetParent(p, false); go.transform.localPosition = lp; go.transform.localRotation = Quaternion.identity;
             var tm = go.AddComponent<TextMesh>(); tm.text = s; tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontSize = 64; tm.characterSize = size; tm.color = c; tm.fontStyle = FontStyle.Bold;
-            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (f != null) { tm.font = f; go.GetComponent<MeshRenderer>().sharedMaterial = f.material; }
+            var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (f != null) { tm.font = f; go.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(f); }
         }
     }
 }

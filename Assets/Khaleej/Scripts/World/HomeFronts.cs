@@ -82,7 +82,7 @@ namespace Khaleej
             Box(P(0, 2.85f, .32f), new Vector3(2.9f, .5f, .04f), brass);
             var tg = new GameObject("plate").transform; tg.SetParent(root, true); tg.position = P(0, 2.85f, .35f); tg.rotation = Coords.Heading(an + Mathf.PI);
             var tm = tg.gameObject.AddComponent<TextMesh>(); tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontSize = 64; tm.characterSize = .028f; tm.fontStyle = FontStyle.Bold; tm.lineSpacing = .9f;
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; tg.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (font != null) { tm.font = font; tg.GetComponent<MeshRenderer>().sharedMaterial = Mats.SignText(font); }
             var lg = new GameObject("gate light").AddComponent<Light>(); lg.transform.SetParent(root, true); lg.transform.position = P(0, 3.4f, 1.4f);
             lg.type = LightType.Point; lg.range = 9; lg.intensity = 2.2f; lg.color = new Color(1, .82f, .55f); lg.shadows = LightShadows.None; lg.enabled = false;
             return new Front { h = h, root = root, plate = tm, lamps = lamps.ToArray(), light = lg };
