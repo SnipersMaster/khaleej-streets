@@ -3,6 +3,7 @@
 //   the chest running; in first person in front of the camera with the sights on the eye line) and puts both hands
 //   on it, fingers round the grip. Being cuffed: hands behind the back.
 // - OfficerPose: an officer holding his pistol on you, or cuffing you.
+// - FootPlant: pedestrians' and officers' feet set on the ground under them (kerbs, slopes), with the hips lowered.
 using UnityEngine;
 
 namespace Khaleej
@@ -504,17 +505,87 @@ namespace Khaleej
     /// Everyday people's bodies on top of their walk / idle clips: a phone to the ear, a hand pressed on a wound,
     /// sitting on a bench, talking with their hands, fists up in a fight and punches thrown with the body, a flinch
     /// when hit, and falling down (they fold to the ground and lie there, instead of tipping over like a plank).
-    [DefaultExecutionOrder(210)]
-    public class PedPose : MonoBehaviour
+    /// Feet on the ground: after the walk animation and the arm poses, each foot of a pedestrian or officer is lifted or
+    /// lowered to the ground under it (a kerb, a slope, the edge of a pavement), the hips coming down when one foot has to
+    /// reach lower, and the foot keeps the angle the animation gave it. Only on the open ground (not on decks or floors).
+    [DefaultExecutionOrder(300)]
+    public class FootPlant : MonoBehaviour
     {
-        public int mode;            // 0 nothing, -1 only a flinch, 3 guard, 4 punching, 5 phone, 6 holding a wound, 7 sitting, 8 down, 9 talking
-        public float punchK, flinch, seatH, fallT, id; public int hand; public Vector3 target; Rig R;
-        static void Rt(Transform b, Vector3 ax, float deg) { if (b) b.rotation = Quaternion.AngleAxis(deg, ax) * b.rotation; }
+        public bool hold;                                   // seated, kneeling or down: the legs are the pose's
+        public static int Active;
+        Rig R; Transform[] legs; readonly Quaternion[] animQ = new Quaternion[6], setQ = new Quaternion[6];
+        Vector3 hipAnim, hipSet; bool set; float drop, lOff, rOff;
+        public float Drop => drop; public float LeftOff => lOff; public float RightOff => rOff;
+
+        void Restore()
+        {
+            // a bone the animation did not write again this frame still holds our change: put the animated pose back first
+            if (!set || R == null) return;
+            if (R.hips.localPosition == hipSet) R.hips.localPosition = hipAnim;
+            for (int i = 0; i < 6; i++) if (legs[i].localRotation == setQ[i]) legs[i].localRotation = animQ[i];
+            set = false;
+        }
+        void OnDisable() { Restore(); drop = lOff = rOff = 0; }
 
         void LateUpdate()
         {
+            if (R == null)
+            {
+                R = Rig.Find(transform);
+                if (!R.hips || !R.lUp || !R.lLeg || !R.lFoot || !R.rUp || !R.rLeg || !R.rFoot) { enabled = false; return; }
+                legs = new[] { R.lUp, R.lLeg, R.lFoot, R.rUp, R.rLeg, R.rFoot };
+            }
+            Restore();
+            float dt = Time.deltaTime, k = 1 - Mathf.Exp(-14f * Mathf.Max(dt, 0));
+            var root = transform.position; var g0 = Coords.G(root); float baseY = World.WalkY(g0.x, g0.y);
+            float tl = 0, tr = 0;
+            if (!hold && Mathf.Abs(root.y - baseY) < .06f)
+            {
+                var gl = Coords.G(R.lFoot.position); var gr = Coords.G(R.rFoot.position);
+                tl = Mathf.Clamp(World.WalkY(gl.x, gl.y) - baseY, -.4f, .4f); tr = Mathf.Clamp(World.WalkY(gr.x, gr.y) - baseY, -.4f, .4f);
+            }
+            lOff = Mathf.Lerp(lOff, tl, k); rOff = Mathf.Lerp(rOff, tr, k); drop = Mathf.Lerp(drop, Mathf.Max(0, -Mathf.Min(lOff, rOff)), k);
+            if (drop < .002f && Mathf.Abs(lOff) < .004f && Mathf.Abs(rOff) < .004f) return;
+            hipAnim = R.hips.localPosition; for (int i = 0; i < 6; i++) animQ[i] = legs[i].localRotation;
+            Vector3 lF = R.lFoot.position, rF = R.rFoot.position; Quaternion lQ = R.lFoot.rotation, rQ = R.rFoot.rotation;
+            R.hips.position -= Vector3.up * drop;                                       // the body comes down with the lower foot
+            var fwd = transform.forward;
+            ArmIK.TwoBone(R.lUp, R.lLeg, R.lFoot, lF + Vector3.up * lOff, R.lLeg.position + fwd * .5f, 1);
+            ArmIK.TwoBone(R.rUp, R.rLeg, R.rFoot, rF + Vector3.up * rOff, R.rLeg.position + fwd * .5f, 1);
+            R.lFoot.rotation = lQ; R.rFoot.rotation = rQ;
+            hipSet = R.hips.localPosition; for (int i = 0; i < 6; i++) setQ[i] = legs[i].localRotation; set = true;
+        }
+    }
+
+    [DefaultExecutionOrder(210)]
+    public class PedPose : MonoBehaviour
+    {
+        public int mode;            // 0 nothing, -1 only a flinch, 3 guard, 4 punching, 5 phone, 6 holding a wound, 7 sitting, 8 down, 9 talking,
+                                    // 10 praying, 11 carrying a box, 12 arms folded, 13 hands behind the back, 14 a cup, 15 sitting with a cup, 16 a photo
+        public float punchK, flinch, seatH, fallT, id; public int hand; public Vector3 target; Rig R;
+        static void Rt(Transform b, Vector3 ax, float deg) { if (b) b.rotation = Quaternion.AngleAxis(deg, ax) * b.rotation; }
+        // what they hold: a phone, a cup of karak, a carton
+        Transform phone, cup, box; static Material phoneM, cupM, boxM;
+        Transform Prop(ref Transform t, PrimitiveType pt, Vector3 size, Color c, ref Material m)
+        {
+            if (t == null)
+            {
+                var go = GameObject.CreatePrimitive(pt); Object.Destroy(go.GetComponent<Collider>()); go.name = "held"; go.transform.SetParent(transform, true);
+                go.transform.localScale = size; if (m == null) m = Mats.Solid(c);
+                var r = go.GetComponent<Renderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; t = go.transform;
+            }
+            if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
+            return t;
+        }
+        static void Hide(Transform t) { if (t != null && t.gameObject.activeSelf) t.gameObject.SetActive(false); }
+        void OnDisable() { Hide(phone); Hide(cup); Hide(box); }
+
+        void LateUpdate()
+        {
+            bool wantPhone = mode == 5 || mode == 16, wantCup = mode == 14 || mode == 15, wantBox = mode == 11;
+            if (!wantPhone) Hide(phone); if (!wantCup) Hide(cup); if (!wantBox) Hide(box);
             if (mode == 0) return;
-            if (R == null) R = Rig.Find(transform); if (!R.Ok) return;
+            if (R == null) R = Rig.Find(transform); if (!R.Ok) { Hide(phone); Hide(cup); Hide(box); return; }
             Vector3 up = Vector3.up, fwd = transform.forward; fwd.y = 0; if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward; fwd.Normalize();
             if (mode == 3 || mode == 4) { var to = target - transform.position; to.y = 0; if (to.sqrMagnitude > .01f) fwd = to.normalized; }
             var right = Vector3.Cross(up, fwd).normalized;
@@ -524,14 +595,49 @@ namespace Khaleej
                 case 5:   // phone to the right ear, head tilted to it
                     { var face = R.head ? R.head.position : transform.position + up * 1.6f;
                       ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, face + right * .1f - up * .05f - fwd * .02f, R.rArm.position - up * .3f + right * .3f, 1);
-                      Rt(R.neck, fwd, -8); } break;
+                      Rt(R.neck, fwd, -8);
+                      var ph = Prop(ref phone, PrimitiveType.Cube, new Vector3(.072f, .148f, .009f), new Color(.05f, .05f, .06f), ref phoneM);
+                      ph.position = Vector3.Lerp(R.rHand.position, face + right * .085f, .55f) + up * .02f; ph.rotation = Quaternion.LookRotation(right, up); } break;
+                case 10:  // prayer, facing the qibla: standing with the right hand over the left on the chest, then bowing (ruku)
+                    { float c = Mathf.Repeat(t, 30f), k = c < 17 ? 0 : c < 18.2f ? (c - 17) / 1.2f : c < 22 ? 1 : c < 23.2f ? 1 - (c - 22) / 1.2f : 0; k = k * k * (3 - 2 * k);
+                      var chest = R.spine2 ? R.spine2.position : transform.position + up * 1.3f;
+                      Rt(R.neck, right, 14 * (1 - k));
+                      if (k > 0) { Rt(R.spine, right, 38 * k); Rt(R.spine1, right, 30 * k); Rt(R.spine2, right, 12 * k); }
+                      Vector3 rh = chest + fwd * .2f - up * .14f, lh = chest + fwd * .18f - up * .17f - right * .03f;
+                      if (k > 0 && R.lLeg && R.rLeg) { rh = Vector3.Lerp(rh, R.rLeg.position + fwd * .06f + up * .03f, k); lh = Vector3.Lerp(lh, R.lLeg.position + fwd * .06f + up * .03f, k); }
+                      ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, rh, R.rArm.position - up * .35f + right * .3f, 1);
+                      ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, lh, R.lArm.position - up * .35f - right * .3f, 1); } break;
+                case 11:  // a carton carried in both hands in front
+                    { var hip = R.hips ? R.hips.position : transform.position + up * .95f; var mid = hip + fwd * .32f + up * .2f;
+                      ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, mid + right * .19f - up * .02f, R.rArm.position - up * .35f + right * .25f, 1);
+                      ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, mid - right * .19f - up * .02f, R.lArm.position - up * .35f - right * .25f, 1);
+                      Rt(R.spine, right, -4);
+                      var bx = Prop(ref box, PrimitiveType.Cube, new Vector3(.36f, .27f, .3f), new Color(.6f, .45f, .28f), ref boxM);
+                      bx.position = mid + up * .04f; bx.rotation = Quaternion.LookRotation(fwd, up); } break;
+                case 12:  // arms folded (at the shop front)
+                    { var chest = R.spine2 ? R.spine2.position : transform.position + up * 1.3f;
+                      ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, chest + fwd * .21f - right * .11f - up * .13f, R.rArm.position - up * .25f + right * .35f + fwd * .1f, 1);
+                      ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, chest + fwd * .24f + right * .11f - up * .1f, R.lArm.position - up * .25f - right * .35f + fwd * .1f, 1); } break;
+                case 13:  // hands clasped behind the back
+                    { var hip = R.hips ? R.hips.position : transform.position + up * .95f;
+                      ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, hip + up * .1f - fwd * .19f + right * .04f, R.rArm.position - up * .3f + right * .2f - fwd * .3f, 1);
+                      ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, hip + up * .08f - fwd * .19f - right * .04f, R.lArm.position - up * .3f - right * .2f - fwd * .3f, 1); } break;
+                case 16:  // a photo: the phone held up in both hands
+                    { var face = R.head ? R.head.position : transform.position + up * 1.6f; var at = face + fwd * .34f - up * .05f;
+                      ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, at + right * .06f - up * .02f, R.rArm.position - up * .35f + right * .3f, 1);
+                      ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, at - right * .06f - up * .02f, R.lArm.position - up * .35f - right * .3f, 1);
+                      var ph = Prop(ref phone, PrimitiveType.Cube, new Vector3(.148f, .072f, .009f), new Color(.05f, .05f, .06f), ref phoneM);
+                      ph.position = at; ph.rotation = Quaternion.LookRotation(fwd, up); } break;
                 case 6:   // a hand pressed to the side, bent over a little
                     { Rt(R.spine1, right, 12); var side = (R.spine1 ? R.spine1.position : transform.position + up * 1.1f) + fwd * .12f + right * .06f;
                       ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, side, R.lArm.position - up * .3f - right * .3f, 1); } break;
-                case 7:   // sitting: thighs forward, shins down, hips on the seat, hands on the thighs
+                case 7: case 15:   // sitting: thighs forward, shins down, hips on the seat, hands on the thighs (or a cup in the right)
                     { Rt(R.lUp, right, -86); Rt(R.lLeg, right, 86); Rt(R.rUp, right, -86); Rt(R.rLeg, right, 86); Rt(R.spine, right, -5);
                       if (R.hips) { float drop = R.hips.position.y - (transform.position.y + seatH + .07f); R.hips.position -= up * Mathf.Max(0, drop); }
-                      if (R.lLeg && R.rLeg) { ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, R.lLeg.position - fwd * .12f + up * .1f, R.lArm.position - up * .3f - right * .3f, 1); ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, R.rLeg.position - fwd * .12f + up * .1f, R.rArm.position - up * .3f + right * .3f, 1); } } break;
+                      if (R.lLeg && R.rLeg) { ArmIK.TwoBone(R.lArm, R.lFore, R.lHand, R.lLeg.position - fwd * .12f + up * .1f, R.lArm.position - up * .3f - right * .3f, 1); if (mode == 7) ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, R.rLeg.position - fwd * .12f + up * .1f, R.rArm.position - up * .3f + right * .3f, 1); }
+                      if (mode == 15) Sip(up, fwd, right, t); } break;
+                case 14:  // a cup of karak, a sip now and then
+                    Sip(up, fwd, right, t); break;
                 case 8:   // falling over backwards and lying on the ground
                     { float k = Mathf.Clamp01(fallT / .55f); k = k * k * (3 - 2 * k);
                       if (R.hips)
@@ -571,6 +677,17 @@ namespace Khaleej
             }
             // a flinch on top of anything: the head and chest snap back
             if (flinch > 0 && mode != 8) { Rt(R.spine1, right, -16 * flinch); Rt(R.neck, right, -22 * flinch); }
+        }
+
+        /// The right hand holding a cup at the chest, raised to the lips every few seconds.
+        void Sip(Vector3 up, Vector3 fwd, Vector3 right, float t)
+        {
+            var chest = R.spine2 ? R.spine2.position : transform.position + up * 1.3f; var face = R.head ? R.head.position : chest + up * .35f;
+            float c = Mathf.Repeat(t * .8f, 7f), k = c < 5.2f ? 0 : c < 5.7f ? (c - 5.2f) / .5f : c < 6.4f ? 1 : 1 - (c - 6.4f) / .6f; k = Mathf.Clamp01(k); k = k * k * (3 - 2 * k);
+            Vector3 rest = chest + fwd * .27f - up * .17f + right * .12f, lips = face + fwd * .11f - up * .08f + right * .02f;
+            ArmIK.TwoBone(R.rArm, R.rFore, R.rHand, Vector3.Lerp(rest, lips, k), R.rArm.position - up * .35f + right * .3f, 1);
+            var cp = Prop(ref cup, PrimitiveType.Cylinder, new Vector3(.068f, .05f, .068f), new Color(.93f, .91f, .86f), ref cupM);
+            cp.position = R.rHand.position + fwd * .035f + up * .02f; cp.rotation = Quaternion.AngleAxis(40 * k, right);
         }
     }
 }

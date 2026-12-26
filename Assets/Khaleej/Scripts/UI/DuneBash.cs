@@ -18,7 +18,7 @@ namespace Khaleej
         int next; float t = 170, thrill, comfort = 1, lastY, lastVy, leanWarn; Transform root;
         readonly bool family; float tips; int reqDone, reqFail;
         // passenger requests
-        string req, reqText; float reqT, reqProg, reqNext = 14, reqAir;
+        string req, reqText; float reqT, reqProg, reqNext = 14;
         // the photo stop
         Vector2 photo; Transform photoSign; bool photoTaken; float photoStill;
         public override string ActLabel => !photoTaken && NearPhoto(G.playerCar) ? "Photo" : null;
@@ -89,7 +89,7 @@ namespace Khaleej
         void NewRequest()
         {
             var pool = family ? new[] { "sick", "smooth", "faster" } : new[] { "jump", "slide", "faster", "jump" };
-            req = pool[Random.Range(0, pool.Length)]; reqProg = 0; reqAir = 0;
+            req = pool[Random.Range(0, pool.Length)]; reqProg = 0;
             switch (req)
             {
                 case "jump": reqText = "Again! Bigger jump!"; reqT = 14; break;

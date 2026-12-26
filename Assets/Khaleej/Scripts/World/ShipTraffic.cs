@@ -33,6 +33,8 @@ namespace Khaleej
         static readonly Kind Warship = new Kind("warship", "Flora/fl_warship", 1f, 95f, 14.6f, 9.5f, .16f, .075f, 1.5f, .3f);
         static readonly Kind Patrol = new Kind("patrolboat", "Flora/fl_patrolboat", .8f, 44f, 7.5f, 12f, .45f, .16f, .8f, .55f);
         static readonly Kind Launch = new Kind("launch", "Flora/fl_patrolboat", .45f, 25f, 4.2f, 9f, .6f, .28f, .45f, .7f);
+        // a 31 m motor yacht with a flybridge (the marinas of Dubai, Doha, Abu Dhabi and Muscat): quick to answer the helm, lively in a swell
+        static readonly Kind Yacht = new Kind("yacht", "Flora/fl_yacht", 1f, 31f, 6.6f, 8f, .55f, .2f, 0f, .65f);   // built bow along Blender +x, as the other hulls (seen from above: the wake trails from the stern)
 
         readonly List<Route> routes = new List<Route>();
         readonly List<Ship> list = new List<Ship>();
@@ -46,7 +48,7 @@ namespace Khaleej
         /// one ship model as the game shows it, heading game +x, waterline at y0 (dev audit)
         public static Transform Preview(string id, float y0)
         {
-            Kind k = id == "tanker" ? Tanker : id == "warship" ? Warship : id == "launch" ? Launch : Patrol;
+            Kind k = id == "tanker" ? Tanker : id == "warship" ? Warship : id == "launch" ? Launch : id == "yacht" ? Yacht : Patrol;
             var st = new ShipTraffic(true); var sh = new Ship { k = k, v = k.cruise };
             st.Build(sh); sh.root.SetParent(null, true); Object.DestroyImmediate(st.parent.gameObject);
             sh.root.position = new Vector3(0, y0 + k.yoff, 0); sh.root.rotation = Coords.Heading(0);
@@ -86,6 +88,18 @@ namespace Khaleej
                     var p = PointAt(r, sh.s); var p2 = PointAt(r, sh.s + sh.dir * 30f);
                     sh.x = p.x; sh.z = p.y; sh.a = Mathf.Atan2(p2.y - p.y, p2.x - p.x); sh.v = k.cruise * .8f;
                     list.Add(sh);
+                }
+                // yachts out of the marinas: one or two on every lane wide enough for them
+                if (r.w >= 14 && r.len >= 600 && Resources.Load<GameObject>(Yacht.model) != null)
+                {
+                    int ny = r.len > 3000 ? 2 : 1;
+                    for (int i = 0; i < ny; i++)
+                    {
+                        var sh = new Ship { k = Yacht, r = r, dir = rng.NextDouble() < .5 ? 1 : -1, s = r.len * (float)rng.NextDouble(), phase = (float)rng.NextDouble() * 6.28f };
+                        var p = PointAt(r, sh.s); var p2 = PointAt(r, sh.s + sh.dir * 30f);
+                        sh.x = p.x; sh.z = p.y; sh.a = Mathf.Atan2(p2.y - p.y, p2.x - p.x); sh.v = Yacht.cruise * .8f;
+                        list.Add(sh);
+                    }
                 }
             }
             ready = true;
@@ -302,6 +316,15 @@ namespace Khaleej
             sh.wake = wp;
             sh.shown = true;
         }
+
+        /// The n-th ship of a kind (bench): game position, heading, speed. False if there is none.
+        public bool Find(string id, int n, out Vector3 at)
+        {
+            at = Vector3.zero;
+            foreach (var sh in list) if (sh.k.id == id && n-- <= 0) { at = new Vector3(sh.x, sh.z, sh.a); return true; }
+            return false;
+        }
+        public string Kinds() { var d = new Dictionary<string, int>(); foreach (var sh in list) d[sh.k.id] = (d.TryGetValue(sh.k.id, out var c) ? c : 0) + 1; var sb = new System.Text.StringBuilder(); foreach (var kv in d) sb.Append(kv.Key).Append(' ').Append(kv.Value).Append(' '); return sb.ToString(); }
 
         /// ships within r metres of a point (for the map / radar / tests)
         public int Near(float x, float z, float r)

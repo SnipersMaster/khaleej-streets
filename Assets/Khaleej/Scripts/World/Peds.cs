@@ -15,6 +15,8 @@ namespace Khaleej
         public Animation anim;      // realistic models with baked clips (Walk / Run / Idle)
         // their day (Routines): what they are doing, where, facing what, for how long
         public string goal; public float gx, gz, fx, fz, stay, dwell, arrive, lastD, stuckT, pickT; public Ped mate; public bool goneHome;
+        // their way of life (Routines: office worker, elder, student, labourer...), how fast they walk, the last adhan they answered
+        public int life = -1, prayed = -1; public float pace;
         // hurt: 1 wounded (limping, bleeding), 2 badly hurt (down until the paramedics come)
         public float hurt, dripT;
         // how the body moves: the heading you see (turns smoothly), the real walking speed (the clip plays to match it),
@@ -27,7 +29,7 @@ namespace Khaleej
     public class Peds
     {
         public readonly List<Ped> list = new List<Ped>();
-        static readonly Dictionary<string, int> Variants = new Dictionary<string, int> { { "thobe", 10 }, { "abaya", 8 }, { "worker", 5 }, { "tourist", 10 }, { "officer", 2 }, { "camel", 2 } };
+        static readonly Dictionary<string, int> Variants = new Dictionary<string, int> { { "thobe", 20 }, { "abaya", 16 }, { "worker", 5 }, { "tourist", 10 }, { "officer", 2 }, { "camel", 2 } };
         static readonly Dictionary<string, GameObject> cache = new Dictionary<string, GameObject>();
         Transform parent;
         float spawnT;
@@ -96,7 +98,7 @@ namespace Khaleej
                 var pc = g.playerCar;
                 if (p.kind != "camel" && pc != null && Rng.Dist(p.x, p.z, pc.x, pc.z) < 25 && pc.Speed > 14) p.panic = Mathf.Max(p.panic, 2.5f);
                 bool onRoad = p.kind != "camel" && World.TAt(p.x, p.z) == World.ROAD;
-                float sp = p.kind == "camel" ? 1 : onRoad ? 1.8f : 1.3f; p.moving = true;
+                float sp = p.kind == "camel" ? 1 : (onRoad ? 1.8f : 1.3f) * (p.pace > 0 ? p.pace : 1); p.moving = true;
                 if (p.panic > 0 && p.goal != null) { if (p.mate != null) Routines.Clear(p.mate); Routines.Clear(p); }
                 if (p.hurt > 0)
                 {
@@ -110,7 +112,7 @@ namespace Khaleej
                 {
                     bool led = Routines.Steer(p, dt, g);            // somewhere to be (shop, café, mosque, a friend, home)
                     p.tm -= dt;
-                    if (led) { if (p.idle > 0) { p.idle -= dt; p.moving = false; continue; } }
+                    if (led) { if (p.idle > 0) { p.idle -= dt; p.moving = false; continue; } if (Routines.Running(p)) sp = 2.4f + Routines.H01(p.id, 8) * .7f; }
                     else if (onRoad)
                     {
                         p.tm = Mathf.Max(p.tm, .5f);           // crossing: no wandering about mid-road
@@ -289,17 +291,30 @@ namespace Khaleej
             p.root.rotation = rot;
             if (human && (!p.cop || p.down > 0))
             {
-                int want = p.down > 0 ? 8 : p.fight > 0 ? (p.punchK > 0 ? 4 : 3) : p.hurt > 0 ? 6 : p.goal == "phone" && p.dwell > 0 ? 5 : p.goal == "sit" && p.dwell > 0 ? 7 : p.goal == "chat" && p.dwell > 0 ? 9 : 0;
+                int want = p.down > 0 ? 8 : p.fight > 0 ? (p.punchK > 0 ? 4 : 3) : p.hurt > 0 ? 6 : p.panic > 0 ? 0 : Routines.Pose(p);
                 if (want == 0 && p.flinch > 0) want = -1;
                 var pp = p.root.GetComponent<PedPose>();
                 if (want != 0 && pp == null) pp = p.root.gameObject.AddComponent<PedPose>();
                 if (pp) { pp.mode = want; pp.punchK = p.punchK; pp.hand = p.hand; pp.flinch = p.flinch; pp.seatH = p.seatH; pp.fallT = p.fallT; pp.id = p.id; pp.target = GameManager.I != null ? Coords.U(GameManager.I.player.x, GameManager.I.player.ey + 1.4f, GameManager.I.player.z) : Vector3.zero; }
             }
+            if (human)
+            {
+                // feet on the kerb and the slope, for the people near the camera
+                var cam = Camera.main; var fp = p.root.GetComponent<FootPlant>();
+                bool near = cam != null && (cam.transform.position - p.root.position).sqrMagnitude < 34f * 34f;
+                if (near && fp == null) fp = p.root.gameObject.AddComponent<FootPlant>();
+                if (fp != null)
+                {
+                    if (fp.enabled != near) fp.enabled = near;
+                    var ppo = p.root.GetComponent<PedPose>(); int pm = ppo != null ? ppo.mode : 0;
+                    fp.hold = p.down > 0 || pm == 7 || pm == 8 || pm == 10 || pm == 15;
+                }
+            }
             float s = p.moving && p.down <= 0 ? Mathf.Sin(p.walk * (p.kind == "camel" ? 2.2f : 3f)) : 0f;
             if (p.anim != null)
             {
                 float spd = p.spd > .05f ? p.spd : p.hurt > 0 ? .85f : p.panic > 0 ? 4.6f : p.kind == "camel" ? 1 : 1.4f;
-                if (p.down > 0 || !p.moving || p.idle > 0) AnimalAnim.Play(p.anim, "Idle"); else if ((p.panic > 0 && p.hurt <= 0 || p.fight > 0 && p.fightT > 0 && p.moving) && AnimalAnim.Has(p.anim, "Run")) AnimalAnim.Play(p.anim, "Run", spd / (p.kind == "camel" ? 4.2f : 3.45f)); else AnimalAnim.Play(p.anim, "Walk", spd / (p.kind == "camel" ? .95f : 1.6f));   // measured ground speed of each baked cycle, so feet do not skate
+                if (p.down > 0 || !p.moving || p.idle > 0) AnimalAnim.Play(p.anim, "Idle"); else if ((p.panic > 0 && p.hurt <= 0 || p.fight > 0 && p.fightT > 0 && p.moving || Routines.Running(p) && p.panic <= 0) && AnimalAnim.Has(p.anim, "Run")) AnimalAnim.Play(p.anim, "Run", spd / (p.kind == "camel" ? 4.2f : 3.45f)); else AnimalAnim.Play(p.anim, "Walk", spd / (p.kind == "camel" ? .95f : 1.6f));   // measured ground speed of each baked cycle, so feet do not skate
             }
             for (int i = 0; i < p.legs.Count; i++) p.legs[i].localRotation = Quaternion.Euler(0, 0, s * (i % 2 == 0 ? 28f : -28f) * (p.kind == "camel" && i >= 2 ? -1 : 1));
             for (int i = 0; i < p.arms.Count; i++) p.arms[i].localRotation = Quaternion.Euler((i == 0 ? -1 : 1) * 6f, 0, s * (i == 0 ? -22f : 22f) + (p.panic > 0 ? 40f : 0f) + (p.photo > 0 && p.down <= 0 ? 75f : 0f));

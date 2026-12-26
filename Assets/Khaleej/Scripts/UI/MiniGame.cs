@@ -20,6 +20,10 @@ namespace Khaleej
         public abstract string Hud { get; }
         public abstract void Tick(float dt);
         public virtual void PlaceCamera(float dt, Camera cam) { }
+        /// Where the game happens when it is not where the hero stands (a flight): the world streams in and the minimap
+        /// centres there. Null: on the hero.
+        public virtual Vector2? FocusPos => null;
+        public virtual float FocusYaw => 0;
         public virtual void Stop() { Active = false; }
         protected GameManager G => GameManager.I;
 

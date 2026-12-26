@@ -21,8 +21,8 @@ namespace Khaleej
 
         public static readonly (string type, int price)[] Dealer =
         {
-            ("scooter", 3000), ("quad", 9000), ("quad2", 11000), ("buggy", 19000), ("hatch", 14000), ("sedan", 18000), ("van", 20000), ("taxi", 16000), ("taxivan", 21000), ("pickup", 22000), ("ls430", 30000), ("utility", 24000), ("najm", 23000), ("sahil78", 27000), ("minibus", 30000), ("cargovan", 29000), ("tasnim", 36000), ("sahra", 58000), ("barq", 85000), ("dcab", 26000), ("oldsaloon", 26000),
-            ("shas", 28000), ("softtop", 30000), ("suv", 32000), ("retro", 34000), ("cruiser70", 38000), ("sleeper", 40000), ("jabal", 42000), ("muscle", 45000), ("sports", 48000),
+            ("scooter", 3000), ("quad", 9000), ("quad2", 11000), ("buggy", 19000), ("hatch", 14000), ("raha", 15000), ("sedan", 18000), ("van", 20000), ("taxi", 16000), ("taxivan", 21000), ("pickup", 22000), ("ls430", 30000), ("utility", 24000), ("najm", 23000), ("sahil78", 27000), ("minibus", 30000), ("cargovan", 29000), ("hamal", 33000), ("tasnim", 36000), ("sahra", 58000), ("barq", 85000), ("dcab", 26000), ("oldsaloon", 26000),
+            ("shas", 28000), ("softtop", 30000), ("suv", 32000), ("retro", 34000), ("cruiser70", 38000), ("sleeper", 40000), ("jabal", 42000), ("muscle", 45000), ("raad", 47000), ("sports", 48000),
             ("expedition", 52000), ("lux", 60000), ("patriot", 65000), ("roadster", 70000), ("monarch", 95000), ("luxsuv", 110000), ("gt", 120000), ("limo", 150000), ("super", 180000), ("hyper", 300000),
         };
         public static int Price(string type) { foreach (var d in Dealer) if (d.type == type) return d.price; return 25000; }
@@ -41,7 +41,9 @@ namespace Khaleej
         {
             var r = RecOf(c); if (r != null) return r;
             c.owned = true; c.stolen = false; c.reportAt = -1; c.keep = true;
-            r = new OwnedCar { id = nextId++, type = c.type }; Sync(r, c); r.odoBuy = c.odo; cars.Add(r); live[r] = c; return r;
+            r = new OwnedCar { id = nextId++, type = c.type }; Sync(r, c); r.odoBuy = c.odo; cars.Add(r); live[r] = c;
+            if (!c.stolen) { c.plate = Plates.Player(r.id, -1); Plates.Apply(c); }     // registered to you: your home city's plates
+            return r;
         }
         static void Sync(OwnedCar r, Car c) { r.col = Col(c.col); r.mods = c.mods; r.hp = c.hp; r.fuel = c.fuel; r.x = c.x; r.z = c.z; r.a = c.a; r.flat = c.flat; r.odo = c.odo; }
 
@@ -175,6 +177,7 @@ namespace Khaleej
                 if (r.impound) continue;
                 var c = G.traffic.Spawn(r.type, r.x, r.z, r.a, r.id == drivingId ? Driver.Player : Driver.None, GameData.Hex(r.col), r.mods);
                 Apply(r, c); CarDents.Wear(c); c.parked = r.id != drivingId; live[r] = c;
+                c.plate = Plates.Player(r.id, G.gulf != null ? G.gulf.PlateOf(c) : -1); Plates.Apply(c);
                 if (r.id == drivingId) driving = c;
             }
             return driving;

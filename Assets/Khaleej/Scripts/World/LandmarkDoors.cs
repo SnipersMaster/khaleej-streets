@@ -51,6 +51,17 @@ namespace Khaleej
             o.Sort((a, b) => (a - w).sqrMagnitude.CompareTo((b - w).sqrMagnitude));
             return o;
         }
+        /// This landmark's room doors (or its gates): the middle of each closed leaf, world space (editor bench).
+        public List<Vector3> DoorMids(bool gates)
+        {
+            var o = new List<Vector3>();
+            foreach (var d in doors)
+            {
+                if (d.gate != gates || d.t == null) continue; var r = d.t.GetComponentInChildren<Renderer>();
+                o.Add(d.mid != Vector3.zero ? d.mid : r != null ? r.bounds.center : d.t.position);
+            }
+            return o;
+        }
         void OnEnable() { if (!live.Contains(this)) live.Add(this); }
         void OnDisable() { live.Remove(this); }
 

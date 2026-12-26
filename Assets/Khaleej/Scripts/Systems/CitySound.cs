@@ -44,9 +44,11 @@ namespace Khaleej
         }
 
         /// Called by DailyLife when a prayer time comes.
+        public static string Prayer; public static int Calls;      // the prayer being called, and a count of calls (Routines)
         public static void CallAdhan(string prayer)
         {
             Ensure(); var g = GameManager.I; if (g == null) return;
+            Prayer = prayer; Calls++;
             // only within earshot of a city (the minarets are in the cities)
             var f = g.Focus; if (World.CityAt(f.x, f.y) < 0 && NearCityDistance(f) > 600) return;
             var clip = prayer == "Fajr" && I.fajrClip != null ? I.fajrClip : I.adhanClip;

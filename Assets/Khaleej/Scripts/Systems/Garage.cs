@@ -146,9 +146,10 @@ namespace Khaleej
 
             if (tab == "care")
             {
-                int cost = Mathf.RoundToInt((100 - c.hp) * 12 / 10) * 10;
+                int cost = Mathf.RoundToInt((100 - c.hp) * 12 / 10) * 10 + (c.flooded ? 1800 : 0);     // a drowned engine needs stripping and rebuilding
                 UIB.Head(L, "Repair");
-                UIB.Item(L, "Full repair", "Fix the engine, body and smoke", c.hp >= 100 ? "Owned" : Rng.Money(cost), c.hp < 100, false, null, () => { if (!Pay(cost, "Repair")) return; c.hp = 100; c.stallT = 0; CarDents.Repair(c); G.Toast("Car repaired", "Dents beaten out, lamps and bumpers replaced"); dirty = true; });
+                bool need = c.hp < 100 || c.flooded || c.stallT > 0;
+                UIB.Item(L, "Full repair", c.flooded ? "Rebuild the flooded engine, fix the body" : "Fix the engine, body and smoke", !need ? "Owned" : Rng.Money(cost), need, false, null, () => { if (!Pay(cost, "Repair")) return; c.hp = 100; c.stallT = 0; c.flooded = false; CarDents.Repair(c); G.Toast("Car repaired", "Dents beaten out, lamps and bumpers replaced"); dirty = true; });
                 int flats = 0; for (int b = 0; b < 4; b++) if ((c.flat & (1 << b)) != 0) flats++;
                 UIB.Item(L, "New tyres", flats > 0 ? flats + " burst tyre" + (flats > 1 ? "s" : "") + " · the car pulls to one side" : "All four tyres are fine", flats == 0 ? "Owned" : Rng.Money(flats * 90), flats > 0, false, null, () => { if (!Pay(flats * 90, "Tyres")) return; c.flat = 0; G.Toast("New tyres fitted", null); dirty = true; });
                 UIB.Head(L, G.police.wanted > 0 ? "Respray · lose the police (if they did not see you)" : "Respray · tap to preview");

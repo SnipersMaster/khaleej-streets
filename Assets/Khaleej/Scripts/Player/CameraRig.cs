@@ -12,6 +12,8 @@ namespace Khaleej
         public ViewMode mode;
         public float camYaw, camPitch = .28f, lookOff, fpPitch = .06f;
         float idleLook, shake;
+        /// Seconds since the player last turned the view (mouse, touch).
+        public float IdleLook => idleLook;
 
         public CameraRig(Camera c)
         {
@@ -67,30 +69,50 @@ namespace Khaleej
             float sp = inCar ? car.Speed : 0f, fov;
             bool portrait = Screen.height > Screen.width;
             Vector3 pos, look;
-            // inside a landmark room: keep the camera in the room, below the ceiling, looking at the player
+            // inside a landmark room: close behind the hero straight back along the view, below the ceiling, pulled in where
+            // a wall stands behind him. (It used to be pushed into the room box: in a doorway or by a wall it slid round in
+            // front of the hero, and as the walk follows the view, "forward" walked him straight back out of the room.)
+            // on a stair: a camera riding the stair behind the hero, in the stairwell (the room camera ended up in the walls of
+            // a turning stair and lagged round behind him); the stick reads from where it looks
+            if (!inCar && mode != ViewMode.First && LandmarkFloors.StairCam(dt, out var sc, out var sl))
+            {
+                var cp = Coords.U(sc.x, sc.y, sc.z); var lp = Coords.U(sl.x, sl.y, sl.z);
+                stairK = Mathf.Min(1, stairK + dt * 3);
+                var cur = cam.transform.position; var want = stairK < 1 ? Vector3.Lerp(cur, cp, Mathf.Min(1, dt * 10)) : cp;
+                cam.transform.position = want;
+                cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, Quaternion.LookRotation(lp - want, Vector3.up), Mathf.Min(1, dt * 8));
+                camYaw = Mathf.Atan2(sl.z - sc.z, sl.x - sc.x);
+                cam.nearClipPlane = .05f;
+                fov = 72 + (portrait ? 12 : 0);
+                cam.fieldOfView += (fov - cam.fieldOfView) * Mathf.Min(1, dt * 3);
+                doorK = 1; closeBack = .9f;
+                TooClose(p, tx, tz, ty);
+                return;
+            }
+            if (stairK > 0) cam.nearClipPlane = .3f;
+            stairK = 0;
             var room = inCar ? null : LandmarkInterior.Current;
             if (room != null && mode != ViewMode.First)
             {
-                float back = 2.4f;
-                Vector3 head = Coords.U(tx, ty + 1.25f, tz);
-                pos = RoomCam(room, tx, tz, ty, camYaw, back);
-                // a narrow corridor squeezes the camera onto the hero: turn to the side of the room with the most space
-                if (Flat(pos, head) < 1.5f && idleLook > .6f)
+                pos = ClosePos(dt, tx, tz, ty, 2.4f, room);
+                // standing still in a tight spot (never while walking), turn to where there is room behind
+                if (closeBack < .9f && idleLook > .8f && p != null && !p.moving)
                 {
-                    float best = camYaw, bestD = Flat(pos, head);
+                    float best = camYaw, bestD = closeBack;
                     for (int k = 1; k <= 12; k++) foreach (int s in new[] { 1, -1 })
                         {
-                            float y = camYaw + s * k * Mathf.PI / 12, d = Flat(RoomCam(room, tx, tz, ty, y, back), head);
-                            if (d > bestD + .2f) { bestD = d; best = y; }
+                            float y = camYaw + s * k * Mathf.PI / 12, d = Clear(tx, tz, ty, y, 2.4f);
+                            if (d > bestD + .3f) { bestD = d; best = y; }
                         }
-                    camYaw += Mathf.Clamp(World.AngDiff(best, camYaw), -dt * 3f, dt * 3f);
-                    pos = RoomCam(room, tx, tz, ty, camYaw, back);
+                    camYaw += Mathf.Clamp(World.AngDiff(best, camYaw), -dt * 2f, dt * 2f);
                 }
-                cam.transform.position = pos;
-                cam.transform.rotation = Quaternion.LookRotation(head - pos, Vector3.up);
+                var lookR = Coords.U(tx + Mathf.Cos(camYaw) * 1.5f, ty + 1.35f, tz + Mathf.Sin(camYaw) * 1.5f);
+                cam.transform.position = pos + Shk() * .4f;
+                cam.transform.rotation = Quaternion.LookRotation(lookR - pos, Vector3.up);
                 fov = 72 + (portrait ? 12 : 0);
                 cam.fieldOfView += (fov - cam.fieldOfView) * Mathf.Min(1, dt * 3);
                 shake = Mathf.Max(0, shake - dt * 2.5f);
+                doorK = 1;                       // stepping out into the doorway keeps the close camera (no jump out and back)
                 TooClose(p, tx, tz, ty);
                 return;
             }
@@ -174,6 +196,7 @@ namespace Khaleej
                     if (Swim.Under) { g = Sea.FloorY(cx, cz) + .4f; cy = Mathf.Min(cy, wy - .45f); }
                     else g = Mathf.Max(g, wy + .45f);
                 }
+                else if (inCar && Sea.Ready && World.TAt(cx, cz) == World.SEA && World.ElevAt(cx, cz) <= .3f) g = Mathf.Max(g, Sea.WaterY(cx, cz) + .5f);   // a car in the sea: the camera stays above the water
                 if (cy < g) cy = g;
                 pos = Coords.U(cx, cy, cz);
                 look = Coords.U(tx, ty + ht + .6f, tz);
@@ -186,47 +209,72 @@ namespace Khaleej
             if (!inCar && mode != ViewMode.First) TooClose(p, tx, tz, ty);
         }
 
-        float doorK; Vector3 doorDir;
+        float doorK, closeBack = 1.8f, stairK; Vector3 doorDir; bool wasGate;
         bool Doorway(float dt, PlayerController p, float tx, float tz, float ty, bool portrait)
         {
             var w = Coords.U(tx, ty + 1f, tz);
-            LandmarkInterior room = null;
-            if (LandmarkDoors.NearestOpenDoor(w, 2.2f, out var mid)) room = LandmarkInterior.Near(w, 1.8f);
-            if (room != null)
-            {
-                var c = room.WorldBounds().center;
-                float gx = c.x * Coords.SX - mid.x * Coords.SX, gz = c.z * Coords.SZ - mid.z * Coords.SZ, l = Mathf.Sqrt(gx * gx + gz * gz);
-                if (l < .01f) room = null;
-                else
-                {
-                    gx /= l; gz /= l;
-                    // only on the way in: the hero heading into the room (walking out keeps the normal camera)
-                    if (Mathf.Cos(p.a) * gx + Mathf.Sin(p.a) * gz < .2f && doorK <= 0) room = null; else doorDir = new Vector3(gx, 0, gz);
-                }
-            }
+            // at an open room door, either way through it: close behind the hero along the view, at head height, so you see
+            // through the doorway. The view stays yours: it used to swing round to face into the room and stay there, so
+            // turning back out walked you back in.
+            bool door = LandmarkDoors.NearestOpenDoor(w, 2.2f, out _) && LandmarkInterior.Near(w, 1.8f) != null;
             // a fort gate: a deep passage through solid wall, so the chase camera would sit inside the stone.
             // Either way through it, the camera drops in close behind the hero, along the passage.
             bool gate = false;
-            if (room == null && LandmarkDoors.NearestOpenGate(w, 5f, out var gmid, out var inward))
+            if (!door && LandmarkDoors.NearestOpenGate(w, 5f, out var gmid, out var inward))
             {
                 float s = Mathf.Cos(p.a) * inward.x + Mathf.Sin(p.a) * inward.y;
-                if (Mathf.Abs(s) > .35f || doorK > 0) { var dir = s >= 0 ? inward : -inward; if (Mathf.Abs(s) > .35f) doorDir = new Vector3(dir.x, 0, dir.y); gate = true; }
+                if (Mathf.Abs(s) > .35f || wasGate) { var dir = s >= 0 ? inward : -inward; if (Mathf.Abs(s) > .35f) doorDir = new Vector3(dir.x, 0, dir.y); gate = true; }
             }
-            doorK = Mathf.MoveTowards(doorK, room != null || gate ? 1 : 0, dt * 3.5f);
-            if (doorK <= 0) return false;
-            float yaw = Mathf.Atan2(doorDir.z, doorDir.x);
-            if (idleLook > .6f || room != null || gate) camYaw += World.AngDiff(yaw, camYaw) * Mathf.Min(1, dt * 6 * doorK);
+            wasGate = gate && doorK > 0;      // a gate keeps its camera while you are in it (not because a room's camera was on)
+            doorK = Mathf.MoveTowards(doorK, door || gate ? 1 : 0, dt * 3.5f);
+            if (doorK <= 0) { closeBack = 1.8f; return false; }
             float e = doorK * doorK * (3 - 2 * doorK);
-            // blend from the usual chase position to 1.8 m behind the hero at head height
+            // blend from the usual chase position to the close one
             float back0 = 5.2f, cx0 = tx - Mathf.Cos(camYaw) * back0 * Mathf.Cos(camPitch), cz0 = tz - Mathf.Sin(camYaw) * back0 * Mathf.Cos(camPitch), cy0 = ty + 1.5f + back0 * Mathf.Sin(camPitch) + 1.2f;
-            float cx1 = tx - doorDir.x * 1.8f, cz1 = tz - doorDir.z * 1.8f, cy1 = ty + 1.7f;
-            var pos = Vector3.Lerp(Coords.U(cx0, cy0, cz0), Coords.U(cx1, cy1, cz1), e);
-            var look = Vector3.Lerp(Coords.U(tx, ty + 2.1f, tz), Coords.U(tx + doorDir.x * 2.5f, ty + 1.3f, tz + doorDir.z * 2.5f), e);
+            Vector3 p1, look1;
+            if (gate)
+            {
+                float yaw = Atan2Dir(doorDir);
+                camYaw += World.AngDiff(yaw, camYaw) * Mathf.Min(1, dt * 6 * doorK);
+                p1 = Coords.U(tx - doorDir.x * 1.8f, ty + 1.7f, tz - doorDir.z * 1.8f);
+                look1 = Coords.U(tx + doorDir.x * 2.5f, ty + 1.3f, tz + doorDir.z * 2.5f);
+            }
+            else
+            {
+                p1 = ClosePos(dt, tx, tz, ty, 1.8f, null);
+                look1 = Coords.U(tx + Mathf.Cos(camYaw) * 1.5f, ty + 1.35f, tz + Mathf.Sin(camYaw) * 1.5f);
+            }
+            var pos = Vector3.Lerp(Coords.U(cx0, cy0, cz0), p1, e);
+            var look = Vector3.Lerp(Coords.U(tx, ty + 2.1f, tz), look1, e);
             cam.transform.position = pos + Shk(); cam.transform.rotation = Quaternion.LookRotation(look - pos, Vector3.up);
             cam.fieldOfView += ((70 + (portrait ? 12 : 0)) - cam.fieldOfView) * Mathf.Min(1, dt * 3);
             shake = Mathf.Max(0, shake - dt * 2.5f);
             TooClose(p, tx, tz, ty);
             return true;
+        }
+        static float Atan2Dir(Vector3 d) => Mathf.Atan2(d.z, d.x);
+
+        /// Close behind the hero (game tx, tz, feet ty) straight back along the view, `want` metres at most, pulled in at once
+        /// where a wall stands behind him and eased back out; under the room's ceiling.
+        Vector3 ClosePos(float dt, float tx, float tz, float ty, float want, LandmarkInterior room)
+        {
+            float clear = Clear(tx, tz, ty, camYaw, want);
+            closeBack = clear < closeBack ? clear : Mathf.MoveTowards(closeBack, clear, dt * 3);
+            float top = room != null ? room.WorldBounds().max.y - .2f : ty + 2.4f;
+            return Coords.U(tx - Mathf.Cos(camYaw) * closeBack, Mathf.Min(ty + 1.75f, top), tz - Mathf.Sin(camYaw) * closeBack);
+        }
+        /// How far back from the hero along heading `yaw` before a wall drawn in the model or a room wall (at least 0.3 m).
+        static float Clear(float tx, float tz, float ty, float yaw, float want)
+        {
+            float fx = -Mathf.Cos(yaw), fz = -Mathf.Sin(yaw);
+            for (float d = .3f; d <= want + .01f; d += .15f)
+            {
+                float x = tx + fx * d, z = tz + fz * d;
+                if (Solid.Blocked(x, z, .2f, ty)) return Mathf.Max(.3f, d - .3f);
+                float lx = x, lz = z; LandmarkWalls.Collide(ref lx, ref lz, ty, .2f);
+                if (Mathf.Abs(lx - x) + Mathf.Abs(lz - z) > .01f) return Mathf.Max(.3f, d - .3f);
+            }
+            return want;
         }
 
         Vector3 RoomCam(LandmarkInterior room, float tx, float tz, float ty, float yaw, float back) =>

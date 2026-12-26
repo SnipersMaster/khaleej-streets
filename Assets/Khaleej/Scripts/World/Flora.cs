@@ -38,7 +38,7 @@ namespace Khaleej
         }
         /// Flora draws without renderers: keep its materials out of Mats.PurgeUnused.
         public static void AddUsed(HashSet<Material> used) { if (kinds == null) return; foreach (var k in kinds) foreach (var p in k.parts) if (p.mat) used.Add(p.mat); }
-        static float RadiusOf(string k) => k == "neem" ? .45f : k == "ghaf" ? .35f : k == "island" ? .3f : k == "boulder" ? .6f : k == "cliff" ? 5f : k == "tanker" ? 8f : k == "patrolboat" ? 4f : k == "container2" ? 1.4f : k == "forklift" ? .8f : k == "towercrane" ? 1.2f : .32f;
+        static float RadiusOf(string k) => k == "neem" ? .45f : k == "ghaf" ? .35f : k == "island" ? .3f : k == "boulder" ? .6f : k == "cliff" ? 5f : k == "tanker" ? 8f : k == "patrolboat" ? 4f : k.StartsWith("container") ? 1.4f : k == "forklift" ? .8f : k == "towercrane" ? 1.2f : .32f;
         /// how far a model reaches from its origin (cell culling box): ships are long
         static float ExtOf(string k) => k == "tanker" ? 75f : k == "patrolboat" ? 32f : k == "cliff" ? 14f : k == "towercrane" ? 40f : 6f;
 
@@ -75,15 +75,34 @@ namespace Khaleej
             var ta = Resources.Load<TextAsset>("Data/flora");
             if (ta == null || !(MiniJson.Parse(ta.text) is Dictionary<string, object> d)) { failed = true; return; }
             var ks = (List<object>)d["k"]; var p = (List<object>)d["p"];
-            kinds = new Kind[ks.Count]; for (int i = 0; i < ks.Count; i++) kinds[i] = Load((string)ks[i]);
+            var ids = new List<string>(); foreach (var o in ks) ids.Add((string)o);
+            // the port yards' container stacks: liveries and heights (1 to 4 high). The data's plain "container2" spots get one
+            // of four picked per spot; the stacks taken out of the Mutrah port model are listed by height (container2_b..f).
+            int c2 = ids.IndexOf("container2"); int[] cvar = null;
+            if (c2 >= 0)
+            {
+                foreach (var v in new[] { "container2_b", "container2_c", "container2_d", "container2_e", "container2_f" }) if (!ids.Contains(v)) ids.Add(v);
+                cvar = new[] { c2, ids.IndexOf("container2_b"), ids.IndexOf("container2_c"), ids.IndexOf("container2_d") };
+            }
+            kinds = new Kind[ids.Count]; for (int i = 0; i < ids.Count; i++) kinds[i] = Load(ids[i]);
+            for (int i = 0; cvar != null && i < cvar.Length; i++) if (kinds[cvar[i]].parts.Length == 0) cvar[i] = c2;
             int skipped = 0;
             for (int i = 0; i + 4 < p.Count; i += 5)
             {
                 int k = (int)(double)p[i]; float x = (float)(double)p[i + 1], z = (float)(double)p[i + 2], a = (float)(double)p[i + 3], s = (float)(double)p[i + 4];
                 if (k < 0 || k >= kinds.Length) continue;
+                bool listed = k != c2 && kinds[k].id.StartsWith("container");   // the stacks taken out of the port model: placed as they stood
+                if (cvar != null && k == c2) k = cvar[(int)(((uint)Mathf.RoundToInt(x * 10f) * 73856093u ^ (uint)Mathf.RoundToInt(z * 10f) * 19349663u) % 4u)];
                 float r = kinds[k].r * Mathf.Max(.6f, s);
-                if (World.PointBlocked(x, z, r) || Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || Activities.Reserved(x, z) || StreetFurniture.OnStation(x, z)) { skipped++; continue; }
-                World.AddCircle(x, z, r);
+                bool box = kinds[k].id.StartsWith("container");
+                if (!listed && (World.PointBlocked(x, z, r) || Activities.DuneH(x, z) > 0 || Relief.Steep(x, z) || Activities.Reserved(x, z) || StreetFurniture.OnStation(x, z))) { skipped++; continue; }
+                if (box)
+                {
+                    // a 6 m box: block its whole length, not just a circle round its middle
+                    var ax = Coords.G(Coords.Heading(a) * Vector3.forward).normalized;   // the box lies along its heading
+                    foreach (float t in new[] { -2.15f, -.72f, .72f, 2.15f }) World.AddCircle(x + ax.x * t * s, z + ax.y * t * s, 1.22f * s);
+                }
+                else World.AddCircle(x, z, r);
                 int key = Key(x, z);
                 if (!cells.TryGetValue(key, out var c)) cells[key] = c = new Cell();
                 c.raw.Add((k, x, z, a, s)); Count++;

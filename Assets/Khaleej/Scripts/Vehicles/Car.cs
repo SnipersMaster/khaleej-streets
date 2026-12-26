@@ -11,6 +11,7 @@ namespace Khaleej
         public string type;
         public float x, z, a, vx, vz, steerV, roll, ey, epitch, pitch, lfs, bounce, bv;
         public float vy, eroll, sideA, airT, airT0 = 1; public bool Air;   // over hills: vertical speed, side-slope tilt, time off the ground
+        public float yr, rollV, sinkT; public bool inSea, flooded;           // yaw rate (it builds up), body-roll speed; in the sea: time in it, engine drowned
         public float hp = 100, spd, wheelRot, wait;
         public bool dead, boost;
         public Driver drv;
@@ -32,11 +33,13 @@ namespace Khaleej
         public CarDents dents;  // visible crash damage (dents, broken lamps, loose bumpers)
         float hitX, hitZ;       // where the last wall hit was
         public Color? col2;     // second paint (taxi roof and stripe); null = the spec's own
+        public Plates.Plate plate;   // its number plate (the country or emirate it is registered in)
 
         public Car(string type, float x, float z, float a, Color col, Driver drv, Mods mods = null)
         {
             this.type = type; s = GameData.Specs[type]; this.x = x; this.z = z; this.a = a; this.col = col; this.drv = drv; this.mods = mods;
             col2 = Traffic.TaxiRoof(type, x, z);         // a taxi keeps the livery of the city it was licensed in
+            plate = Plates.For(type, x, z, Mathf.FloorToInt(id * 1000003f) ^ Mathf.FloorToInt(x * 7 + z * 13));   // registered here, or now and then next door
             if (mods != null) ModData.Apply(this);
             BuildView();
             ey = World.ElevAt(x, z);
@@ -47,6 +50,8 @@ namespace Khaleej
         {
             view = VehicleFactory.Build(s, col, col2);
             if (mods != null && (mods.AnyVisual)) CarFit.Apply(this); else strobeM = null;
+            Plates.Apply(this);
+            CarFinish.Apply(this);       // road dust and grime, tyre sidewalls, army camouflage
         }
 
         /// Rebuild the model after a respray or new parts (port of rebuildCar).
@@ -77,6 +82,14 @@ namespace Khaleej
             float eng = hp < 40 ? Mathf.Lerp(.55f, 1f, hp / 40f) : 1f, tyre = flat != 0 ? .68f : 1f;
             float max = s.max * (off ? s.off : 1) * (bo ? 1.35f : 1) * eng * tyre;
             if (Air) { thr = 0; hb = false; }                                          // wheels off the ground: nothing to push on
+            // in the sea: once the water is over the sills the tyres no longer bite, the water drags the car to a stop and
+            // the engine drowns (it sucks in water and stops for good)
+            if (inSea)
+            {
+                float depth = Sea.WaterY(x, z) - ey;
+                if (depth > .45f) { thr = 0; hb = false; steer *= .15f; if (!flooded && depth > .55f) Flood(); }
+                float wk = Mathf.Exp(-(depth > .45f ? 1.4f : .5f + depth) * dt); fs *= wk; ls *= wk;
+            }
             // the player's car and cars rolling free drive by real limits (the AI drivers keep their simpler model):
             // the pull fades as the car nears its top speed (power against drag), brakes stop at about 1 g (heavy
             // vehicles 0.6 g), and with your foot off the pedals the car rolls on, slowed by tyres, engine and air
@@ -114,29 +127,63 @@ namespace Khaleej
             if (Air) grip = .05f;                                                       // sliding through the air keeps its way
             else if (sideA != 0) ls += 9.81f * Mathf.Sin(sideA) * dt * (Mathf.Abs(sideA) > .42f ? 1.4f : .5f);   // across a hillside it slides downhill (a lot on a steep face)
             ls *= Mathf.Exp(-grip * dt);
-            steerV += (steer - steerV) * Mathf.Min(1, dt * 7);
+            // turning the wheel takes a moment: quicker at parking speeds, slower and finer at speed; it comes back to the
+            // middle a little faster (the caster pulls it straight)
+            float sRate = sim ? Mathf.Lerp(5f, 2.2f, Mathf.Clamp01(Mathf.Abs(fs) / 30f)) * (steer * steerV <= 0 ? 1.5f : 1f) : 7f;
+            steerV += (steer - steerV) * Mathf.Min(1, dt * sRate);
             float yawRate = (Air ? .1f : 1f) * steerV * s.turn * Mathf.Clamp(fs / 7, -1, 1) * (hb ? 1.5f : 1) * (1 - Mathf.Clamp(Mathf.Abs(fs) / 110, 0, .45f));
-            if (sim && !Air)
+            float vAbs = Mathf.Abs(fs);
+            if (sim && !Air && TwoWheel)
             {
-                // how fast the car can really turn: at walking pace the steering lock (a turning circle of about its own
-                // length), above it the tyres (about 1 g sideways; with the handbrake the rear steps out and it rotates
-                // faster). Asking for more than the tyres give runs the front wide and scrubs off speed.
-                float v = Mathf.Abs(fs), wKin = v / Mathf.Max(3.2f, s.L * .95f), wGrip = mu * 9.81f / Mathf.Max(v, .5f) * (hb ? 1.8f : 1);
-                float want = Mathf.Abs(steerV) * Mathf.Min(wKin, s.turn * 1.2f);
-                yawRate = Mathf.Sign(steerV) * Mathf.Sign(fs) * Mathf.Min(want, wGrip);
-                if (want > wGrip && v > 3) fs -= Mathf.Sign(fs) * Mathf.Min(v, (want - wGrip) * v * .25f * dt);
+                // a two-wheeler turns by leaning: the rider leans it over (counter-steering), and leaned it turns at the rate
+                // that balances gravity, w = g·tan(lean)/v. Full steer asks for 30° of lean at speed (a firm city turn,
+                // about 0.58 g), never more than the tyres hold; the lean builds up over a moment, at most about 60° a
+                // second. At walking pace the handlebar steers instead, and at a stop it rests on the rider's left foot.
+                float kLean = Mathf.SmoothStep(0, 1, (vAbs - 1.5f) / 4.5f);
+                float leanT = vAbs < .7f ? .12f : -steerV * Mathf.Sign(fs) * .52f * kLean + (vAbs < 4 ? Mathf.Sin(Time.time * 3.1f) * .02f : 0);
+                float leanCap = Mathf.Atan(mu * .85f);
+                leanT = Mathf.Clamp(leanT, -leanCap, leanCap);
+                roll += Mathf.Clamp((leanT - roll) * Mathf.Min(1, dt * (vAbs < .7f ? 2.5f : 3.4f)), -1.1f * dt, 1.1f * dt);
+                float wKin = fs * Mathf.Tan(steerV * .6f) / (s.L * .65f);
+                float wLean = vAbs > .5f ? -9.81f * Mathf.Tan(roll) / fs : 0;
+                yawRate = Mathf.Lerp(wKin, wLean, kLean); yr = yawRate;
             }
+            else if (sim && !Air)
+            {
+                // a car: the steering angle (less of it at speed - a driver turns the wheel less, and the steering is
+                // geared for it) turns a car of this wheelbase (bicycle model, a little understeer as the speed rises);
+                // full lock at parking speed is a turning circle of about 10-11 m. The body takes a moment to swing round
+                // (yaw inertia, longer for long vehicles). Asking more than the tyres give runs the front wide and scrubs
+                // off speed; the handbrake lets the rear step out.
+                float wb = Mathf.Clamp(s.L * .6f, Rider ? 1.1f : 2.2f, 7f), dMax = .6f / (1 + (vAbs / 7.5f) * (vAbs / 7.5f)) * (hb ? 1.4f : 1), vch = heavyV ? 17f : 24f;
+                float wWant = vAbs * Mathf.Tan(steerV * dMax) / (wb * (1 + (vAbs / vch) * (vAbs / vch)));
+                float wGrip = mu * 9.81f / Mathf.Max(vAbs, .5f) * (hb ? 1.8f : 1);
+                if (Mathf.Abs(wWant) > wGrip && vAbs > 3) fs -= Mathf.Sign(fs) * Mathf.Min(vAbs, (Mathf.Abs(wWant) - wGrip) * vAbs * .25f * dt);
+                float wT = Mathf.Sign(fs) * Mathf.Clamp(wWant, -wGrip, wGrip);
+                yr += (wT - yr) * Mathf.Min(1, dt / (.1f + .025f * s.L));
+                yawRate = yr;
+            }
+            else yr = yawRate;
             a += yawRate * dt;
             vx = fx * fs - fz * ls; vz = fz * fs + fx * ls;
-            if (TwoWheel)
+            if (TwoWheel && sim && !Air) { }                                           // leaned above, with the turn
+            else if (TwoWheel)
             {
-                // a two-wheeler leans into the turn until gravity balances the cornering force: tan(lean) = v·ω / g, building
-                // up over a moment (counter-steer and the rider shifting weight), capped at 48°; at walking pace it wobbles
-                // a little, and at a stop it rests on the rider's left foot. (Positive roll tips the body to the left.)
-                float target = Mathf.Abs(fs) < .7f ? .12f : Mathf.Clamp(-Mathf.Atan(fs * yawRate / 9.81f), -.7f, .7f) + (Mathf.Abs(fs) < 4 ? Mathf.Sin(Time.time * 3.1f) * .025f : 0);
-                roll += (target - roll) * Mathf.Min(1, dt * (Mathf.Abs(fs) < .7f ? 2.5f : 4.5f));
+                // driven by the game, or in the air: lean to balance the turn it makes, tan(lean) = v·w / g, capped at about
+                // 29°; at walking pace it wobbles a little, and at a stop it rests on the left foot. (Positive roll tips the
+                // body to the left.)
+                float target = Mathf.Abs(fs) < .7f ? .12f : Mathf.Clamp(-Mathf.Atan(fs * yawRate / 9.81f), -.5f, .5f) + (Mathf.Abs(fs) < 4 ? Mathf.Sin(Time.time * 3.1f) * .025f : 0);
+                roll += (target - roll) * Mathf.Min(1, dt * (Mathf.Abs(fs) < .7f ? 2.5f : 3.4f));
             }
-            else roll = Mathf.Clamp(-ls * .03f + (sim ? fs * yawRate * .011f : 0), -.12f, .12f);   // the body leans out of the turn (about 5 degrees at 0.8 g)
+            else
+            {
+                // a car body rolls out of the turn on its springs: about 3° at 0.6 g in a saloon, more in a tall 4x4 or a van,
+                // most in a bus or a lorry; it swings over and settles instead of snapping to the angle
+                float kr = heavyV ? .015f : Mathf.Lerp(.006f, .013f, Mathf.InverseLerp(1.15f, 2.1f, s.H));
+                float rT = Mathf.Clamp(-ls * .02f + (sim ? fs * yawRate * kr : 0), -.13f, .13f);
+                rollV += ((rT - roll) * 60f - rollV * 10f) * dt;
+                roll += rollV * dt;
+            }
             Move(dt);
         }
 
@@ -157,7 +204,9 @@ namespace Khaleej
         {
             Guard("physics");
             float nx = x + vx * dt, nz = z + vz * dt, bump = 0;
-            if (World.TAt(nx, nz) == World.SEA)
+            // the sea: traffic and police keep out of it (they turn back at the edge); the car you drive - or one rolling
+            // free - goes in if you drive it in, and floats, floods and sinks (Sync, SeaFloat)
+            if (World.TAt(nx, nz) == World.SEA && (drv == Driver.Npc || drv == Driver.Cop || World.ElevAt(nx, nz, ey) > .3f && World.ElevAt(nx, nz, ey) > ey + .6f))
             {
                 float sp = Speed;
                 if (World.TAt(nx, z) != World.SEA) { x = nx; vz *= -.2f; }
@@ -201,6 +250,44 @@ namespace Khaleej
         {
             float before = hp; Damage(d);
             if (view != null) CarDents.Hit(this, gx, gz, Mathf.Min(d, Mathf.Max(0, before) + 20));
+        }
+
+        /// How deep the car sits in the sea (game y of the wheels' underside): it floats for a few seconds on the air in
+        /// the cabin, sitting lower as water comes in, then goes down at about half a metre a second to the seabed.
+        /// The first touch of the water throws up a splash sized by the speed or the drop.
+        float SeaFloat(float dt)
+        {
+            float wy = Sea.WaterY(x, z), bed = Sea.FloorY(x, z);
+            if (!inSea)
+            {
+                if (ey > wy + .25f) return Mathf.Max(bed, wy - .5f);                 // still in the air above the water
+                inSea = true; sinkT = 0;
+                float hit = Mathf.Max(Speed * .45f, -vy);
+                float sz = Mathf.Clamp(.9f + hit * .28f, .9f, 3.6f);
+                Fx.Splash(x, wy, z, sz);
+                for (int i = 0; i < 4; i++)
+                {
+                    float sa = a + i * 1.571f, sx = x + Mathf.Cos(sa) * s.L * .35f, sz2 = z + Mathf.Sin(sa) * s.W * .5f;
+                    Fx.Spray(Coords.U(sx, wy + .2f, sz2), Vector3.up * (1.5f + hit * .3f), 8, 1.2f, wy - .02f, .1f);
+                }
+                AudioFx.Note(4, 0, 0, .35f + .03f * hit, .12f + .025f * hit);
+                if (drv == Driver.Player) { GameManager.I.Shake(Mathf.Min(.7f, .15f + hit * .04f)); GameManager.I.Toast("Into the sea!", DeviceProfile.Touch ? "Get out before it sinks" : "Press E to get out and swim"); }
+            }
+            sinkT += dt;
+            bool heavyV = s.heavy == 1 || s.L > 6.5f;
+            float floatFor = heavyV ? 2.5f : 5f;
+            float draft = Mathf.Min(s.H * .6f, .5f + sinkT * .06f) + Mathf.Max(0, sinkT - floatFor) * .55f;
+            float y = Mathf.Max(bed, wy - draft);
+            // air escaping as it goes down
+            if (sinkT > floatFor * .6f && y > bed + .1f && Random.value < dt * 5f) Fx.Bubbles(x + Random.Range(-1f, 1f), Mathf.Min(wy - .1f, y + s.H * .7f), z + Random.Range(-1f, 1f), Random.Range(3, 8), wy, .25f);
+            return y;
+        }
+        /// Sea water in the engine: it stops for good (until a garage rebuilds it).
+        public void Flood()
+        {
+            if (flooded) return;
+            flooded = true; stallT = 1e6f; boost = false;
+            if (drv == Driver.Player) GameManager.I.Toast("The engine has flooded", "It needs a garage now · get out and swim");
         }
 
         public void Damage(float d)
@@ -490,6 +577,9 @@ namespace Khaleej
             }
             // ---- the ground under the wheels: hills, crests and side slopes ----
             float gnd = World.ElevAt(x, z, ey);
+            // the open sea (not a pier, a deck or a causeway): afloat, then flooding, then down on the seabed
+            if (dt > 0 && Sea.Ready && World.TAt(x, z) == World.SEA && gnd <= .3f && Sea.WaterY(x, z) - Sea.FloorY(x, z) > .35f) gnd = SeaFloat(dt);
+            else if (inSea) { inSea = false; sinkT = 0; }
             if (dt <= 0 || ey < gnd - .4f || ey > gnd + 25f) { ey = gnd; vy = 0; Air = false; }      // placed / teleported
             else if (Air)
             {
@@ -512,7 +602,15 @@ namespace Khaleej
             airT0 = Air ? 0 : airT0 + dt;
             {
                 float fx = Mathf.Cos(a), fz = Mathf.Sin(a), hl = Mathf.Max(1.2f, s.L * .42f), hw = Mathf.Max(.5f, s.W * .42f);
-                if (Air)
+                if (inSea && !Air)
+                {
+                    // sinking nose first (the engine is the heavy end), rocking gently; on the seabed it settles a little
+                    float nose = -Mathf.Clamp01((sinkT - 1f) / 4f) * .32f * (ey <= Sea.FloorY(x, z) + .05f ? .45f : 1f);
+                    epitch += (nose - epitch) * Mathf.Min(1, dt * 1.5f);
+                    eroll += (Mathf.Sin(sinkT * .9f) * .045f - eroll) * Mathf.Min(1, dt * 2f);
+                    sideA = 0;
+                }
+                else if (Air)
                 {
                     // in the air the nose follows the flight path, slowly
                     float fs1 = Mathf.Max(3, Mathf.Abs(FwdSpeed));
@@ -533,6 +631,7 @@ namespace Khaleej
             }
             var t = view.root;
             t.position = Coords.U(x, ey + bounce, z);
+            CarFinish.Ground(this, t.position.y);
             // nose up = negative pitch about the car's right axis in Unity
             float fr = flat == 0 ? 0 : ((((flat & 1) != 0 || (flat & 4) != 0) ? .035f : 0) - (((flat & 2) != 0 || (flat & 8) != 0) ? .035f : 0)), fp = flat == 0 ? 0 : (((flat & 3) != 0 ? .02f : 0) - ((flat & 12) != 0 ? .02f : 0));
             t.rotation = Coords.Heading(a) * Quaternion.Euler(-(pitch + epitch - fp) * Mathf.Rad2Deg, 0, -(roll + fr + eroll) * Mathf.Rad2Deg);

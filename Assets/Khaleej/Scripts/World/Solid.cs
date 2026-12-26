@@ -27,7 +27,9 @@ namespace Khaleej
         }
         static string curMesh;
         static readonly List<Set> sets = new List<Set>();
-        static readonly Regex Skip = new Regex(@"_Door_\d|^Gate_|[Dd]oor|_Vol$|[Ww]ater|[Gg]lass_?[Pp]ane|RoofClutter_skip", RegexOptions.Compiled);
+        static readonly Regex Skip = new Regex(@"_Door_\d|^Gate_|[Dd]oor|_Vol$|[Ww]ater|[Gg]lass_?[Pp]ane|RoofClutter_skip|^Interior_(iron|brass|copper|bronze|silver|gold|lamp|lantern|chain)", RegexOptions.Compiled);
+        // (the small metal pieces of the rooms - hanging lamps and their chains, trays, pots - are walked round or past, not
+        // walls: a lamp hung low by a room's door stopped you a step inside it)
         static readonly Regex DoorNode = new Regex(@"_Door_\d|^Gate_", RegexOptions.Compiled);   // hinge nodes only (not "Outdoor", "Waterfront")
         public static int Cells;
 
@@ -137,10 +139,26 @@ namespace Khaleej
             if (!S.cells.TryGetValue(k, out var bd)) bd = new Band { a0 = y0, a1 = y1 };
             else if (y0 <= bd.a1 + .5f && y1 >= bd.a0 - .5f) { bd.a0 = Mathf.Min(bd.a0, y0); bd.a1 = Mathf.Max(bd.a1, y1); }
             else if (!bd.two) { bd.two = true; bd.b0 = y0; bd.b1 = y1; }
-            else { bd.b0 = Mathf.Min(bd.b0, y0); bd.b1 = Mathf.Max(bd.b1, y1); }
+            else if (y0 <= bd.b1 + .5f && y1 >= bd.b0 - .5f) { bd.b0 = Mathf.Min(bd.b0, y0); bd.b1 = Mathf.Max(bd.b1, y1); }
+            else
+            {
+                // a third band apart from both: two of the three become one. (Every third face used to go into the second band,
+                // so a door's plinth below it and the frieze above it made one wall right across the doorway - the door stood
+                // open, the way in was shut.)
+                float p0 = bd.a0, p1 = bd.a1, q0 = bd.b0, q1 = bd.b1, r0 = y0, r1 = y1, t;
+                if (q0 < p0) { t = p0; p0 = q0; q0 = t; t = p1; p1 = q1; q1 = t; }
+                if (r0 < q0) { t = q0; q0 = r0; r0 = t; t = q1; q1 = r1; r1 = t; }
+                if (q0 < p0) { t = p0; p0 = q0; q0 = t; t = p1; p1 = q1; q1 = t; }
+                // keep the lower gap when a person fits through it (a doorway: plinth below, wall and merlons above), else the bigger one
+                float gLow = q0 - p1, gHigh = r0 - q1;
+                if (gLow >= 1.2f || gLow > gHigh) { bd.a0 = p0; bd.a1 = p1; bd.b0 = q0; bd.b1 = Mathf.Max(q1, r1); }
+                else { bd.a0 = p0; bd.a1 = Mathf.Max(p1, q1); bd.b0 = r0; bd.b1 = r1; }
+            }
+            if (bd.two && bd.b0 <= bd.a1 + .5f && bd.b1 >= bd.a0 - .5f) { bd.a0 = Mathf.Min(bd.a0, bd.b0); bd.a1 = Mathf.Max(bd.a1, bd.b1); bd.two = false; }
             S.cells[k] = bd;
 #if UNITY_EDITOR
-            if (!S.who.ContainsKey(k)) S.who[k] = curMesh;
+            if (!S.who.TryGetValue(k, out var wn0)) S.who[k] = curMesh;
+            else if (wn0.Length < 240 && curMesh != null && wn0.IndexOf(curMesh, System.StringComparison.Ordinal) < 0) S.who[k] = wn0 + " | " + curMesh;   // every mesh that made it
 #endif
             float wx = cx * C, wz = cz * C;
             if (wx < S.x0) S.x0 = wx; if (wx + C > S.x1) S.x1 = wx + C; if (wz < S.z0) S.z0 = wz; if (wz + C > S.z1) S.z1 = wz + C;
@@ -242,7 +260,94 @@ namespace Khaleej
                             if (S.who.TryGetValue(Key(cx, cz), out var wn) && sb.ToString().IndexOf(wn) < 0) sb.Append("[" + wn + "] ");
 #endif
                         }
-                if (n > 0) sb.Append($"{S.root.name}: {n} cells, mean offset {mx / n:0.00},{mz / n:0.00}, band {any.a0:0.0}-{any.a1:0.0}; ");
+                if (n > 0) sb.Append($"{S.root.name}: {n} cells, mean offset {mx / n:0.00},{mz / n:0.00}, band {any.a0:0.00}-{any.a1:0.00}" + (any.two ? $" and {any.b0:0.00}-{any.b1:0.00}" : "") + "; ");
+            }
+            return sb.ToString();
+        }
+
+        /// Forget the low wall cells (nothing above `maxTop`) within r of (x, z) read from `root` - street furniture taken
+        /// out of a landmark's doorway.
+        public static void ClearLow(Transform root, float x, float z, float r, float maxTop)
+        {
+            foreach (var S in sets)
+            {
+                if (S.root != root) continue;
+                for (int cz = Mathf.FloorToInt((z - r) / C); cz <= Mathf.FloorToInt((z + r) / C); cz++)
+                    for (int cx = Mathf.FloorToInt((x - r) / C); cx <= Mathf.FloorToInt((x + r) / C); cx++)
+                    {
+                        long k = Key(cx, cz); if (!S.cells.TryGetValue(k, out var b)) continue;
+                        float dx = cx * C + C / 2 - x, dz = cz * C + C / 2 - z; if (dx * dx + dz * dz > r * r) continue;
+                        if ((b.two ? Mathf.Max(b.a1, b.b1) : b.a1) <= maxTop) S.cells.Remove(k);
+                    }
+            }
+        }
+
+        /// Clears the wall cells of a root whose middles lie in a box (game x0..x1, z0..z1) and whose lowest band tops out
+        /// at or below maxTop (a prop taken out of a room); a band above it (a beam) is kept.
+        public static void ClearBox(Transform root, float x0, float z0, float x1, float z1, float maxTop, Undo undo = null)
+        {
+            foreach (var S in sets)
+            {
+                if (S.root != root) continue;
+                for (int cz = Mathf.FloorToInt(z0 / C); cz <= Mathf.FloorToInt(z1 / C); cz++)
+                    for (int cx = Mathf.FloorToInt(x0 / C); cx <= Mathf.FloorToInt(x1 / C); cx++)
+                    {
+                        float mx = cx * C + C / 2, mz = cz * C + C / 2; if (mx < x0 || mx > x1 || mz < z0 || mz > z1) continue;
+                        long k = Key(cx, cz); if (!S.cells.TryGetValue(k, out var b)) continue;
+                        bool aLow = !b.two || b.a0 <= b.b0; float lowTop = aLow ? b.a1 : b.b1;
+                        if (lowTop > maxTop) continue;
+                        undo?.cells.Add((S, k, b.a0, b.a1, b.b0, b.b1, b.two));
+                        if (!b.two) { S.cells.Remove(k); continue; }
+                        if (aLow) { b.a0 = b.b0; b.a1 = b.b1; }
+                        b.two = false; S.cells[k] = b;
+                    }
+            }
+        }
+
+        /// Cells ClearBox took out, to be put back (Restore) when taking them out did not help.
+        public class Undo { internal readonly List<(object set, long key, float a0, float a1, float b0, float b1, bool two)> cells = new List<(object, long, float, float, float, float, bool)>(); }
+        public static void Restore(Undo u)
+        {
+            if (u == null) return;
+            for (int i = u.cells.Count - 1; i >= 0; i--) { var c = u.cells[i]; if (c.set is Set S) S.cells[c.key] = new Band { a0 = c.a0, a1 = c.a1, b0 = c.b0, b1 = c.b1, two = c.two }; }
+            u.cells.Clear();
+        }
+
+        /// The highest top of the lowest wall band, over a root's cells in a box (game x0, z0, x1, z1), counting bands that
+        /// start below y + 1.6 (what a walker standing at y meets); -infinity when there are none.
+        public static float LowTop(Transform root, Vector4 box, float y)
+        {
+            float best = float.NegativeInfinity;
+            foreach (var S in sets)
+            {
+                if (S.root != root) continue;
+                for (int cz = Mathf.FloorToInt(box.y / C); cz <= Mathf.FloorToInt(box.w / C); cz++)
+                    for (int cx = Mathf.FloorToInt(box.x / C); cx <= Mathf.FloorToInt(box.z / C); cx++)
+                    {
+                        if (!S.cells.TryGetValue(Key(cx, cz), out var b)) continue;
+                        float lo = b.a0, hi = b.a1; if (b.two && b.b0 < b.a0) { lo = b.b0; hi = b.b1; }
+                        if (lo <= y + 1.6f) best = Mathf.Max(best, hi);
+                    }
+            }
+            return best;
+        }
+
+        /// Debug: every wall cell within r of (x, z) - its middle, height bands and the mesh that made it.
+        public static string CellsAt(float x, float z, float r)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var S in sets)
+            {
+                if (S.root == null || x < S.x0 - r || x > S.x1 + r || z < S.z0 - r || z > S.z1 + r) continue;
+                for (int cz = Mathf.FloorToInt((z - r) / C); cz <= Mathf.FloorToInt((z + r) / C); cz++)
+                    for (int cx = Mathf.FloorToInt((x - r) / C); cx <= Mathf.FloorToInt((x + r) / C); cx++)
+                        if (S.cells.TryGetValue(Key(cx, cz), out var b))
+                        {
+                            sb.Append($"\n  {cx * C + C / 2:0.00},{cz * C + C / 2:0.00}: {b.a0:0.00}-{b.a1:0.00}" + (b.two ? $" + {b.b0:0.00}-{b.b1:0.00}" : ""));
+#if UNITY_EDITOR
+                            if (S.who.TryGetValue(Key(cx, cz), out var wn)) sb.Append(" [" + wn + "]");
+#endif
+                        }
             }
             return sb.ToString();
         }

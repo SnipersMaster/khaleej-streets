@@ -13,7 +13,59 @@ namespace Khaleej
         static readonly List<Color> C = new List<Color>(); static readonly List<int> I = new List<int>();
         public static int Props, Roofs;
 
-        class Owner : MonoBehaviour { public Mesh m; void OnDestroy() { if (m != null) Object.Destroy(m); } }
+        class Owner : MonoBehaviour
+        {
+            public Mesh m; public readonly List<Prop> props = new List<Prop>();
+            void OnEnable() { live.Add(this); }
+            void OnDestroy() { live.Remove(this); if (m != null) Object.Destroy(m); }
+        }
+        /// A piece of street furniture in a chunk's combined mesh: where it stands, how big, and its triangles.
+        class Prop { public Vector2 p; public float r; public int t0, t1; }
+        static readonly List<Owner> live = new List<Owner>();
+        static readonly List<Prop> building = new List<Prop>();
+        /// The obstacles street furniture added, per chunk (added once, the first time the chunk is built).
+        static readonly Dictionary<int, List<(Vector2 p, float r, World.ShapeRef s)>> streetShapes = new Dictionary<int, List<(Vector2, float, World.ShapeRef)>>();
+
+        /// In front of (or in) one of a landmark's doors: street furniture is not put there. A bench across the doors of the
+        /// Dubai Creek abra stations shut them.
+        static bool InDoorway(DoorOpenings.Opening o, Vector2 p, float rad)
+        {
+            if (o.root == null) return false;
+            var d = p - o.c; float s = Mathf.Abs(Vector2.Dot(d, o.u)), t = Vector2.Dot(d, o.n);
+            return s <= o.hw + 1.0f + rad && t >= o.r0 - 2.6f - rad && t <= o.r1 + 2.6f + rad;
+        }
+        static bool NearDoor(Vector2 p, float rad) { foreach (var o in DoorOpenings.Openings) if (InDoorway(o, p, rad)) return true; return false; }
+
+        /// A landmark's doors are known now: take out any street furniture already standing in them (its look, its
+        /// obstacle and its wall cells), whichever was built first.
+        public static void ClearDoors(Transform inst)
+        {
+            var mine = DoorOpenings.Openings.FindAll(o => o.root == inst);
+            if (mine.Count == 0) return;
+            bool In(Vector2 p, float r) { foreach (var o in mine) if (InDoorway(o, p, r)) return true; return false; }
+            int gone = 0;
+            foreach (var ow in live)
+            {
+                if (ow == null || ow.m == null) continue;
+                List<int> tris = null;
+                foreach (var pr in ow.props)
+                {
+                    if (pr.t1 <= pr.t0 || !In(pr.p, pr.r)) continue;
+                    if (tris == null) { tris = new List<int>(); ow.m.GetTriangles(tris, 0); }
+                    for (int i = pr.t0; i < pr.t1 && i < tris.Count; i++) tris[i] = tris[pr.t0];      // folded flat: gone from view
+                    Solid.ClearLow(ow.transform.parent, pr.p.x, pr.p.y, pr.r + .3f, World.WalkY(pr.p.x, pr.p.y) + 2.4f);
+                    pr.t1 = pr.t0; gone++;
+                }
+                if (tris != null) ow.m.SetTriangles(tris, 0);
+                if (ow.transform.parent != null)
+                    foreach (Transform c in ow.transform.parent)
+                        if (c.name == "elecbox" && In(Coords.G(c.position), .7f)) { var cp = Coords.G(c.position); Solid.ClearLow(ow.transform.parent, cp.x, cp.y, 1f, World.WalkY(cp.x, cp.y) + 1.6f); Object.Destroy(c.gameObject); gone++; }
+            }
+            foreach (var kv in streetShapes)
+                for (int i = kv.Value.Count - 1; i >= 0; i--)
+                    if (In(kv.Value[i].p, kv.Value[i].r)) { World.RemoveShape(kv.Value[i].s); kv.Value.RemoveAt(i); }
+            if (gone > 0) Debug.Log($"[Khaleej] street furniture: {gone} pieces taken out of the doorways of {inst.name}");
+        }
 
         public static void Build(GameObject go)
         {
@@ -48,7 +100,7 @@ namespace Khaleej
                     }
                 }
             }
-            V.Clear(); N.Clear(); C.Clear(); I.Clear();
+            V.Clear(); N.Clear(); C.Clear(); I.Clear(); building.Clear();
             int street = Street(go);
             if (roofs.Count < 20 && V.Count == 0) return;
 
@@ -94,7 +146,7 @@ namespace Khaleej
             cg.transform.position = Vector3.zero; cg.transform.rotation = Quaternion.identity; cg.transform.localScale = Vector3.one;
             cg.AddComponent<MeshFilter>().sharedMesh = mesh;
             var rr = cg.AddComponent<MeshRenderer>(); rr.sharedMaterial = Mat();
-            cg.AddComponent<Owner>().m = mesh;
+            var own = cg.AddComponent<Owner>(); own.m = mesh; own.props.AddRange(building);
             Props += props; Roofs++;
             if (!logged && props > 0) { logged = true; Debug.Log($"[Khaleej] roofs: water tanks, AC units and dishes ({props} in {go.name}, {roofs.Count} m² of roof) and street furniture ({street})"); }
         }
@@ -106,14 +158,18 @@ namespace Khaleej
         {
             var nm = go.name.Split('_'); if (nm.Length < 3 || !int.TryParse(nm[1], out int ccx) || !int.TryParse(nm[2], out int ccz)) return 0;
             int per = World.CHM / World.TS, n = 0;
-            bool first = solidDone.Add(ccx + ccz * 4096);
-            void Round(Vector2 p, float r) { if (first) { World.AddCircle(p.x, p.y, r); Solids++; } }
+            int ck = ccx + ccz * 4096; bool first = solidDone.Add(ck);
+            if (!streetShapes.TryGetValue(ck, out var shapes)) streetShapes[ck] = shapes = new List<(Vector2, float, World.ShapeRef)>();
+            void Round(Vector2 p, float r) { if (first) { var sr = World.AddCircleRef(p.x, p.y, r); if (sr != null) shapes.Add((p, r, sr)); Solids++; } }
             void Rect(Vector2 p, Vector2 along, Vector2 inward, float halfAlong, float halfIn)
             {
                 if (!first) return;
                 float ex = Mathf.Abs(along.x) * halfAlong + Mathf.Abs(inward.x) * halfIn, ez = Mathf.Abs(along.y) * halfAlong + Mathf.Abs(inward.y) * halfIn;
-                World.AddBox(p.x - ex, p.y - ez, p.x + ex, p.y + ez); Solids++;
+                shapes.Add((p, Mathf.Max(ex, ez), World.AddBoxRef(p.x - ex, p.y - ez, p.x + ex, p.y + ez))); Solids++;
             }
+            int t0 = 0;
+            void Begin() { t0 = I.Count; }
+            void End(Vector2 p, float r) { building.Add(new Prop { p = p, r = r, t0 = t0, t1 = I.Count }); }
             if (elecPf == null && !elecTried) { elecTried = true; elecPf = Resources.Load<GameObject>("Props/p_elecbox"); }
             for (int ty = ccz * per; ty < (ccz + 1) * per; ty++)
                 for (int tx = ccx * per; tx < (ccx + 1) * per; tx++)
@@ -131,14 +187,15 @@ namespace Khaleej
                         float yaw = Mathf.Atan2(inward.x * Coords.SX, inward.y * Coords.SZ) * Mathf.Rad2Deg;   // faces away from the road
                         float r = R01(ref h);
                         if (r < .3f)
-                            for (int b = -1; b <= 1; b++) { var p = kerb + along * (b * 3f); Bollard(p.x, World.WalkY(p.x, p.y), p.y); Round(p, .12f); n++; }
-                        else if (r < .42f) { var p = kerb + along * (R01(ref h) * 6f - 3f); Bin(p.x, World.WalkY(p.x, p.y), p.y, yaw); Round(p, .26f); n++; }
-                        else if (r < .52f) { var p = kerb + inward * 1.2f + along * (R01(ref h) * 4f - 2f); Bench(p.x, World.WalkY(p.x, p.y), p.y, yaw + 180f); Rect(p + inward * .02f, along, inward, .9f, .27f); n++; }
-                        else if (r < .6f) { var p = kerb + inward * 1.3f + along * (R01(ref h) * 4f - 2f); Planter(p.x, World.WalkY(p.x, p.y), p.y, yaw, R01(ref h)); Rect(p, along, inward, .6f, .6f); n++; }
+                            for (int b = -1; b <= 1; b++) { var p = kerb + along * (b * 3f); if (NearDoor(p, .12f)) continue; Begin(); Bollard(p.x, World.WalkY(p.x, p.y), p.y); End(p, .12f); Round(p, .12f); n++; }
+                        else if (r < .42f) { var p = kerb + along * (R01(ref h) * 6f - 3f); if (NearDoor(p, .26f)) continue; Begin(); Bin(p.x, World.WalkY(p.x, p.y), p.y, yaw); End(p, .26f); Round(p, .26f); n++; }
+                        else if (r < .52f) { var p = kerb + inward * 1.2f + along * (R01(ref h) * 4f - 2f); if (NearDoor(p, .9f)) continue; Begin(); Bench(p.x, World.WalkY(p.x, p.y), p.y, yaw + 180f); End(p, .9f); Rect(p + inward * .02f, along, inward, .9f, .27f); n++; }
+                        else if (r < .6f) { var p = kerb + inward * 1.3f + along * (R01(ref h) * 4f - 2f); if (NearDoor(p, .85f)) continue; Begin(); Planter(p.x, World.WalkY(p.x, p.y), p.y, yaw, R01(ref h)); End(p, .85f); Rect(p, along, inward, .6f, .6f); n++; }
                         else if (r < .66f && elecPf != null)
                         {
                             // a roadside electricity cabinet, back to the buildings, doors to the road
                             var p = kerb + inward * 2.2f + along * (R01(ref h) * 4f - 2f);
+                            if (NearDoor(p, .7f)) continue;
                             var eg = Object.Instantiate(elecPf, go.transform, false); eg.name = "elecbox";
                             foreach (var c in eg.GetComponentsInChildren<Collider>()) Object.Destroy(c);
                             eg.transform.position = Coords.U(p.x, World.WalkY(p.x, p.y), p.y);

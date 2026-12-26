@@ -12,7 +12,12 @@ namespace Khaleej
     public class MemReport : MonoBehaviour
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Boot() { var g = new GameObject("MemReport") { hideFlags = HideFlags.HideAndDontSave }; DontDestroyOnLoad(g); g.AddComponent<MemReport>(); }
+        static void Boot()
+        {
+            // one only: a hidden, never-saved object outlives Play mode, so every session used to leave one behind
+            foreach (var old in Resources.FindObjectsOfTypeAll<MemReport>()) if (old != null) DestroyImmediate(old.gameObject);
+            var g = new GameObject("MemReport") { hideFlags = HideFlags.HideInHierarchy }; DontDestroyOnLoad(g); g.AddComponent<MemReport>();
+        }
 
         float t; int done;
         void Update()

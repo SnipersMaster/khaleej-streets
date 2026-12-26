@@ -116,6 +116,22 @@ namespace Khaleej
                 planes.Add(P);
             }
         }
+        /// Bench: where airliner i is and which way it flies (Unity), and a line on each (position, height, speed, bank).
+        public bool PlaneAt(int i, out Vector3 pos, out Vector3 fwd)
+        {
+            pos = fwd = Vector3.zero; if (i < 0 || i >= planes.Count || planes[i].m == null) return false;
+            pos = planes[i].m.position; fwd = planes[i].m.forward; return true;
+        }
+        public string PlanesReport()
+        {
+            var sb = new System.Text.StringBuilder(); var T0 = G.Focus;
+            for (int i = 0; i < planes.Count; i++)
+            {
+                var P = planes[i]; if (P.m == null) continue; var g = Coords.G(P.m.position);
+                sb.Append($"#{i} at {g.x:0},{g.y:0} alt {P.m.position.y:0} m, {Rng.Dist(g.x, g.y, T0.x, T0.y):0} m from you, {P.spd * 3.6f:0} km/h, bank {P.bank * Mathf.Rad2Deg:0} deg, {(P.m.gameObject.activeInHierarchy ? "shown" : "hidden")}; ");
+            }
+            return sb.ToString();
+        }
         static bool IsLivery(Material m) { var c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.HasProperty("baseColorFactor") ? m.GetColor("baseColorFactor") : Color.white; return Mathf.Abs(c.r - .54f) < .05f && c.g < .15f; }
         void PlanesTick(float dt, float day, float night)
         {
@@ -126,11 +142,11 @@ namespace Khaleej
                 P.cx += (T0.x - P.cx) * Mathf.Min(1, dt * .02f); P.cz += (T0.y - P.cz) * Mathf.Min(1, dt * .02f);
                 float R = P.R * (1 + .35f * Mathf.Sin(P.ang * 2 + P.wob)); P.ang += P.dir * dt * P.spd / R;
                 float x = P.cx + Mathf.Cos(P.ang) * R, z = P.cz + Mathf.Sin(P.ang) * R * .7f, y = P.alt + Mathf.Sin(P.ang * 1.3f + P.wob) * 12;
-                var np = new Vector3(x, y, z); if (P.last == Vector3.zero) { P.last = np; continue; } float vx = x - P.last.x, vz = z - P.last.z; P.last = np; if (vx * vx + vz * vz < 1e-6f) continue;
+                var np = new Vector3(x, y, z); if (P.last == Vector3.zero) { P.last = np; continue; } float vx = x - P.last.x, vz = z - P.last.z, vy = y - P.last.y; P.last = np; if (vx * vx + vz * vz < 1e-6f) continue;
                 float yaw = Mathf.Atan2(vx, vz);
                 if (P.lastYaw.HasValue && dt > 0) { float dy = Mathf.DeltaAngle(P.lastYaw.Value * Mathf.Rad2Deg, yaw * Mathf.Rad2Deg) * Mathf.Deg2Rad; float want = Mathf.Clamp(-Mathf.Atan(P.spd * dy / dt / 9.8f), -.45f, .45f); P.bank += (want - P.bank) * Mathf.Min(1, dt * 1.5f); }
                 P.lastYaw = yaw;
-                P.m.position = Coords.U(x, y, z); P.m.rotation = Quaternion.LookRotation(Fwd(vx, vz)) * Quaternion.Euler(-.03f * Mathf.Rad2Deg, 0, P.bank * Mathf.Rad2Deg * -Coords.SX);
+                P.m.position = Coords.U(x, y, z); P.m.rotation = Quaternion.LookRotation(Fwd(vx, vz)) * Quaternion.Euler(-(.03f + Mathf.Atan2(vy, Mathf.Sqrt(vx * vx + vz * vz))) * Mathf.Rad2Deg, 0, P.bank * Mathf.Rad2Deg * -Coords.SX);   // the nose follows the climb
                 float t = G.tSec + P.wob, m12 = t % 1.2f; bool st = m12 < .06f || (m12 > .16f && m12 < .22f), bc = t % 1f < .1f;
                 P.strobeL.enabled = P.strobeR.enabled = st; P.beacon.enabled = bc;
                 foreach (var tr in P.tr) { var c = new Color(.75f + .25f * day, .75f + .22f * day, .8f + .2f * day, .28f); tr.sharedMaterial.SetColor("_BaseColor", c); }

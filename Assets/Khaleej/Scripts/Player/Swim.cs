@@ -25,6 +25,9 @@ namespace Khaleej
         const float Pivot = 1.2f;                    // the body turns about a point this far up from the soles (the chest)
         const float StandDepth = 1.25f, SwimDepth = 1.4f;
         static float vx, vy, vz, pitchW = 8, gaspCd, bubbleT, strokeCd, rippleT, hurtSay, lowSay, wadeT;
+        static bool spaceDive; static int hints;
+        /// In a car that has gone under the water (the breath bar shows, the air runs out).
+        public static bool CarUnder;
         static GameManager G => GameManager.I;
 
         // ---------------------------------------------------------------- in and out
@@ -34,6 +37,7 @@ namespace Khaleej
             if (Active || !Sea.Ready || Climb.Active || life.hp <= 0 || !Sea.WaterAt(p.x, p.z)) return;
             float wy = Sea.WaterY(p.x, p.z), bed = Sea.FloorY(p.x, p.z), feet = p.ey + p.AirY;
             if (wy - bed < SwimDepth || feet > wy - .25f) return;
+            if (LandmarkFloors.At(p.x, p.z, feet + .3f) >= wy - .3f) return;      // a landmark's floor over the sea (a museum, a floating mosque): you stand on it
             // the walking code falls at 24 m/s² (snappy jumps), so the same drop hits the water ~1.56x faster than a real fall:
             // scale back to a real entry speed so the plunge depth and the splash match the height jumped from
             Enter(p, Mathf.Max(0, -p.AirV) * .64f);
@@ -59,6 +63,12 @@ namespace Khaleej
             AudioFx.Note(4, 0, 0, .25f + .2f * s, .1f + .07f * s); AudioFx.Note(0, 160, 60, .2f, .05f + .05f * s);
             if (impact > 2.5f && G != null) G.Shake(Mathf.Min(.6f, impact * .05f));
             EnsureBar();
+            if (hints < 2 && G != null)
+            {
+                hints++;
+                G.Toast("Swimming", DeviceProfile.Touch ? "Hold Sprint to swim faster · Jump dives (at a wall: climb out) · under water Jump goes up, Kneel down"
+                                                        : "Shift: swim faster · Space: dive, hold it to go deeper (at a wall: climb out) · under water: Space up, X or Ctrl down");
+            }
 #if UNITY_EDITOR
             Debug.Log($"[Khaleej] swim: in the water at {p.x:0.0},{p.z:0.0} ({(plunge ? "plunged in" : impact > 1 ? "jumped in" : "waded in")}, {wy - bed:0.0} m deep, impact {impact:0.0} m/s)");
 #endif
@@ -85,7 +95,15 @@ namespace Khaleej
             return kit;
         }
         /// In the water at (x,z) with the feet at y: swimming, or wading below the still-water line.
-        public static bool Wet(float x, float z, float feetY) => Active || (Sea.Ready && World.TAt(x, z) == World.SEA && World.ElevAt(x, z) <= .3f && feetY < Sea.Surf + .05f);
+        /// A jump or a wave lifts you clear of the water for a moment without taking you out of the sea, so the swim
+        /// things stay on until you are out on dry ground (or a pier or deck) - no changing back mid-jump.
+        static float wetAt = -99;
+        public static bool Wet(float x, float z, float feetY)
+        {
+            bool sea = Sea.Ready && World.TAt(x, z) == World.SEA && World.ElevAt(x, z) <= .3f;
+            if (Active || (sea && feetY < Sea.Surf + .05f)) { wetAt = Time.time; return true; }
+            return sea && Time.time - wetAt < 6f;
+        }
 
         /// How much the water holds back someone wading (1 = dry), and whether it is too deep to run.
         public static float WadeK(float x, float z, float feetY, out bool noRun)
@@ -112,6 +130,9 @@ namespace Khaleej
         {
             if (!Sea.WaterAt(p.x, p.z)) { Exit(p, "left the water"); return; }
             float wy = Sea.WaterY(p.x, p.z), bed = Sea.FloorY(p.x, p.z);
+            // under a landmark room built over the sea (you got there before it had loaded): up onto its floor
+            float lf = LandmarkFloors.At(p.x, p.z, wy + 3f);
+            if (lf >= wy - .3f && lf > BodyY) { Exit(p, "onto the floor of a building over the sea"); p.ey = lf; p.AirY = 0; return; }
             Vector2 mv = GameInput.Move; float m = Mathf.Min(1, mv.magnitude), benchUp = 0;
             if (Bench.SwimT > 0) { Bench.SwimT -= dt; mv = new Vector2(Bench.SwimSide, Bench.SwimFwd); m = Mathf.Min(1, mv.magnitude); benchUp = Bench.SwimUp; }
             Fast = (GameInput.Held(Btn.Sprint) || GameInput.Joystick.magnitude > .92f) && life.hp > 15;
@@ -150,6 +171,10 @@ namespace Khaleej
                     float feet = wy - .95f; float ea = p.a;
                     foreach (float tryA in new[] { fa, p.a, fa + .5f, fa - .5f })
                     {
+                        // only a real edge: a quay, a beach step, a pier or a deck - out over open sea the map's old sea-level
+                        // ground (0 m, above the water) looked like a ledge, so Space "climbed out" onto nothing
+                        bool OpenSea(float d) { float qx = p.x + Mathf.Cos(tryA) * d, qz = p.z + Mathf.Sin(tryA) * d; return World.TAt(qx, qz) == World.SEA && World.ElevAt(qx, qz, wy + 2.7f) <= .3f; }
+                        if (OpenSea(.7f) && OpenSea(1.3f)) continue;
                         p.a = tryA; p.ey = feet;
                         if (Climb.TryMantle(p, tryA, feet, false))
                         {
@@ -159,7 +184,14 @@ namespace Khaleej
                         }
                     }
                     p.a = ea;
-                    vy = 0; Fx.Splash(p.x, wy, p.z, .25f);           // nothing to climb: a kick and a splash
+                    // nothing to climb: dive (deep enough), or a kick and a splash in the shallows
+                    if (wy - bed > 1.7f)
+                    {
+                        mode = Mode.Under; vy = -2f; pitchW = 125; spaceDive = true;
+                        Fx.Splash(p.x, wy, p.z, .45f); Fx.Bubbles(p.x, wy - .5f, p.z, 8, wy, .3f);
+                        AudioFx.Note(4, 0, 0, .3f, .07f);
+                    }
+                    else { vy = 0; Fx.Splash(p.x, wy, p.z, .25f); }
                 }
                 // shallow enough to stand: back on your feet
                 if (wy - bed < StandDepth && (Pitch < 40 || wy - bed < .9f)) { p.ey = bed; Exit(p, "stood up"); return; }
@@ -172,7 +204,10 @@ namespace Khaleej
                 var fg = Coords.G(f3); float fy = f3.y;
                 Vector3 fwd = new Vector3(fg.x, fy, fg.y); if (fwd.sqrMagnitude < 1e-4f) fwd = new Vector3(Mathf.Cos(p.a), 0, Mathf.Sin(p.a)); fwd.Normalize();
                 Vector3 rgt = new Vector3(-fzc, 0, fxc);
-                float upIn = Mathf.Clamp((GameInput.Held(Btn.Jump) ? 1 : 0) - (downHeld ? 1 : 0) + benchUp, -1, 1);
+                // Space dived you in: keep holding it to go on down; let go, and Space swims you up
+                if (!GameInput.Held(Btn.Jump)) spaceDive = false;
+                bool spaceDown = spaceDive && GameInput.Held(Btn.Jump);
+                float upIn = Mathf.Clamp((GameInput.Held(Btn.Jump) && !spaceDive ? 1 : 0) - (downHeld || spaceDown ? 1 : 0) + benchUp, -1, 1);
                 Vector3 want = (fwd * mv.y + rgt * mv.x) * sp + Vector3.up * upIn * sp * .85f;
                 if (want.magnitude > sp) want = want.normalized * sp;
                 float pulse = .75f + .5f * Mathf.Max(0, Mathf.Sin(StrokeT));
@@ -260,6 +295,36 @@ namespace Khaleej
             if (Random.value < dt * 3) { var hd = HeadPos(p); Fx.Bubbles(hd.x, hd.y, hd.z, 5, Sea.WaterY(p.x, p.z), .1f); }
         }
 
+        /// Sitting in a car that has gone under: hold your breath (the bar shows); out of air, you start to drown - get out
+        /// (E) and swim up.
+        public static void InSunkCar(PlayerController p, Life life, Car c, float dt)
+        {
+            bool under = Sea.Ready && c.ey + c.s.H * .8f < Sea.WaterY(c.x, c.z);
+            CarUnder = under;
+            if (!under) { Breath = Mathf.Min(BreathMax, Breath + BreathMax / 5.5f * dt); return; }
+            EnsureBar();
+            if (lowSay <= 0 && G != null) { lowSay = 10; G.Toast("The car is under water!", DeviceProfile.Touch ? "Get out now and swim up" : "Press E to get out and swim up"); }
+            lowSay -= dt;
+            Breath -= dt * 1.4f;                                          // heart racing in a sinking car
+            if (Breath <= 0)
+            {
+                if (G != null && G.playerCar != null) G.ExitCar(true);
+                CarUnder = false; Drown(p, life, dt);
+            }
+        }
+        /// Out of a car in the sea, into the water: at the surface if it is still afloat, under water beside it if it has
+        /// gone down (swim up!). In the shallows you just stand in it.
+        public static void FromCar(PlayerController p, Car c)
+        {
+            CarUnder = false;
+            if (!Sea.Ready || !Sea.WaterAt(p.x, p.z)) return;
+            float wy = Sea.WaterY(p.x, p.z), bed = Sea.FloorY(p.x, p.z);
+            if (wy - bed < SwimDepth) return;
+            Enter(p, 0);
+            float cabin = c.ey + c.s.H * .55f;
+            if (cabin < wy - .8f) { mode = Mode.Under; BodyY = Mathf.Max(bed + .7f, cabin); vy = .3f; pitchW = 40; Pitch = 40; spaceDive = false; }
+        }
+
         static Vector3 HeadPos(PlayerController p)
         {
             float pr = Pitch * Mathf.Deg2Rad, up = .5f;
@@ -296,7 +361,7 @@ namespace Khaleej
         {
             var g = G; if (g == null) return;
             if (barRt == null) { if (Active) EnsureBar(); if (barRt == null) return; }
-            bool want = Active && (Under || Breath < BreathMax - .05f) && !g.hud.MenuOpen && !g.hud.MapOpen && g.playerCar == null;
+            bool want = ((Active && (Under || Breath < BreathMax - .05f) && g.playerCar == null) || (CarUnder && g.playerCar != null)) && !g.hud.MenuOpen && !g.hud.MapOpen;
             barA = Mathf.MoveTowards(barA, want ? 1 : 0, dt * (want ? 6 : 1.5f));
             if (barA <= 0) { if (barRt.gameObject.activeSelf) barRt.gameObject.SetActive(false); return; }
             if (!barRt.gameObject.activeSelf) barRt.gameObject.SetActive(true);

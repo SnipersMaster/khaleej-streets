@@ -1,6 +1,7 @@
 ﻿// Benchmark: every 2 s a line in Logs/bench.csv (builds: persistentDataPath/bench.csv) with frame times and memory,
 // and F9 starts a tour that drops the hero in every city in turn (25 s each), so streaming is stressed the same way
 // every run. Written to find what froze the whole PC: compare the "reserved" column with the RAM the PC has.
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -14,7 +15,16 @@ namespace Khaleej
 #if UNITY_EDITOR || DEBUG   // the benchmark log grows every 2 s; keep it out of release builds
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 #endif
-        static void Boot() { var g = new GameObject("Bench") { hideFlags = HideFlags.HideAndDontSave }; DontDestroyOnLoad(g); g.AddComponent<Bench>(); }
+        static void Boot()
+        {
+            // one bench only. It used to be created hidden and never-saved, and such an object outlives Play mode: every
+            // session left one behind and they all came back to life in the next (about 36 at once by 25 Dec - each one
+            // logging to bench.csv every 2 s, answering the test keys, holding the game still and printing warnings)
+            foreach (var old in Resources.FindObjectsOfTypeAll<Bench>()) if (old != null) DestroyImmediate(old.gameObject);
+            Time.timeScale = 1;                                                   // a leftover may have held the game still
+            var g = new GameObject("Bench") { hideFlags = HideFlags.HideInHierarchy }; DontDestroyOnLoad(g); g.AddComponent<Bench>();
+        }
+        void OnDestroy() { if (heldStill) Time.timeScale = 1; }
 
         string path; float t, win; int frames; float worst; long lastReserved; int stage = -1; float stageT; float rbT; int benchFuel, benchRoom, benchLm, benchDoor, benchTower, benchAct, benchMut, benchOm, benchLadder, benchWall, benchTod, benchShot;
         bool heroCam; float heroD, heroH, heroS, heroYaw; Car benchFollow;   // benchFollow: a traffic vehicle the hero camera follows (npcride)
@@ -62,13 +72,397 @@ namespace Khaleej
             Debug.Log($"[Khaleej] bench: ui {(dn ? "down" : "up")} at {pos} frame {Time.frameCount} hits {top}");
         }
 
+        // ---------------- room walk test ----------------
+        // For every room of the landmarks: stand in it (are the feet on its floor?); then for every door opening, walk
+        // through it both ways with the stick, the way a player does it (camera turned to where he is going, stick pushed
+        // forward). A try that stops short logs what pushed back - a wall cell read from the model, a world.json shape or
+        // deck, a room-box wall - and takes a screenshot. Logs/roomtest.csv (shots in Logs/roomtest/); roomstop ends it.
+        // roomfilm <landmark> <door #>: one door both ways, a frame every 0.2 s (Logs/roomtest/film_*.png).
+        Coroutine roomCo; bool roomStop; string wtRes, wtNote; float wtSecs, filmEvery; int filmN;
+        static string Q(string v) => "\"" + (v ?? "").Replace("\"", "'") + "\"";
+        static string Safe(string v) => System.Text.RegularExpressions.Regex.Replace(v ?? "", @"[^A-Za-z0-9_-]+", "_");
+        static string RoomAt(List<Transform> vols, Vector2 g, float y)
+        {
+            var w = Coords.U(g.x, y + .5f, g.y);
+            foreach (var v in vols) { if (v == null) continue; var l = v.InverseTransformPoint(w); if (Mathf.Abs(l.x) <= 1.02f && Mathf.Abs(l.z) <= 1.02f && Mathf.Abs(l.y) <= 1.1f) return v.name.Replace("_Vol", ""); }
+            return "outside";
+        }
+        System.Collections.IEnumerator RoomTest(GameManager g, string which, int filmDoor = -1)
+        {
+            roomStop = false; var ci = CultureInfo.InvariantCulture; var p = g.player;
+            string dir = Path.Combine(Application.dataPath, "..", "Logs"), csv = Path.Combine(dir, "roomtest.csv"), shots = Path.Combine(dir, "roomtest");
+            Directory.CreateDirectory(shots);
+            if (!File.Exists(csv)) File.WriteAllText(csv, "when,landmark,room,door,try,result,secs,x,z,ey,floor,gap,note\n");
+            float homeX = p.x, homeZ = p.z, hp0 = g.life.hp, hunger0 = g.life.hunger, energy0 = g.daily.energy;
+            if (g.playerCar != null) g.ExitCar(true);
+            heroCam = false; if (benchCam != null) { Destroy(benchCam.gameObject); benchCam = null; }
+            var lms = new List<LandmarkData>(); var all = GameData.W.landmarks;
+            if (which.StartsWith("@") && int.TryParse(which.Substring(1), out int startAt)) { for (int i = Mathf.Max(0, startAt); i < all.Length; i++) lms.Add(all[i]); }   // @N: from the N-th on
+            else { var want = which.Split('|'); foreach (var L in all) if (which == "all" || System.Array.Exists(want, w => w.Length > 0 && L.n.IndexOf(w.Trim(), System.StringComparison.OrdinalIgnoreCase) >= 0)) lms.Add(L); }   // a|b|c: several
+            Debug.Log($"[Khaleej] roomtest: {lms.Count} landmarks match '{which}'");
+            int nRooms = 0, nSunk = 0, nTry = 0, nFail = 0, nRound = 0;
+            void Row(string lm, string room, int door, string tr, string res, float secs, float floor, string note)
+            {
+                float gap = float.IsNaN(floor) ? float.NaN : floor - p.ey;
+                File.AppendAllText(csv, string.Join(",", System.DateTime.Now.ToString("HH:mm:ss"), Q(lm), Q(room), door.ToString(ci), tr, res, secs.ToString("0.0", ci),
+                    p.x.ToString("0.00", ci), p.z.ToString("0.00", ci), p.ey.ToString("0.00", ci), floor.ToString("0.00", ci), gap.ToString("0.00", ci), Q(note)) + "\n");
+            }
+            int done = 0;
+            foreach (var L in lms)
+            {
+                if (roomStop) break;
+                lastCmdT = Time.unscaledTime; LandmarkFloors.BenchCancel();
+                // every few landmarks, let go of what was unloaded (the run crosses the whole map) and log what stays in use
+                if (++done % 8 == 0)
+                {
+                    long a0 = Profiler.GetTotalAllocatedMemoryLong() >> 20, g0 = Profiler.GetAllocatedMemoryForGraphicsDriver() >> 20;
+                    Mats.PurgeUnused(); yield return Resources.UnloadUnusedAssets(); System.GC.Collect();
+                    Debug.Log($"[Khaleej] roomtest memory: {a0} -> {Profiler.GetTotalAllocatedMemoryLong() >> 20} MB allocated, graphics {g0} -> {Profiler.GetAllocatedMemoryForGraphicsDriver() >> 20} MB, {g.world.LandmarksLoaded} landmarks loaded");
+                }
+                p.x = L.x; p.z = L.z + L.r * .8f; p.AirY = 0;
+                yield return null;
+                var go = g.world.LandmarkObject(L.n);
+                if (go == null) continue;
+                float tw = Time.unscaledTime;
+                while ((Solid.Pending > 0 || g.world.SetupJobs > 0) && Time.unscaledTime - tw < 40) { lastCmdT = Time.unscaledTime; yield return null; }
+                yield return new WaitForSecondsRealtime(.5f);
+                var vols = new List<Transform>();
+                foreach (var t in go.GetComponentsInChildren<Transform>(true))
+                    if (System.Text.RegularExpressions.Regex.IsMatch(t.name, @"_Vol(\.\d+)?$") && t.TransformPoint(0, 1, 0).y - t.TransformPoint(0, -1, 0).y > 1.2f) vols.Add(t);
+                var ops = DoorOpenings.Openings.FindAll(o => o.root != null && o.root.IsChildOf(go.transform) && !o.gate);
+                if (vols.Count == 0 && ops.Count == 0) continue;
+                int lmRooms = 0, lmSunk = 0, lmTry = 0, lmFail = 0, lmRound = 0;
+                // 1. stand in the middle of each room: are the feet on its floor?
+                if (filmDoor < 0)
+                    foreach (var v in vols)
+                    {
+                        if (roomStop || v == null) break;
+                        nRooms++; lmRooms++; lastCmdT = Time.unscaledTime; LandmarkFloors.BenchCancel(); Fit(g);
+                        float fl = LandmarkFloors.RoomFloor(v), fw = v.TransformPoint(0, -1, 0).y, flo = float.IsNaN(fl) ? fw : fl;
+                        var cg = Coords.G(v.position);
+                        p.x = cg.x; p.z = cg.y; p.ey = flo + .02f; p.AirY = 0; GameInput.Joystick = Vector2.zero;
+                        yield return new WaitForSecondsRealtime(.6f);
+                        bool stair = LandmarkFloors.IsStairRoom(v);
+                        float sg = flo - p.ey; bool sunk = sg > .06f && !stair; if (sunk) { nSunk++; lmSunk++; }
+                        Row(L.n, v.name, -1, "stand", sunk ? "sunk" : stair ? "stair room" : sg < -.25f ? "raised" : "ok", .6f, fl, float.IsNaN(fl) ? "no floor found for this room (box bottom " + fw.ToString("0.00", ci) + ")" : stair ? "a stair room: its floor value is the foot of the stair" : "");
+                        if (sunk) ScreenCapture.CaptureScreenshot(Path.Combine(shots, Safe(L.n) + "_" + Safe(v.name) + "_stand.png"));
+                    }
+                // 2. every door opening, through and back
+                for (int di = 0; di < ops.Count; di++)
+                {
+                    if (roomStop) break;
+                    if (filmDoor >= 0 && di != filmDoor) continue;
+                    var o = ops[di]; string leaf = (o.leaf != null ? o.leaf.name : "door " + di) + $" (at {o.c.x:0.00};{o.c.y:0.00}, {2 * o.hw:0.00} m wide, wall {2 * o.hd:0.00} m, jambs {o.r0:0.00} to {o.r1:0.00}, sill {o.y0:0.00})";
+                    // a free spot on each side to start from (not inside a wall or a prop), on the floor there
+                    bool Spot(float side, out Vector2 at, out float y)
+                    {
+                        at = o.c; y = o.y0;
+                        var tries = new[] { (1.3f, 0f), (1.0f, 0f), (1.7f, 0f), (.8f, 0f), (2.2f, 0f), (1.3f, .35f), (1.3f, -.35f), (1.0f, .35f), (1.0f, -.35f), (2.2f, .5f), (2.2f, -.5f), (.6f, 0f), (.45f, 0f), (.6f, .25f), (.6f, -.25f) };   // a small room: just inside
+                        foreach (var (od, lat) in tries)
+                        {
+                            var q = o.c + o.n * side * (o.hd + od) + o.u * lat; float qy = Mathf.Max(World.WalkY(q.x, q.y), LandmarkFloors.At(q.x, q.y, o.y0 + .3f));
+                            if (qy < o.y0 - 1.0f) continue;
+                            if (!DoorClear.Free(q, qy, .5f, false)) continue;      // in a wall or a prop (the doorway's lane does not count), or out on the water (a door onto the sea)
+                            at = q; y = qy; return true;
+                        }
+                        at = o.c + o.n * side * (o.hd + 1.3f); return false;
+                    }
+                    // every free spot on one side, in the order Spot tries them
+                    List<(Vector2 p, float y)> Spots(float side)
+                    {
+                        var got = new List<(Vector2 p, float y)>();
+                        foreach (var (od, lat) in new[] { (1.3f, 0f), (1.0f, 0f), (1.7f, 0f), (.8f, 0f), (2.2f, 0f), (1.3f, .35f), (1.3f, -.35f), (1.0f, .35f), (1.0f, -.35f), (2.2f, .5f), (2.2f, -.5f), (.6f, 0f), (1.7f, .7f), (1.7f, -.7f), (2.6f, 0f), (2.6f, .8f), (2.6f, -.8f), (3.2f, 0f) })
+                        {
+                            var q = o.c + o.n * side * (o.hd + od) + o.u * lat; float qy = Mathf.Max(World.WalkY(q.x, q.y), LandmarkFloors.At(q.x, q.y, o.y0 + .3f));
+                            if (qy < o.y0 - 1.0f || !DoorClear.Free(q, qy, .5f, false)) continue;
+                            got.Add((q, qy));
+                        }
+                        return got;
+                    }
+                    bool okA = Spot(1, out var A, out float ya), okB = Spot(-1, out var B, out float yb);
+                    string ra = RoomAt(vols, A, ya), rb = RoomAt(vols, B, yb), label = ra + " <-> " + rb;
+                    if (!okA || !okB) { Row(L.n, label, di, "walk", "skip", 0, o.y0, leaf + ": no free spot to start from on the " + (!okA ? ra : rb) + " side"); continue; }
+                    string nm = Safe(L.n) + "_d" + di + "_" + Safe(leaf);
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        if (roomStop) break;
+                        Vector2 from = pass == 0 ? A : B, to = pass == 0 ? B : A; float fy = pass == 0 ? ya : yb;
+                        if (filmDoor >= 0) { filmEvery = .2f; filmN = 0; }
+                        yield return WalkTry(g, from, fy, to, Path.Combine(shots, nm + (pass == 0 ? "_ab" : "_ba") + ".png"), filmDoor >= 0 ? Path.Combine(shots, "film_" + di + (pass == 0 ? "_ab_" : "_ba_")) : null);
+                        filmEvery = 0;
+                        if ((wtRes == "stuck" || wtRes == "timeout") && filmDoor < 0)
+                        {
+                            // the straight line is blocked (a table, a bench, a column): walk it again the way a player steers round
+                            string firstNote = wtNote; var way = WayRound(from, fy, to); string alt = "";
+                            if (way == null)
+                            {
+                                // either spot can sit in a pocket (behind a column against the back wall, beside a stair): other free spots on the two sides
+                                var fs = Spots(pass == 0 ? 1 : -1); var ts = Spots(pass == 0 ? -1 : 1);
+                                fs.Insert(0, (from, fy)); ts.Insert(0, (to, pass == 0 ? yb : ya));
+                                for (int fi = 0; fi < Mathf.Min(6, fs.Count) && way == null; fi++)
+                                    for (int ti = 0; ti < Mathf.Min(6, ts.Count) && way == null; ti++)
+                                    {
+                                        if (fi == 0 && ti == 0) continue;
+                                        var w2 = WayRound(fs[fi].p, fs[fi].y, ts[ti].p); if (w2 == null) continue;
+                                        way = w2; from = fs[fi].p; fy = fs[fi].y; to = ts[ti].p;
+                                        alt = "between other spots (" + (fi > 0 ? "the start" : "") + (fi > 0 && ti > 0 ? " and " : "") + (ti > 0 ? "the end" : "") + " first picked sits in a pocket nobody can walk to) ";
+                                    }
+                            }
+                            if (way == null) wtNote = firstNote + "; and no way round (the free spots on the two sides do not join)";
+                            else if (way.Count > 2 || alt.Length > 0)
+                            {
+                                yield return WalkTry(g, from, fy, way[1], null, null);
+                                for (int wi = 2; wi < way.Count && wtRes == "ok"; wi++) yield return WalkTry(g, Vector2.zero, 0, way[wi], null, null, false);
+                                if (wtRes == "ok") { nRound++; lmRound++; wtNote = $"walked {alt}round ({way.Count - 2} turns); the straight line is blocked - {firstNote}"; }
+                                else wtNote = firstNote + $"; the way round ({way.Count - 2} turns) failed too: {wtNote}";
+                            }
+                            else wtNote = firstNote + "; the way is clear on the 25 cm grid - the walk itself stopped";
+                        }
+                        nTry++; lmTry++; if (wtRes != "ok" && wtRes != "climb") { nFail++; lmFail++; }
+                        Row(L.n, pass == 0 ? ra + " -> " + rb : rb + " -> " + ra, di, pass == 0 ? "ab" : "ba", wtRes, wtSecs, o.y0, leaf + (wtNote.Length > 0 ? ": " + wtNote : ""));
+                    }
+                }
+                Debug.Log($"[Khaleej] roomtest: #{System.Array.IndexOf(all, L)} {L.n}: {lmRooms} rooms ({lmSunk} with sunk feet), {ops.Count} doors, walks through them {lmTry - lmFail}/{lmTry} ok{(lmRound > 0 ? $" ({lmRound} of them round a table, bench or column)" : "")}");
+            }
+            GameInput.Joystick = Vector2.zero; LandmarkFloors.BenchCancel(); p.x = homeX; p.z = homeZ; p.AirY = 0; g.life.hp = hp0; g.life.hunger = hunger0; g.daily.energy = energy0;
+            Debug.Log($"[Khaleej] roomtest done: {nRooms} rooms, {nSunk} with sunk feet, door walks {nTry - nFail}/{nTry} ok ({nRound} round furniture) - Logs/roomtest.csv");
+            roomCo = null;
+        }
+
+        /// Walks up and down every stair of the chosen landmarks with the stick, as a player does: a step before the foot, facing
+        /// up it, stick forward until the top (or the tower roof); then down again (from the roof through its hatch) until he
+        /// stands on the floor. Logs/stairtest.csv; filmed when filmStair >= 0 (that stair only).
+        System.Collections.IEnumerator StairTest(GameManager g, string which, int filmStair)
+        {
+            roomStop = false; var ci = CultureInfo.InvariantCulture; var p = g.player;
+            string dir = Path.Combine(Application.dataPath, "..", "Logs"), csv = Path.Combine(dir, "stairtest.csv"), shots = Path.Combine(dir, "stairtest");
+            Directory.CreateDirectory(shots);
+            if (!File.Exists(csv)) File.WriteAllText(csv, "when,landmark,stair,way,result,secs,x,z,ey,note\n");
+            float homeX = p.x, homeZ = p.z;
+            if (g.playerCar != null) g.ExitCar(true);
+            heroCam = false; if (benchCam != null) { Destroy(benchCam.gameObject); benchCam = null; }
+            var lms = new List<LandmarkData>(); var all = GameData.W.landmarks;
+            if (which.StartsWith("@") && int.TryParse(which.Substring(1), out int startAt)) { for (int i = Mathf.Max(0, startAt); i < all.Length; i++) lms.Add(all[i]); }
+            else { var want = which.Split('|'); foreach (var L in all) if (which == "all" || System.Array.Exists(want, w => w.Length > 0 && L.n.IndexOf(w.Trim(), System.StringComparison.OrdinalIgnoreCase) >= 0)) lms.Add(L); }
+            int nUp = 0, okUp = 0, nDown = 0, okDown = 0, done = 0;
+            void Row(string lm, string st, string way, string res, float secs, string note) =>
+                File.AppendAllText(csv, string.Join(",", System.DateTime.Now.ToString("HH:mm:ss"), Q(lm), Q(st), way, res, secs.ToString("0.0", ci), p.x.ToString("0.00", ci), p.z.ToString("0.00", ci), p.ey.ToString("0.00", ci), Q(note)) + "\n");
+            foreach (var L in lms)
+            {
+                if (roomStop) break;
+                lastCmdT = Time.unscaledTime; LandmarkFloors.BenchCancel();
+                if (++done % 8 == 0) { Mats.PurgeUnused(); yield return Resources.UnloadUnusedAssets(); System.GC.Collect(); }
+                p.x = L.x; p.z = L.z + L.r * .8f; p.AirY = 0;
+                yield return null;
+                var go = g.world.LandmarkObject(L.n);
+                if (go == null) continue;
+                float tw = Time.unscaledTime;
+                while ((Solid.Pending > 0 || g.world.SetupJobs > 0) && Time.unscaledTime - tw < 40) { lastCmdT = Time.unscaledTime; yield return null; }
+                yield return new WaitForSecondsRealtime(.5f);
+                var stairs = LandmarkFloors.Stairs(go.transform);
+                if (stairs.Count == 0) continue;
+                int lmOk = 0, lmN = 0;
+                for (int si = 0; si < stairs.Count; si++)
+                {
+                    if (roomStop) break;
+                    if (filmStair >= 0 && si != filmStair) continue;
+                    var st = stairs[si]; string film = filmStair >= 0 ? Path.Combine(shots, "film_" + Safe(L.n) + "_" + si + "_") : null; int fn = 0;
+                    // ---- up ----
+                    var d = new Vector2(st.up.x - st.foot.x, st.up.z - st.foot.z); if (d.sqrMagnitude < 1e-6f) d = new Vector2(1, 0); d.Normalize();
+                    // approach as a player would: in front of the foot when the body fits there, else from the free spot round the
+                    // foot that looks onto the stair best, walking at the foot
+                    var foot2 = new Vector2(st.foot.x, st.foot.z); var sp = foot2 - d * .5f; var face = d;
+                    if (!DoorClear.Free(sp, st.floorY, .36f, false))
+                    {
+                        float bestS = 1e9f;
+                        for (int k = 0; k < 24; k++)
+                            for (float rr = .55f; rr <= .95f; rr += .2f)
+                            {
+                                float an = k * Mathf.PI / 12; var q = foot2 + new Vector2(Mathf.Cos(an), Mathf.Sin(an)) * rr;
+                                if (!DoorClear.Free(q, st.floorY, .36f, false)) continue;
+                                var tf = (foot2 - q).normalized; float sc = rr - Vector2.Dot(tf, d) * .6f;
+                                if (sc < bestS) { bestS = sc; sp = q; face = tf; }
+                            }
+                    }
+                    p.x = sp.x; p.z = sp.y; p.ey = st.floorY; p.AirY = 0; p.a = Mathf.Atan2(face.y, face.x); g.rig.camYaw = p.a;
+                    LandmarkFloors.BenchCancel(); GameInput.Joystick = Vector2.zero;
+                    for (float w0 = Time.unscaledTime; Time.unscaledTime - w0 < .4f;) { g.rig.camYaw = p.a; lastCmdT = Time.unscaledTime; yield return null; }
+                    float t0 = Time.unscaledTime, next = t0; bool started = false; string res = "timeout", note = "";
+                    float limit = st.len / 1.0f + 6f;
+                    while (Time.unscaledTime - t0 < limit)
+                    {
+                        lastCmdT = Time.unscaledTime; Fit(g);
+                        if (film != null && Time.unscaledTime >= next) { next += .3f; ScreenCapture.CaptureScreenshot(film + "up_" + (fn++).ToString("000") + ".png"); }
+                        if (LandmarkFloors.Climbing) started = true;
+                        else if (started)
+                        {
+                            bool top = st.tower ? LandmarkFloors.OnRoof(p.ey) : Mathf.Abs(p.ey - st.stairTop) < .5f;
+                            res = top ? "ok" : "off"; note = top ? (st.tower ? "on the roof" : "at the top") : $"left the stair at {p.ey:0.00} m"; break;
+                        }
+                        else if (Time.unscaledTime - t0 > 3f) { res = "no start"; note = "walking at the foot did not start the climb"; break; }
+                        if (!started) g.rig.camYaw = p.a;
+                        GameInput.Joystick = new Vector2(0, .8f);
+                        yield return null;
+                    }
+                    GameInput.Joystick = Vector2.zero; float upSecs = Time.unscaledTime - t0;
+                    nUp++; lmN++; if (res == "ok") { okUp++; lmOk++; }
+                    Row(L.n, st.name, "up", res, upSecs, note + $" ({st.len:0.0} m of stair, {st.floorY:0.0} to {(st.tower ? st.roofY : st.stairTop):0.0} m)");
+                    if (res != "ok") Debug.Log($"[Khaleej] stairdiag up {res}: hero ({p.x:0.00},{p.z:0.00},{p.ey:0.00}) | " + LandmarkFloors.Diag(st.name));
+                    if (res != "ok") ScreenCapture.CaptureScreenshot(Path.Combine(shots, Safe(L.n) + "_" + si + "_up.png"));
+                    yield return new WaitForSecondsRealtime(.5f);
+                    // ---- down ----
+                    LandmarkFloors.BenchCancel();
+                    if (st.tower)
+                    {
+                        // from the roof: a few steps from the hatch, walking onto it
+                        var hd = new Vector2(st.roofLand.x - st.hatch.x, st.roofLand.z - st.hatch.z); if (hd.sqrMagnitude < 1e-6f) hd = new Vector2(1, 0); hd.Normalize();
+                        p.x = st.hatch.x + hd.x * 1.4f; p.z = st.hatch.z + hd.y * 1.4f; p.ey = st.roofY; p.a = Mathf.Atan2(-hd.y, -hd.x);
+                    }
+                    else
+                    {
+                        // from the top step, as you stand after climbing up (a loft, a roof terrace or a landing beyond it may be
+                        // too small to stand on away from the stair), turning to go down
+                        var dd = new Vector2(st.down.x - st.top.x, st.down.z - st.top.z); if (dd.sqrMagnitude < 1e-6f) dd = new Vector2(1, 0); dd.Normalize();
+                        p.x = st.top.x; p.z = st.top.z; p.ey = st.stairTop; p.a = Mathf.Atan2(dd.y, dd.x);
+                    }
+                    p.AirY = 0; g.rig.camYaw = p.a;
+                    for (float w0 = Time.unscaledTime; Time.unscaledTime - w0 < .4f;) { g.rig.camYaw = p.a; lastCmdT = Time.unscaledTime; yield return null; }
+                    t0 = Time.unscaledTime; next = t0; started = false; res = "timeout"; note = ""; bool usedAct = false;
+                    while (Time.unscaledTime - t0 < limit + 3f)
+                    {
+                        lastCmdT = Time.unscaledTime; Fit(g);
+                        if (film != null && Time.unscaledTime >= next) { next += .3f; ScreenCapture.CaptureScreenshot(film + "down_" + (fn++).ToString("000") + ".png"); }
+                        if (LandmarkFloors.Climbing) started = true;
+                        else if (started)
+                        {
+                            bool floor = Mathf.Abs(p.ey - st.floorY) < .45f, free = DoorClear.Free(new Vector2(p.x, p.z), p.ey, .36f, false);   // room for the body (its collision radius is .35)
+                            res = floor && free ? "ok" : floor ? "wall" : "off"; note = (floor ? (free ? "on the floor" : "stepped off into a wall or prop") : $"left the stair at {p.ey:0.00} m") + (usedAct ? " (went down with the action button)" : ""); break;
+                        }
+                        else if (st.tower && !usedAct && Time.unscaledTime - t0 > 2.2f) { usedAct = LandmarkFloors.HatchAct(g); }     // the action button by the hatch
+                        else if (Time.unscaledTime - t0 > 4f) { res = "no start"; note = st.tower ? "neither walking onto the hatch nor the action button started the way down" : "walking off the top did not start the way down"; break; }
+                        if (!started) g.rig.camYaw = p.a;
+                        GameInput.Joystick = new Vector2(0, .8f);
+                        yield return null;
+                    }
+                    GameInput.Joystick = Vector2.zero;
+                    nDown++; lmN++; if (res == "ok") { okDown++; lmOk++; }
+                    Row(L.n, st.name, "down", res, Time.unscaledTime - t0, note);
+                    if (res != "ok") Debug.Log($"[Khaleej] stairdiag down {res}: hero ({p.x:0.00},{p.z:0.00},{p.ey:0.00}) | " + LandmarkFloors.Diag(st.name));
+                    if (res != "ok") ScreenCapture.CaptureScreenshot(Path.Combine(shots, Safe(L.n) + "_" + si + "_down.png"));
+                    yield return new WaitForSecondsRealtime(.4f);
+                }
+                Debug.Log($"[Khaleej] stairtest: #{System.Array.IndexOf(all, L)} {L.n}: {stairs.Count} stairs, {lmOk}/{lmN} climbs ok");
+            }
+            GameInput.Joystick = Vector2.zero; LandmarkFloors.BenchCancel(); p.x = homeX; p.z = homeZ; p.AirY = 0;
+            Debug.Log($"[Khaleej] stairtest done: up {okUp}/{nUp} ok, down {okDown}/{nDown} ok - Logs/stairtest.csv");
+            roomCo = null;
+        }
+
+        /// One walk with the stick from a to b (the camera kept turned at b); the result in wtRes/wtSecs/wtNote.
+        System.Collections.IEnumerator WalkTry(GameManager g, Vector2 a, float ay, Vector2 b, string shot, string film, bool place = true)
+        {
+            var p = g.player; walkT = 0; GameInput.Joystick = Vector2.zero; LandmarkFloors.BenchCancel();
+            if (place)
+            {
+                p.x = a.x; p.z = a.y; p.ey = ay; p.AirY = 0; p.a = Mathf.Atan2(b.y - a.y, b.x - a.x); g.rig.camYaw = p.a;
+                // settle with the view turned at b (the camera may turn itself in a tight room while you stand)
+                for (float w0 = Time.unscaledTime; Time.unscaledTime - w0 < .45f;) { g.rig.camYaw = Mathf.Atan2(b.y - p.z, b.x - p.x); lastCmdT = Time.unscaledTime; yield return null; }
+            }
+            else a = new Vector2(p.x, p.z);   // the next leg of a way: carry on from where the hero is
+            float t0 = Time.unscaledTime, limit = Vector2.Distance(a, b) / 1.2f + 2.5f, lastT = t0, nextFilm = t0; var last = new Vector2(p.x, p.z);
+            wtRes = "timeout"; wtNote = "";
+            while (true)
+            {
+                lastCmdT = Time.unscaledTime; Fit(g);
+                if (film != null && Time.unscaledTime >= nextFilm) { nextFilm += filmEvery; ScreenCapture.CaptureScreenshot(film + (filmN++).ToString("00") + ".png"); }
+                if (LandmarkFloors.Climbing) { wtRes = "climb"; break; }
+                var pos = new Vector2(p.x, p.z); var to = b - pos; var ab = (b - a).normalized;
+                if (to.magnitude < .45f || (Vector2.Dot(pos - b, ab) > 0 && Mathf.Abs(ab.x * (pos.y - b.y) - ab.y * (pos.x - b.x)) < 1.2f)) { wtRes = "ok"; break; }   // there, or past it
+                // a player keeps steering: now and then let go for a moment so the held walk direction picks up the view again
+                if (Vector2.Angle(new Vector2(Mathf.Cos(p.a), Mathf.Sin(p.a)), to) > 25f && Time.unscaledTime - t0 > .6f && (Time.frameCount % 20) == 0) { GameInput.Joystick = Vector2.zero; g.rig.camYaw = Mathf.Atan2(to.y, to.x); yield return null; continue; }
+                if (Time.unscaledTime - t0 > limit) break;
+                if (Time.unscaledTime - lastT >= 1f) { if ((pos - last).magnitude < .06f) { wtRes = "stuck"; break; } last = pos; lastT = Time.unscaledTime; }
+                g.rig.camYaw = Mathf.Atan2(to.y, to.x); GameInput.Joystick = new Vector2(0, .6f);
+                yield return null;
+            }
+            wtSecs = Time.unscaledTime - t0; GameInput.Joystick = Vector2.zero;
+            if (film != null) { yield return new WaitForSecondsRealtime(.3f); ScreenCapture.CaptureScreenshot(film + (filmN++).ToString("00") + ".png"); }
+            if (wtRes == "climb") { LandmarkFloors.BenchCancel(); yield return null; }
+            else if (wtRes != "ok")
+            {
+                var pos = new Vector2(p.x, p.z); var d = (b - pos).normalized; var cf = Camera.main != null ? Coords.G(Camera.main.transform.forward).normalized : d;
+                wtNote = "ahead: " + Blockers(p.x, p.z, p.ey, d) + (Vector2.Dot(cf, d) < .9f ? "; camera-forward (" + (Mathf.Acos(Mathf.Clamp(Vector2.Dot(cf, d), -1, 1)) * Mathf.Rad2Deg).ToString("0") + " deg off): " + Blockers(p.x, p.z, p.ey, cf) : "")
+                    + $"; stopped {Vector2.Distance(pos, b):0.00} m short, in room {(LandmarkInterior.Current != null ? LandmarkInterior.Current.t.name : "none")}";
+                if (shot != null) { ScreenCapture.CaptureScreenshot(shot); yield return null; yield return null; }
+            }
+        }
+
+        /// A way from a to b round tables, benches and columns, as a player steers it: a search over 25 cm cells where the
+        /// hero fits (the same collision as his walk, door openings passable as in his walk), with steps up of at most
+        /// half a metre. Returns the corners of the way (a first, b last), or null when no way joins them.
+        static List<Vector2> WayRound(Vector2 a, float ay, Vector2 b)
+        {
+            const float C = .25f;
+            float x0 = Mathf.Min(a.x, b.x) - 3.5f, z0 = Mathf.Min(a.y, b.y) - 3.5f;
+            int nx = Mathf.Min(90, Mathf.CeilToInt((Mathf.Max(a.x, b.x) + 3.5f - x0) / C)), nz = Mathf.Min(90, Mathf.CeilToInt((Mathf.Max(a.y, b.y) + 3.5f - z0) / C));
+            int n = nx * nz; var fy = new float[n]; var st = new sbyte[n]; var prev = new int[n];
+            for (int i = 0; i < n; i++) prev[i] = -2;
+            int Idx(Vector2 q) => Mathf.Clamp(Mathf.FloorToInt((q.x - x0) / C), 0, nx - 1) + Mathf.Clamp(Mathf.FloorToInt((q.y - z0) / C), 0, nz - 1) * nx;
+            Vector2 Ctr(int k) => new Vector2(x0 + (k % nx + .5f) * C, z0 + (k / nx + .5f) * C);
+            bool Free(Vector2 c, float y) => DoorClear.Free(c, y);   // the hero's own collision
+            int s0 = Idx(a), e = Idx(b); var q = new Queue<int>(); q.Enqueue(s0); prev[s0] = -1; fy[s0] = ay; st[s0] = 1;
+            while (q.Count > 0 && prev[e] == -2)
+            {
+                int k = q.Dequeue(); int ki = k % nx, kj = k / nx;
+                for (int dj = -1; dj <= 1; dj++)
+                    for (int di = -1; di <= 1; di++)
+                    {
+                        if (di == 0 && dj == 0) continue;
+                        int ni = ki + di, nj = kj + dj; if (ni < 0 || nj < 0 || ni >= nx || nj >= nz) continue;
+                        int m = ni + nj * nx; if (prev[m] != -2 || st[m] == -1) continue;
+                        if (di != 0 && dj != 0 && (st[ki + di + kj * nx] == -1 || st[ki + (kj + dj) * nx] == -1)) continue;   // no cutting a blocked corner
+                        var c = Ctr(m); float y = Mathf.Max(World.ElevAt(c.x, c.y, fy[k]), LandmarkFloors.At(c.x, c.y, fy[k] + LandmarkFloors.Step));
+                        if (y - fy[k] > LandmarkFloors.Step || fy[k] - y > .6f) continue;   // a step too high, or a drop
+                        if (!Free(c, y)) { st[m] = -1; continue; }
+                        st[m] = 1; fy[m] = y; prev[m] = k; q.Enqueue(m);
+                    }
+            }
+            if (prev[e] == -2) return null;
+            var way = new List<Vector2>(); for (int k = e; k >= 0; k = prev[k]) way.Add(Ctr(k));
+            way.Reverse(); way[0] = a; way[way.Count - 1] = b;
+            // pull the string: keep only the corners where the straight line from the last kept point stops being free
+            bool Clear(Vector2 u, Vector2 v) { float L = Vector2.Distance(u, v); for (float t = 0; t <= L; t += .1f) if (st[Idx(Vector2.Lerp(u, v, L > 0 ? t / L : 0))] != 1) return false; return true; }
+            var outW = new List<Vector2> { a }; int last = 0;
+            for (int i = 2; i < way.Count; i++) if (!Clear(way[last], way[i])) { outW.Add(way[i - 1]); last = i - 1; }
+            outW.Add(b);
+            return outW;
+        }
+
+        /// The walks of a long test would tire the hero out (he collapsed and paid the hospital): keep him fit meanwhile.
+        static void Fit(GameManager g) { g.daily.energy = Mathf.Max(g.daily.energy, 60); g.life.hp = Mathf.Max(g.life.hp, 70); g.life.hunger = Mathf.Max(g.life.hunger, 60); g.life.stamina = 100; }
+
+        /// What pushes a walker back a step ahead of (x, z) in direction d (editor bench).
+        static string Blockers(float x, float z, float ey, Vector2 d)
+        {
+            var sb = new StringBuilder(); float px = x + d.x * .2f, pz = z + d.y * .2f; var ci = CultureInfo.InvariantCulture;
+            float ax = px, az = pz, vx = 0, vz = 0; Solid.Collide(ref ax, ref az, ref vx, ref vz, false, .5f, ey);
+            bool solid = Mathf.Abs(ax - px) + Mathf.Abs(az - pz) > .01f;
+            if (solid) sb.Append("model walls ").Append((ax - px).ToString("0.00", ci)).Append(';').Append((az - pz).ToString("0.00", ci)).Append(' ').Append(Solid.Who(px, pz, .35f, ey).Replace(',', ';'));
+            float bx = px, bz = pz; vx = vz = 0; World.CollideB(ref bx, ref bz, ref vx, ref vz, false, .5f, ey);
+            if (!solid && Mathf.Abs(bx - px) + Mathf.Abs(bz - pz) > .01f) sb.Append(" map shape or deck pushes ").Append((bx - px).ToString("0.00", ci)).Append(';').Append((bz - pz).ToString("0.00", ci));
+            float cx = px, cz = pz; LandmarkWalls.Collide(ref cx, ref cz, ey, .25f);
+            if (Mathf.Abs(cx - px) + Mathf.Abs(cz - pz) > .01f) sb.Append(" room-box wall pushes ").Append((cx - px).ToString("0.00", ci)).Append(';').Append((cz - pz).ToString("0.00", ci));
+            if (World.WaterAt(px, pz, World.ElevAt(px, pz, ey), .3f)) sb.Append(" water");
+            return sb.Length > 0 ? sb.ToString().Trim() : "nothing";
+        }
+
         System.Collections.IEnumerator PhoneTest(GameManager g)
         {
             // editor test: open Explore, scroll part way, then check what the pointer would hit and that the list stays put
             g.phone.Open("explore", null);
             yield return new WaitForSecondsRealtime(1.5f);
             UnityEngine.UI.ScrollRect sr = null;
-            foreach (var s in FindObjectsByType<UnityEngine.UI.ScrollRect>(FindObjectsSortMode.None)) if (s.isActiveAndEnabled && s.transform.parent != null && s.transform.parent.name == "content") sr = s;
+            foreach (var s in FindObjectsByType<UnityEngine.UI.ScrollRect>()) if (s.isActiveAndEnabled && s.transform.parent != null && s.transform.parent.name == "content") sr = s;
             if (sr == null) { Debug.Log("[Khaleej] bench: phone test - no scroll list"); yield break; }
             sr.content.anchoredPosition = new Vector2(0, 800);
             var vr = (RectTransform)sr.transform; var wc = new Vector3[4]; vr.GetWorldCorners(wc);
@@ -85,11 +479,12 @@ namespace Khaleej
             for (int k = 0; k < 4; k++)
             {
                 yield return new WaitForSecondsRealtime(1.2f);
-                sr = null; foreach (var s in FindObjectsByType<UnityEngine.UI.ScrollRect>(FindObjectsSortMode.None)) if (s.isActiveAndEnabled && s.transform.parent != null && s.transform.parent.name == "content") sr = s;
+                sr = null; foreach (var s in FindObjectsByType<UnityEngine.UI.ScrollRect>()) if (s.isActiveAndEnabled && s.transform.parent != null && s.transform.parent.name == "content") sr = s;
                 Debug.Log($"[Khaleej] bench: phone test - after {1.2f * (k + 1):0.0} s the list is at {(sr != null ? sr.content.anchoredPosition.y : -1):0}");
             }
         }
 
+        int followPlane = -1; string followMode = "side";
         void Update()
         {
             float dt = Time.unscaledDeltaTime; t += dt; win += dt; frames++; worst = Mathf.Max(worst, dt);
@@ -104,6 +499,15 @@ namespace Khaleej
             else if (!away && heldStill) { heldStill = false; Time.timeScale = 1; }
 #endif
             if (walkT > 0) { walkT -= dt; GameInput.Joystick = walkT > 0 ? walkV : Vector2.zero; }
+            if (followPlane >= 0 && benchCam != null && g != null && g.ambient != null && g.ambient.PlaneAt(followPlane, out var fpPos, out var fpFwd))
+            {
+                // ride along: beside the wing, behind the tail, or from the ground under its track
+                var fr = Vector3.Cross(Vector3.up, fpFwd).normalized; Vector3 cp;
+                if (followMode == "chase") cp = fpPos - fpFwd * 70f + Vector3.up * 12f;
+                else if (followMode == "ground") { cp = fpPos + fr * 300f; cp.y = 3f; }
+                else cp = fpPos + fr * 55f - fpFwd * 25f + Vector3.up * 6f;
+                benchCam.transform.position = cp; benchCam.transform.rotation = Quaternion.LookRotation(fpPos - cp, Vector3.up);
+            }
             if (pressT > 0) { pressT -= dt; if (pressT <= 0) GameInput.TouchRelease(pressB); }
             if (GameInput.KeyDown(KeyCode.F9) && g != null && g.playerCar == null) { stage = 0; stageT = 0; Hop(g); }
 #if UNITY_EDITOR
@@ -262,7 +666,147 @@ namespace Khaleej
                         benchCam.transform.position = Coords.U(vx, vh, vz); benchCam.transform.rotation = Quaternion.Euler(vp, vy, 0);
                         benchShotAt = Time.unscaledTime + 8f; Debug.Log($"[Khaleej] bench: view {txt}");
                     }
+                    else if (txt == "feettest" && g != null && g.peds != null)
+                    {
+                        // feettest: the nearest pedestrian stood astride a kerb near you (pavement one side, road the other),
+                        // the bench camera on his feet; 1.5 s later his feet and hips are logged
+                        Ped best = null; float bd = 1e9f;
+                        foreach (var q in g.peds.list) { if (q.root == null || q.kind == "camel" || q.anim == null || q.down > 0) continue; float d = Rng.Dist(q.x, q.z, g.player.x, g.player.z); if (d < bd) { bd = d; best = q; } }
+                        bool found = false; float kx = 0, kz = 0, ka = 0;
+                        for (float r = 1; r < 80 && !found && best != null; r += 1) for (int k = 0; k < 48 && !found; k++)
+                        {
+                            float an = k * Mathf.PI * 2 / 48, x = g.player.x + Mathf.Cos(an) * r, z = g.player.z + Mathf.Sin(an) * r;
+                            for (int dir = 0; dir < 2 && !found; dir++)
+                            {
+                                float dx = dir == 0 ? .14f : 0, dz = dir == 0 ? 0 : .14f, h1 = World.WalkY(x - dx, z - dz), h2 = World.WalkY(x + dx, z + dz);
+                                if (Mathf.Abs(h1 - h2) > .1f && Mathf.Abs(h1 - h2) < .3f && World.ElevAt(x, z) <= Mathf.Max(h1, h2) + .01f) { found = true; kx = x; kz = z; ka = dir == 0 ? Mathf.PI / 2 : 0; }
+                            }
+                        }
+                        if (best == null || !found) Debug.Log("[Khaleej] bench: feettest - " + (best == null ? "no pedestrian near" : "no kerb within 80 m"));
+                        else
+                        {
+                            best.cop = true; best.moving = false; best.x = kx; best.z = kz; best.a = best.va = ka;
+                            if (benchCam == null)
+                            {
+                                var cgo = new GameObject("BenchCamera"); benchCam = cgo.AddComponent<Camera>(); benchCam.depth = 50; benchCam.farClipPlane = 4000; benchCam.fieldOfView = 50;
+                                var ad = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(benchCam); ad.renderPostProcessing = true;
+                            }
+                            float gy = World.WalkY(kx, kz); var fwd = Coords.Dir(ka); var side = Coords.Dir(ka + Mathf.PI / 2);
+                            var look = Coords.U(kx, gy + .45f, kz); benchCam.transform.position = look + fwd * 2.4f + side * .6f + Vector3.up * .25f;
+                            benchCam.transform.rotation = Quaternion.LookRotation(look - benchCam.transform.position, Vector3.up); benchShotAt = Time.unscaledTime + 8f;
+                            var who = best;
+                            g.Later(1.5f, () =>
+                            {
+                                var fp = who.root != null ? who.root.GetComponent<FootPlant>() : null;
+                                Debug.Log($"[Khaleej] bench: feettest {who.kind} astride the kerb at {kx:0.00},{kz:0.00} (ground {World.WalkY(kx - .14f, kz):0.00} / {World.WalkY(kx + .14f, kz):0.00} / {World.WalkY(kx, kz - .14f):0.00} / {World.WalkY(kx, kz + .14f):0.00}): " +
+                                    (fp == null ? "no foot planting" : $"{(fp.enabled ? "on" : "off")}, feet {fp.LeftOff:+0.00;-0.00} {fp.RightOff:+0.00;-0.00} m, hips lowered {fp.Drop:0.00} m"));
+                            });
+                        }
+                    }
+                    else if (txt == "feet" && g != null && g.peds != null)
+                    {
+                        // feet: the people near the camera whose feet are being set on the ground, and by how much
+                        int n = 0, on = 0, held = 0; float maxOff = 0, maxDrop = 0; var sb = new System.Text.StringBuilder();
+                        foreach (var q in g.peds.list)
+                        {
+                            if (q.root == null) continue; var fp = q.root.GetComponent<FootPlant>(); if (fp == null) continue; n++;
+                            if (!fp.enabled) continue; on++; if (fp.hold) held++;
+                            float o = Mathf.Max(Mathf.Abs(fp.LeftOff), Mathf.Abs(fp.RightOff)); maxOff = Mathf.Max(maxOff, o); maxDrop = Mathf.Max(maxDrop, fp.Drop);
+                            if (o > .03f && sb.Length < 600) sb.Append($"{q.kind}{(q.cop ? " (officer)" : "")} at {q.x:0.0},{q.z:0.0} feet {fp.LeftOff:+0.00;-0.00} {fp.RightOff:+0.00;-0.00} hips -{fp.Drop:0.00}; ");
+                        }
+                        Debug.Log($"[Khaleej] bench: feet {on} of {n} near the camera set on the ground ({held} seated or down), largest foot shift {maxOff:0.00} m, hips lowered up to {maxDrop:0.00} m. {sb}");
+                    }
+                    else if (txt == "planes" && g != null && g.ambient != null) Debug.Log("[Khaleej] bench: planes " + g.ambient.PlanesReport());
+                    else if (txt.StartsWith("viewplane") && g != null && g.ambient != null)
+                    {
+                        // viewplane [i] [side|chase|ground]: the bench camera rides along with airliner i (noview ends it)
+                        var a = txt.Split(' '); followPlane = a.Length > 1 && int.TryParse(a[1], out var fi) ? fi : 0; followMode = a.Length > 2 ? a[2] : "side";
+                        if (benchCam == null)
+                        {
+                            var cgo = new GameObject("BenchCamera"); benchCam = cgo.AddComponent<Camera>(); benchCam.depth = 50; benchCam.farClipPlane = 4000; benchCam.fieldOfView = 50;
+                            var ad = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(benchCam); ad.renderPostProcessing = true;
+                        }
+                        benchCam.gameObject.SetActive(true); benchShotAt = Time.unscaledTime + 8f;
+                        Debug.Log("[Khaleej] bench: viewplane " + followPlane + " " + followMode + " - " + g.ambient.PlanesReport());
+                    }
                     else if (txt == "phonetest" && g != null) StartCoroutine(PhoneTest(g));
+                    else if (txt.StartsWith("roomtest") && g != null)
+                    {
+                        // roomtest <landmark name part | all>: walk every room of those landmarks in and out of each door
+                        if (roomCo != null) StopCoroutine(roomCo);
+                        roomCo = StartCoroutine(RoomTest(g, txt.Length > 9 ? txt.Substring(9).Trim() : "all"));
+                    }
+                    else if (txt == "roomstop") roomStop = true;
+                    else if (txt.StartsWith("stairtest") && g != null)
+                    {
+                        // stairtest <landmark name part | a|b | @N | all>: walk up and down every stair of those landmarks
+                        if (roomCo != null) StopCoroutine(roomCo);
+                        roomCo = StartCoroutine(StairTest(g, txt.Length > 10 ? txt.Substring(10).Trim() : "all", -1));
+                    }
+                    else if (txt == "plates" && g != null)
+                    {
+                        // plates: every plate style drawn to Logs/plates.png, and the plates of the cars around
+                        var pth = Path.Combine(Application.dataPath, "..", "Logs", "plates.png");
+                        var sb2 = new StringBuilder(Plates.Sheet(pth)); var count = new Dictionary<string, int>();
+                        foreach (var c in g.traffic.cars) { if (!c.plate.ok) continue; string k = c.plate.r + (c.plate.k != Plates.Kind.Private ? "/" + c.plate.k : ""); count[k] = (count.TryGetValue(k, out var n) ? n : 0) + 1; }
+                        sb2.Append(" | cars round you by plate:"); foreach (var kv in count) sb2.Append(" ").Append(kv.Key).Append(" ").Append(kv.Value);
+                        sb2.Append($" | {Plates.Drawn} plate textures | here: {Plates.RegionAt(g.Focus.x, g.Focus.y)}");
+                        Debug.Log("[Khaleej] bench: " + sb2);
+                    }
+                    else if (txt.StartsWith("stairpath ") && g != null)
+                    {
+                        // stairpath <landmark> <stair #>: the stair's line point by point
+                        var fa = txt.Substring(10).Trim(); int sp = fa.LastIndexOf(' ');
+                        if (sp > 0 && int.TryParse(fa.Substring(sp + 1), out int fs))
+                        {
+                            var dl = System.Array.Find(GameData.W.landmarks, L => L.n.IndexOf(fa.Substring(0, sp), System.StringComparison.OrdinalIgnoreCase) >= 0);
+                            var dgo = dl != null ? g.world.LandmarkObject(dl.n) : null;
+                            Debug.Log("[Khaleej] bench: stair " + (dgo != null ? LandmarkFloors.PathOf(dgo.transform, fs) : "landmark not loaded"));
+                        }
+                    }
+                    else if (txt.StartsWith("stairfilm ") && g != null)
+                    {
+                        // stairfilm <landmark> <stair #>: one stair up and down, filmed (Logs/stairtest/film_*.png)
+                        var fa = txt.Substring(10).Trim(); int sp = fa.LastIndexOf(' ');
+                        if (sp > 0 && int.TryParse(fa.Substring(sp + 1), out int fs)) { if (roomCo != null) StopCoroutine(roomCo); roomCo = StartCoroutine(StairTest(g, fa.Substring(0, sp), fs)); }
+                    }
+                    else if (txt == "feet" && g != null)
+                    {
+                        // feet: what holds the hero up where he stands
+                        var pp = g.player; float el = World.ElevAt(pp.x, pp.z, pp.ey), lf = LandmarkFloors.At(pp.x, pp.z, pp.ey + .3f);
+                        Debug.Log($"[Khaleej] bench: feet at {pp.x:0.00},{pp.z:0.00}: ey {pp.ey:0.00} air {pp.AirY:0.00}, ground {el:0.00}{(World.TAt(pp.x, pp.z) == World.SEA ? $" (sea tile, water {Sea.WaterY(pp.x, pp.z):0.00}, bed {Sea.FloorY(pp.x, pp.z):0.00})" : "")}, landmark floor {lf:0.00}, swimming {Swim.Active}, in room {(LandmarkInterior.Current != null ? LandmarkInterior.Current.t.name : "none")}");
+                    }
+                    else if (txt.StartsWith("cells ") && g != null)
+                    {
+                        // cells x z [r]: the wall cells read from the models around a spot, and the door opening there
+                        var ca = txt.Substring(6).Split(' '); var ci2 = CultureInfo.InvariantCulture;
+                        float qx = float.Parse(ca[0], ci2), qz = float.Parse(ca[1], ci2), qr = ca.Length > 2 ? float.Parse(ca[2], ci2) : .8f;
+                        float qey = ca.Length > 3 ? float.Parse(ca[3], ci2) : g.player.ey;
+                        var od = DoorOpenings.Near(qx, qz, g.player.ey, 2f);
+                        var rsb = new StringBuilder(); var qw = Coords.U(qx, g.player.ey + 1f, qz);
+                        foreach (var rr in FindObjectsByType<MeshRenderer>())
+                        {
+                            var bb = rr.bounds; if (qw.x < bb.min.x - .3f || qw.x > bb.max.x + .3f || qw.z < bb.min.z - .3f || qw.z > bb.max.z + .3f || bb.min.y > qw.y + 1.5f || bb.max.y < qw.y - 1.5f) continue;
+                            if (bb.size.x > 30 || bb.size.z > 30) continue;
+                            rsb.Append($"\n  mesh {rr.name} ({(rr.enabled ? "drawn" : "hidden")}) {bb.min.x:0.00}..{bb.max.x:0.00} y {bb.min.y:0.00}..{bb.max.y:0.00} z {bb.min.z:0.00}..{bb.max.z:0.00}");
+                        }
+                        Debug.Log($"[Khaleej] bench: cells at {qx:0.00},{qz:0.00} (hero feet {g.player.ey:0.00})" + Solid.CellsAt(qx, qz, qr)
+                            + $"\n  landmark floor {LandmarkFloors.At(qx, qz, qey + .3f):0.00} for feet {qey:0.00}" + World.DebugPush(qx, qz, .5f, qey)
+                            + rsb.ToString() + (od != null ? $"\n  door {(od.leaf != null ? od.leaf.name : "?")}: c {od.c.x:0.00},{od.c.y:0.00} u {od.u.x:0.00},{od.u.y:0.00} n {od.n.x:0.00},{od.n.y:0.00} hw {od.hw:0.00} hd {od.hd:0.00} jambs {od.r0:0.00}..{od.r1:0.00} sill {od.y0:0.00} head {od.y1:0.00}" : "\n  no door near"));
+                    }
+                    else if (txt.StartsWith("doorclear ") && g != null)
+                    {
+                        // doorclear <landmark>: what the door-approach check decides for each room door there (changes nothing)
+                        var dn = txt.Substring(10).Trim(); var dl = System.Array.Find(GameData.W.landmarks, L => L.n.IndexOf(dn, System.StringComparison.OrdinalIgnoreCase) >= 0);
+                        var dgo = dl != null ? g.world.LandmarkObject(dl.n) : null;
+                        Debug.Log($"[Khaleej] bench: door approach check for {(dl != null ? dl.n : dn)}:" + DoorClear.Diagnose(dgo));
+                    }
+                    else if (txt.StartsWith("roomfilm ") && g != null)
+                    {
+                        // roomfilm <landmark> <door #>: walk one door both ways and film it
+                        var fa = txt.Substring(9).Trim(); int sp = fa.LastIndexOf(' ');
+                        if (sp > 0 && int.TryParse(fa.Substring(sp + 1), out int fd)) { if (roomCo != null) StopCoroutine(roomCo); roomCo = StartCoroutine(RoomTest(g, fa.Substring(0, sp), fd)); }
+                    }
                     else if (txt.StartsWith("viewtower") && g != null && WaterTowers.Spots.Count > 0)
                     {
                         // viewtower [i]: look at a city water tower from 45 m away, 12 m up
@@ -307,7 +851,11 @@ namespace Khaleej
                         // tp x z: put the player on foot at a game position
                         var tq = txt.Substring(3).Split(' ');
                         if (tq.Length >= 2 && float.TryParse(tq[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tx) && float.TryParse(tq[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tz))
-                        { if (g.playerCar != null) g.ExitCar(true); g.player.x = tx; g.player.z = tz; Debug.Log("[Khaleej] bench: tp " + tx + "," + tz); }
+                        {
+                            if (g.playerCar != null) g.ExitCar(true); g.player.x = tx; g.player.z = tz;
+                            if (tq.Length >= 3 && float.TryParse(tq[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ty)) { g.player.ey = ty; g.player.AirY = 0; }   // tp x z y: and the feet height
+                            Debug.Log("[Khaleej] bench: tp " + tx + "," + tz);
+                        }
                     }
                     else if (txt.StartsWith("act ") && g != null)
                     {
@@ -368,6 +916,12 @@ namespace Khaleej
                         float a0 = g.rig.camYaw; var tp = g.peds.Make(g.player.x + Mathf.Cos(a0) * dd, g.player.z + Mathf.Sin(a0) * dd, kind); tp.a = a0 + Mathf.PI; tp.idle = 60; tp.keep = true; tp.pickT = 60;
                         Debug.Log($"[Khaleej] bench: target {kind} at {dd} m");
                     }
+                    else if (txt == "pednoanim" && g != null)
+                    {
+                        var sbn = new StringBuilder("peds without clips:");
+                        foreach (var q in g.peds.list) if (q.anim == null && q.kind != "camel") { var mdl = q.holder != null && q.holder.childCount > 0 ? q.holder.GetChild(0).name : "(capsule)"; sbn.Append($" {q.kind}{(q.cop ? "/cop" : "")}:{mdl}"); }
+                        Debug.Log("[Khaleej] bench: " + sbn);
+                    }
                     else if (txt == "pedanim" && g != null)
                     {
                         Ped best = null; float bd = 1e9f; foreach (var q in g.peds.list) { float dq = Rng.Dist(q.x, q.z, g.player.x, g.player.z); if (dq < bd && q.kind != "camel") { bd = dq; best = q; } }
@@ -403,6 +957,8 @@ namespace Khaleej
                     else if (txt == "duck" && g != null) Hide.Ducked = !Hide.Ducked;
                     else if (txt.StartsWith("hitarc ") && g != null) { float an = float.Parse(txt.Substring(7)) * Mathf.Deg2Rad + g.rig.camYaw; HitArcs.From(new Vector2(g.player.x + Mathf.Cos(an) * 10, g.player.z + Mathf.Sin(an) * 10)); }
                     else if (txt == "punch" && g != null) { Brawl.BenchPunch = true; g.Later(.5f, () => Debug.Log("[Khaleej] bench: punch " + Brawl.Last + " hp " + g.life.hp.ToString("0") + " wanted " + g.police.wanted)); }
+                    else if (txt == "lives" && g != null) Debug.Log("[Khaleej] bench: lives " + Routines.Report(g));
+                    else if (txt == "adhan" && g != null) { CitySound.CallAdhan(txt.Length > 6 ? txt.Substring(6) : "Asr"); Debug.Log("[Khaleej] bench: adhan called " + CitySound.Calls + " " + CitySound.Adhan); }
                     else if (txt == "pedstate" && g != null)
                     {
                         Routines.Count(g); int hurt = 0, down = 0, fight = 0, still = 0; foreach (var q in g.peds.list) { if (q.hurt > 0) hurt++; if (q.down > 0) down++; if (q.fight > 0) fight++; if (q.anim == null && q.kind != "camel") still++; }
@@ -427,7 +983,7 @@ namespace Khaleej
                     {
                         // groundmat: which wide, low meshes lie under the hero, with their material and shader
                         var gsb = new StringBuilder($"[Khaleej] bench: ground at {g.player.x:0},{g.player.z:0}:"); var gp = Coords.U(g.player.x, 0, g.player.z);
-                        foreach (var mr in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                        foreach (var mr in Object.FindObjectsByType<MeshRenderer>())
                         {
                             var b = mr.bounds; if (!mr.enabled || gp.x < b.min.x || gp.x > b.max.x || gp.z < b.min.z || gp.z > b.max.z || b.min.y > 2 || b.max.y < -2 || (b.size.x < 20 && b.size.z < 20)) continue;
                             var sm = mr.sharedMaterial; gsb.Append(" | ").Append(mr.name).Append(" [").Append(sm ? sm.name + " / " + sm.shader.name : "none").Append("]");
@@ -445,6 +1001,20 @@ namespace Khaleej
                     {
                         int chasing = 0; foreach (var c in g.traffic.cars) if (c.chase) chasing++;
                         Debug.Log($"[Khaleej] bench: police - wanted {g.police.wanted}, chasing {chasing}, roadblocks {PoliceOps.Roadblocks}, heli has you {PoliceOps.HeliHasYou}, officers out {PoliceOps.OfficersOut}, siren {AudioFx.siren:0.00}, heli sound {AudioFx.heli:0.00}, car speed {(g.playerCar != null ? g.playerCar.Speed * 3.6f : 0):0} km/h at {g.Focus.x:0},{g.Focus.y:0}");
+                    }
+                    else if (txt.StartsWith("viewship ") && g != null && g.ships != null)
+                    {
+                        // viewship <kind> [n]: the bench camera alongside a ship under way (tanker, warship, patrolboat, launch, yacht)
+                        var sa = txt.Substring(9).Trim().Split(' '); int sn = sa.Length > 1 && int.TryParse(sa[1], out var snv) ? snv : 0;
+                        if (g.ships.Find(sa[0], sn, out var sp))
+                        {
+                            float side = sp.z + 1.2f, ox = Mathf.Cos(side) * 55, oz = Mathf.Sin(side) * 55;
+                            g.player.x = sp.x + ox * .5f; g.player.z = sp.y + oz * .5f;      // close enough for the ship to be shown
+                            if (benchCam == null) { var cgo = new GameObject("BenchCamera"); benchCam = cgo.AddComponent<Camera>(); benchCam.depth = 50; benchCam.farClipPlane = 4000; benchCam.fieldOfView = 55; UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(benchCam).renderPostProcessing = true; }
+                            benchCam.transform.position = Coords.U(sp.x + ox, 9, sp.y + oz); benchCam.transform.LookAt(Coords.U(sp.x, 2, sp.y));
+                            benchShotAt = Time.unscaledTime + 8f;
+                        }
+                        Debug.Log($"[Khaleej] bench: ships {g.ships.Kinds()}| {sa[0]} {sn} at {sp.x:0},{sp.y:0} heading {sp.z * Mathf.Rad2Deg:0}");
                     }
                     else if (txt.StartsWith("viewboat") && g != null && SeaLife.Boats > 0)
                     {
@@ -494,7 +1064,7 @@ namespace Khaleej
                     {
                         // every landmark door leaf that is loaded: is its doorway (the closed leaf's middle) free to walk through?
                         int n = 0, bad = 0; var sbd = new System.Text.StringBuilder();
-                        foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                        foreach (var r in FindObjectsByType<MeshRenderer>())
                         {
                             if (!System.Text.RegularExpressions.Regex.IsMatch(r.name, @"_Door_\d|^Gate_") || r.name.Contains("Wicket")) continue;
                             var bb = r.bounds; var gp = Coords.G(bb.center); n++;
@@ -535,8 +1105,8 @@ namespace Khaleej
                         }
                         Debug.Log($"[Khaleej] bench: door test - {n - bad} of {n} doorways free ({DoorOpenings.Stretched} short leaves stretched), blocked: {sbd}");
                     }
-                    else if (txt == "phonepos") { foreach (var s2 in FindObjectsByType<UnityEngine.UI.ScrollRect>(FindObjectsSortMode.None)) if (s2.isActiveAndEnabled) Debug.Log($"[Khaleej] bench: scroll list {s2.name} at {s2.content.anchoredPosition.y:0} (sensitivity {s2.scrollSensitivity}, module {UnityEngine.EventSystems.EventSystem.current?.currentInputModule?.GetType().Name})"); }
-                    else if (txt == "noview") { if (benchCam != null) Destroy(benchCam.gameObject); benchCam = null; heroCam = false; if (benchFollow != null) benchFollow.keep = false; benchFollow = null; RiderPose.DiagCar = null; }
+                    else if (txt == "phonepos") { foreach (var s2 in FindObjectsByType<UnityEngine.UI.ScrollRect>()) if (s2.isActiveAndEnabled) Debug.Log($"[Khaleej] bench: scroll list {s2.name} at {s2.content.anchoredPosition.y:0} (sensitivity {s2.scrollSensitivity}, module {UnityEngine.EventSystems.EventSystem.current?.currentInputModule?.GetType().Name})"); }
+                    else if (txt == "noview") { followPlane = -1; if (benchCam != null) Destroy(benchCam.gameObject); benchCam = null; heroCam = false; if (benchFollow != null) benchFollow.keep = false; benchFollow = null; RiderPose.DiagCar = null; }
                     else if (txt.StartsWith("heroview") && g != null)
                     {
                         // heroview [dist height side yawOff]: a camera that keeps looking at the hero (or his bike) from in front

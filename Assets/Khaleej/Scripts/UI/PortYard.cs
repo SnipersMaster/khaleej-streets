@@ -230,6 +230,14 @@ namespace Khaleej
         Transform Container(Color col, string line)
         {
             var c = new GameObject("container " + line).transform; c.SetParent(root, false);
+            // the modelled box in the line's livery (Resources/Port/ct_<line>.glb), its long side on local z like this one
+            var pf = Resources.Load<GameObject>("Port/ct_" + line.ToLowerInvariant().Replace(' ', '_'));
+            if (pf != null)
+            {
+                var g = Object.Instantiate(pf, c, false);
+                foreach (var cl in g.GetComponentsInChildren<Collider>()) Object.Destroy(cl);
+                return c;
+            }
             var paint = Mats.Surface(col, "metal"); var dark = Mat(Color.Lerp(col, Color.black, .45f)); var steel = Mat(new Color(.55f, .56f, .58f));
             Transform B(Vector3 p, Vector3 s, Material m) { var b = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(b.GetComponent<Collider>()); b.transform.SetParent(c, false); b.transform.localPosition = p; b.transform.localScale = s; b.GetComponent<Renderer>().sharedMaterial = m; return b.transform; }
             B(new Vector3(0, 1.295f, 0), new Vector3(2.44f, 2.59f, 6.06f), paint);

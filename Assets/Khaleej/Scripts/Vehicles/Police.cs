@@ -40,7 +40,8 @@ namespace Khaleej
                 bool near = false, close = false; float sight = new[] { 0, 110, 130, 150, 170, 190 }[wanted];
                 foreach (var c in g.traffic.cars) if (c.chase && !c.dead) { float d = Rng.Dist(c.x, c.z, tg.x, tg.y); if (d < sight) near = true; if (d < 8.5f) close = true; }
                 if (!near && PoliceOps.OfficerNear(g, 70)) near = true;          // officers on foot see you too
-                if (near && Hide.Concealed(g)) near = false;                       // ducked in a car or keeping low: out of sight unless they are close
+                if (near && !close && Hide.Concealed(g)) near = false;             // ducked in a car or keeping low: out of sight unless they are close
+                                                                                    // (a patrol car within 8.5 m still sees you)
                 seen = near;
                 if (!near)
                 {

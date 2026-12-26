@@ -531,7 +531,7 @@ namespace Khaleej
                 Fill(fuelFill, c.fuel, c.fuel > .2f ? new Color(1, .62f, .2f) : (Time.time % .8f < .4f ? new Color(1, .2f, .15f) : new Color(.5f, .1f, .08f)));
                 int lim = g.law != null ? g.law.Limit : 0; limRt.gameObject.SetActive(lim > 0); if (lim > 0) limT.text = lim.ToString();
                 if (lim > 0) { int kmh = Mathf.RoundToInt(Mathf.Abs(c.FwdSpeed) * 3.6f); spd.color = kmh > lim + 20 ? new Color(1, .35f, .3f) : kmh > lim ? new Color(1, .8f, .3f) : Color.white; } else spd.color = Color.white;
-                carName.text = c.s.name + (c.fuel <= 0 ? " · <color=#ff6b5a>EMPTY</color>" : c.flat != 0 ? " · <color=#ffb347>FLAT</color>" : c.stallT > 0 ? " · <color=#ff6b5a>STALLED</color>" : "");
+                carName.text = c.s.name + (c.fuel <= 0 ? " · <color=#ff6b5a>EMPTY</color>" : c.flooded ? " · <color=#5ab4ff>FLOODED</color>" : c.flat != 0 ? " · <color=#ffb347>FLAT</color>" : c.stallT > 0 ? " · <color=#ff6b5a>STALLED</color>" : "");
             }
 
             // buttons and hint (port of hud())

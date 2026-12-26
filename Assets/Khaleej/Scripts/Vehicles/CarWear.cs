@@ -16,6 +16,7 @@ namespace Khaleej
             {
                 if (c.burnT > 0) c.burnT -= dt * .5f;
                 if (Mathf.Abs(c.x - f.x) > 160 || Mathf.Abs(c.z - f.y) > 160) continue;
+                if (c.inSea) { c.burnT = 0; continue; }                 // in the water: no smoke or flames
                 float fx = Mathf.Cos(c.a), fz = Mathf.Sin(c.a), hx = c.x + fx * c.s.L * .36f, hz = c.z + fz * c.s.L * .36f, y = c.ey + c.s.H * .8f;
                 if (c.dead)
                 {

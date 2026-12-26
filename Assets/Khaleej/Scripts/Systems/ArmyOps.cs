@@ -108,6 +108,8 @@ namespace Khaleej
             go.transform.position = Coords.U(x, World.WalkY(x, z) + lift, z);
             go.transform.rotation = Coords.Heading(a) * Quaternion.Euler(0, -Mathf.Atan2(Coords.SX, 0) * Mathf.Rad2Deg, 0);
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            if (path.Contains("humvee") || path.Contains("mil_mbt") || path.Contains("mil_apc") || path.Contains("mil_truck"))
+                CarFinish.Army(go, path.Contains("olive"), go.transform.position.y - lift);
             Parts++; return go;
         }
 

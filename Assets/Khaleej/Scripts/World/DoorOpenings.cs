@@ -23,13 +23,33 @@ namespace Khaleej
             public Vector3 p, n; public Vector2 uv, uv2; public Color c;
             public static V Lerp(V a, V b, float t) => new V { p = Vector3.Lerp(a.p, b.p, t), n = Vector3.Lerp(a.n, b.n, t), uv = Vector2.Lerp(a.uv, b.uv, t), uv2 = Vector2.Lerp(a.uv2, b.uv2, t), c = Color.Lerp(a.c, b.c, t) };
         }
-        class Door { public Transform f; public int thin, wide; public float a0, a1, y0, y1, t0, band = Band; public Bounds world; public float tMin = 1e9f, tMax = -1e9f; public MeshFilter hitMf; public int hitSub = -1; }
+        class Door { public Transform f; public int thin, wide; public float a0, a1, y0, y1, t0, band = Band; public Bounds world; public float tMin = 1e9f, tMax = -1e9f, nMin = 1e9f, nMax = -1e9f; public MeshFilter hitMf; public int hitSub = -1; }
 
         /// Owns the edited mesh copies so they are freed with the landmark.
         public class Owned : MonoBehaviour
         {
             public readonly List<Mesh> meshes = new List<Mesh>();
             void OnDestroy() { foreach (var m in meshes) if (m) Destroy(m); }
+        }
+
+        /// A cut opening, so the hero can be walked through it: the middle of the passage (game x, z), unit vectors along the
+        /// opening and through the wall (game), half its width, half the wall's thickness, the sill and head heights (world y).
+        public class Opening { public Transform root, leaf; public Vector2 c, u, n; public float hw, hd, y0, y1, r0, r1; public bool gate; }   // r0..r1: how far the jambs lining the cut reach along n (from c)
+        public static readonly List<Opening> Openings = new List<Opening>();
+
+        /// The nearest room door opening (not a gate) whose passage comes within `range` metres of game point (x, z), with
+        /// its sill within a storey of `feet`; null if none.
+        public static Opening Near(float x, float z, float feet, float range)
+        {
+            Opening best = null; float bd = range;
+            for (int i = 0; i < Openings.Count; i++)
+            {
+                var o = Openings[i]; if (o.root == null || o.gate || Mathf.Abs(feet - o.y0) > 1.2f) continue;
+                float px = x - o.c.x, pz = z - o.c.y, rr = range + o.hw + o.hd; if (px * px + pz * pz > rr * rr) continue;
+                float s = Mathf.Max(0, Mathf.Abs(px * o.u.x + pz * o.u.y) - o.hw), t = Mathf.Max(0, Mathf.Abs(px * o.n.x + pz * o.n.y) - o.hd), d = Mathf.Sqrt(s * s + t * t);
+                if (d < bd) { bd = d; best = o; }
+            }
+            return best;
         }
 
         public static void Cut(Transform inst) { var it = CutSteps(inst); while (it.MoveNext()) { } }
@@ -76,6 +96,7 @@ namespace Khaleej
             Owned own = null; int cutTris = 0;
             // first pass: how far behind each door each wall mesh starts
             var work = new List<(MeshFilter mf, List<Door> mine, float[] near)>(); var baseHit = new HashSet<Door>();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var mf in inst.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (inst == null) yield break;
@@ -88,6 +109,8 @@ namespace Khaleej
                 var wv = ToFrame(mf.transform.localToWorldMatrix, vs);
                 for (int k = 0; k < mine.Count; k++)
                 {
+                    // dozens of doors through one 100k-triangle wall mesh: a few ms a frame, not 150 ms in one
+                    if (sw.ElapsedMilliseconds > 8) { yield return null; sw.Restart(); if (inst == null || mf == null) yield break; }
                     var d = mine[k]; var toF = d.f.worldToLocalMatrix * mf.transform.localToWorldMatrix; near[k] = float.MaxValue;
                     var box = Grow(d.world, DeepBand);
                     for (int i = 0; i + 2 < all.Length; i += 3)
@@ -100,7 +123,7 @@ namespace Khaleej
                     if (near[k] <= d.band) baseHit.Add(d);
                 }
                 work.Add((mf, mine, near));
-                yield return null;
+                yield return null; sw.Restart();
             }
             foreach (var (mf, mine0, near) in work)
             {
@@ -127,6 +150,33 @@ namespace Khaleej
                 if (d.hitMf == null || d.tMax - d.tMin < .04f) continue;
                 var copy = d.hitMf.sharedMesh; AddReveals(d, d.hitMf, copy);
             }
+            // remember each opening (the leaves are still shut: LandmarkDoors is added after this)
+            Openings.RemoveAll(o => o.root == null || o.root == inst);
+            foreach (var d in doors)
+            {
+                if (d.f == null) continue;
+                // the passage: through the wall the leaf stands in (its faces within a wall's thickness of the leaf; a deep cut
+                // can also reach a wall behind, which is not the doorway)
+                float tm, th, am = (d.a0 + d.a1) / 2;
+                if (d.nMax - d.nMin >= .04f) { tm = (d.nMin + d.nMax) / 2; th = (d.nMax - d.nMin) / 2; }
+                else if (d.nMin < 1e8f) { tm = (d.nMin + d.t0) / 2; th = Mathf.Abs(d.nMin - d.t0) / 2; }
+                else { tm = d.t0; th = 0; }
+                Vector3 L(float a, float y, float t) { var v = Vector3.zero; v[d.wide] = a; v.y = y; v[d.thin] = t; return v; }
+                Vector3 c = d.f.TransformPoint(L(am, d.y0, tm));
+                var u = Coords.G(d.f.TransformPoint(L(d.a1, d.y0, tm)) - d.f.TransformPoint(L(d.a0, d.y0, tm))); float wl = u.magnitude;
+                if (wl < .3f) continue; u /= wl;
+                float hd = Mathf.Max(.15f, Coords.G(d.f.TransformPoint(L(am, d.y0, tm + th)) - d.f.TransformPoint(L(am, d.y0, tm - th))).magnitude / 2);
+                var o = new Opening { root = inst, leaf = d.f, c = Coords.G(c), u = u, n = new Vector2(-u.y, u.x), hw = wl / 2, hd = hd, y0 = c.y,
+                    y1 = d.f.TransformPoint(L(am, d.y1, tm)).y, gate = d.f.name.StartsWith("Gate_"), r0 = -hd, r1 = hd };
+                if (d.tMax - d.tMin >= .04f)
+                {
+                    // the jambs run through the whole cut, which can reach past the wall the leaf stands in
+                    float ja = Vector2.Dot(Coords.G(d.f.TransformPoint(L(am, d.y0, d.tMin))) - o.c, o.n), jb = Vector2.Dot(Coords.G(d.f.TransformPoint(L(am, d.y0, d.tMax))) - o.c, o.n);
+                    o.r0 = Mathf.Min(o.r0, Mathf.Min(ja, jb)); o.r1 = Mathf.Max(o.r1, Mathf.Max(ja, jb));
+                }
+                Openings.Add(o);
+            }
+            RoofClutter.ClearDoors(inst);
             if (cutTris > 0) Debug.Log("[Khaleej] door openings: " + inst.name + " " + doors.Count + " doors, " + cutTris + " wall triangles cut");
         }
 
@@ -167,6 +217,7 @@ namespace Khaleej
                         any = true; cutTris++;
                         float tc = 0; for (int j = 0; j < 3; j++) tc += toF[k].MultiplyPoint3x4(t3[j].p)[d.thin] / 3;
                         d.tMin = Mathf.Min(d.tMin, tc); d.tMax = Mathf.Max(d.tMax, tc);
+                        if (Mathf.Abs(tc - d.t0) <= Band + .05f) { d.nMin = Mathf.Min(d.nMin, tc); d.nMax = Mathf.Max(d.nMax, tc); }   // the wall the leaf stands in
                         if (d.hitMf == null) { d.hitMf = mf; d.hitSub = s; }
                         var poly = new List<V>(t3);
                         // left of the opening, right of it, then below and above it between the jambs

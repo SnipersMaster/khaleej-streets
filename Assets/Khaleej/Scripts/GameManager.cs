@@ -70,8 +70,10 @@ namespace Khaleej
         const string SaveKey = "khaleej.save.v2";
 
         public Car ViewCar => playerCar ?? (tawseel.Riding ? tawseel.car : null);
-        public Vector2 Focus => activities != null && activities.Flying ? activities.flight.Pos2 : ViewCar != null ? new Vector2(ViewCar.x, ViewCar.z) : new Vector2(player.x, player.z);
-        public float FocusHeading => activities != null && activities.Flying ? activities.flight.Heading2 : ViewCar != null ? ViewCar.a : player.a;
+        public Vector2 Focus => activities != null && activities.Flying ? activities.flight.Pos2 : GameFocus.HasValue ? GameFocus.Value : ViewCar != null ? new Vector2(ViewCar.x, ViewCar.z) : new Vector2(player.x, player.z);
+        public float FocusHeading => activities != null && activities.Flying ? activities.flight.Heading2 : GameFocus.HasValue ? activities.game.FocusYaw : ViewCar != null ? ViewCar.a : player.a;
+        /// A mini-game played away from the hero (the VIP helicopter): where it is.
+        Vector2? GameFocus => activities != null && activities.game != null && activities.game.Active && !activities.game.Done ? activities.game.FocusPos : null;
 
         void Awake()
         {
@@ -283,6 +285,7 @@ namespace Khaleej
                 if (lockT > 0) thr = steer = 0;
                 if (c.fuel <= 0 || c.stallT > 0) { thr = 0; c.boost = false; }      // empty tank or a stalled engine
                 c.Physics(thr, steer, hb && !(DeviceProfile.Touch && jm > .12f && GameInput.Joystick.y < 0), dt);
+                if (c.inSea) Swim.InSunkCar(player, life, c, dt); else Swim.CarUnder = false;   // gone under: hold your breath
             }
             else if (PoliceOps.Cuffing) { player.moving = false; player.running = false; }      // held by an officer
             else if (Sitting.On) Sitting.Hold(this, dt);                                          // on a bench
@@ -370,7 +373,12 @@ namespace Khaleej
         public Car NearestCar(float r)
         {
             Car best = null; float bd = r;
-            foreach (var c in traffic.cars) { if (c.dead || c == playerCar) continue; float d = Rng.Dist(c.x, c.z, player.x, player.z); if (d < bd) { bd = d; best = c; } }
+            foreach (var c in traffic.cars)
+            {
+                if (c.dead || c == playerCar) continue;
+                if (c.inSea && Sea.Ready && c.ey + c.s.H * .8f < Sea.WaterY(c.x, c.z)) continue;   // sunk under the water: no getting in
+                float d = Rng.Dist(c.x, c.z, player.x, player.z); if (d < bd) { bd = d; best = c; }
+            }
             return best;
         }
 
@@ -440,6 +448,8 @@ namespace Khaleej
             player.a = c.a; rig.camYaw = c.a;
             if (!c.dead) c.drv = Driver.None;
             playerCar = null; lastCar = c;
+            if (c.inSea) Swim.FromCar(player, c);                    // out into the sea: swimming (under water if it has sunk)
+            else Swim.CarUnder = false;
         }
 
         public void Knock(float vx, float vz) { knockT = 1.5f; knockV = new Vector2(vx, vz); Sitting.Stand(this); var l = Mathf.Max(.01f, Mathf.Sqrt(vx * vx + vz * vz)); HitArcs.From(new Vector2(player.x - vx / l * 4, player.z - vz / l * 4)); }
@@ -460,7 +470,7 @@ namespace Khaleej
             if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; return playerCar != null ? F.item.Split(' ')[0] + " $" + F.price : "Enter " + F.n.Split(' ')[0]; }
             if (life.nearHosp != null) return "Heal $" + life.HealCost;
             if (activities.ActLabelOverride(out var rel)) return rel;
-            return shops.Label() ?? camp.Label() ?? activities.Label() ?? Sitting.Label(this);
+            return shops.Label() ?? camp.Label() ?? activities.Label() ?? LandmarkFloors.HatchLabel(this) ?? Sitting.Label(this);
         }
         public string GarageLabel() => garage.near != null && !garage.open ? (DeviceProfile.Touch ? "Garage" : "Garage (G)") : null;
 
@@ -477,6 +487,7 @@ namespace Khaleej
             if (shops.near != null) { if (Closed(shops.nearKind, shops.near.city)) return; shops.Open(); return; }
             if (camp.near != null) { camp.Open(); return; }
             if (activities.TryAct(this)) return;
+            if (LandmarkFloors.HatchAct(this)) return;          // on a tower roof by its hatch: down the stairs
             Sitting.Act(this);
         }
 

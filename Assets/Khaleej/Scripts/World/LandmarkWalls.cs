@@ -31,21 +31,25 @@ namespace Khaleej
             if (vols.Count == 0) yield break;
             // vertical faces of the model (world space), with their bounds for a quick reject
             var tris = new List<Vector3>(); var boxes = new List<Bounds>();
-            int vtx = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();     // a few ms a frame: a big fort's walls took up to 180 ms in one go
+            var vbuf = new List<Vector3>(); var ibuf = new List<int>(); var ibuf1 = new List<int>(); Vector3[] wbuf = null;
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (go == null) yield break;
-                if (vtx > 60000) { vtx = 0; yield return null; }
+                if (sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (go == null) yield break; }
                 if (mf == null) continue;
                 var m = mf.sharedMesh; if (m == null || !m.isReadable) continue;
-                vtx += m.vertexCount;
                 var r = mf.GetComponent<Renderer>(); if (r == null || !r.enabled) continue;
                 if (Regex.IsMatch(mf.name, @"_Door_\d|^Gate_|^Keep stair")) continue;
-                var M = mf.transform.localToWorldMatrix; var vs = m.vertices; var w = new Vector3[vs.Length];
-                for (int i = 0; i < vs.Length; i++) w[i] = M.MultiplyPoint3x4(vs[i]);
-                var ix = m.triangles;
-                for (int i = 0; i + 2 < ix.Length; i += 3)
+                // the same buffers for every mesh (copying out each mesh's arrays made tens of MB of garbage per landmark)
+                var M = mf.transform.localToWorldMatrix; m.GetVertices(vbuf);
+                if (wbuf == null || wbuf.Length < vbuf.Count) wbuf = new Vector3[Mathf.NextPowerOfTwo(vbuf.Count)];
+                var w = wbuf; for (int i = 0; i < vbuf.Count; i++) w[i] = M.MultiplyPoint3x4(vbuf[i]);
+                ibuf.Clear(); for (int sm = 0; sm < m.subMeshCount; sm++) if (m.GetTopology(sm) == MeshTopology.Triangles) { m.GetTriangles(ibuf1, sm); ibuf.AddRange(ibuf1); }
+                var ix = ibuf;
+                for (int i = 0; i + 2 < ix.Count; i += 3)
                 {
+                    if ((i & 32767) == 32766 && sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (go == null) yield break; }
                     Vector3 a = w[ix[i]], b = w[ix[i + 1]], c = w[ix[i + 2]];
                     var n = Vector3.Cross(b - a, c - a); float nl = n.magnitude;
                     if (nl < 1e-6f || Mathf.Abs(n.y) / nl > .5f) continue;
@@ -61,6 +65,7 @@ namespace Khaleej
             long Key(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
             for (int i = 0; i < boxes.Count; i++)
             {
+                if ((i & 4095) == 4095 && sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (go == null) yield break; }
                 var bb = boxes[i];
                 int cx0 = Mathf.FloorToInt(bb.min.x / Cell), cx1 = Mathf.FloorToInt(bb.max.x / Cell), cz0 = Mathf.FloorToInt(bb.min.z / Cell), cz1 = Mathf.FloorToInt(bb.max.z / Cell);
                 if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > 400) { big.Add(i); continue; }      // a huge face: checked for every room
@@ -72,7 +77,7 @@ namespace Khaleej
             var stamp = new int[boxes.Count]; int round = 0;
             foreach (var v in vols)
             {
-                yield return null;
+                yield return null; sw.Restart();
                 if (go == null) yield break;
                 if (v == null) continue;
                 float floorW = v.TransformPoint(new Vector3(0, -1, 0)).y, ceilW = v.TransformPoint(new Vector3(0, 1, 0)).y, hgt = ceilW - floorW;
@@ -90,6 +95,8 @@ namespace Khaleej
                 float knee = floorW + Mathf.Min(.5f, hgt * .2f), chest = floorW + Mathf.Min(1.2f, hgt * .45f);
                 for (int e = 0; e < 4; e++)
                 {
+                    // a big room's walls over several frames: each edge on its own once this frame has had its few ms
+                    if (sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (go == null || v == null) yield break; }
                     // edge e of the unit square: fixed axis value and outward normal (local)
                     bool alongZ = e < 2; float fixedV = e % 2 == 0 ? -1 : 1;
                     Vector3 L0 = alongZ ? new Vector3(fixedV, 0, -1) : new Vector3(-1, 0, fixedV), L1 = alongZ ? new Vector3(fixedV, 0, 1) : new Vector3(1, 0, fixedV);

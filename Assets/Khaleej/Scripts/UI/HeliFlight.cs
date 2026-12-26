@@ -14,12 +14,16 @@ namespace Khaleej
         public static readonly Vector2 Pad0 = new Vector2(4854, 2130);       // Muscat heliport (pad, windsock and marker clear of the road)
         public override bool OwnCamera => true; public override bool HidePlayer => true;
         public override string ActLabel => "Down"; public override string BrakeLabel => "Up"; public override string LeaveLabel => "Quit";
+        // the world streams in under the helicopter (the Burj end of the route was never loaded) and the minimap follows it
+        public override Vector2? FocusPos => heli != null ? Coords.G(pos) : (Vector2?)null;
+        public override float FocusYaw { get { var f = Coords.G(Quaternion.Euler(0, yaw, 0) * Vector3.forward); return Mathf.Atan2(f.y, f.x); } }
 
         Vector3 pos, vel, pad; float yaw, fuel = 1, t, rotorA, gustT; Vector3 gust; bool onPad, airborne; float padY, padR = 6, holdT;
+        float yawRate, pitch, roll;     // the turn builds up and dies away; the rotor disc tilts smoothly (nose down to speed up, banked in a turn)
         Transform root, heli, rotor, tail; string msg; float msgT;
         // VIP requests
         string req, reqText; float reqT, reqProg, reqNext = 20, tip; int reqOk, reqMiss; Vector2 reqAt; float hurryBy = -1; readonly System.Collections.Generic.List<LandmarkData> sights = new System.Collections.Generic.List<LandmarkData>();
-        static Vector3 padCache, shore; static Transform padRoot;
+        static Vector3 padCache, shore; static Transform padRoot; static bool padBuilt;   // padBuilt: our own pad (the tower was not loaded)
 
         static float Ground(Vector3 u) { var g = Coords.G(u); return World.TAt(g.x, g.y) == World.SEA ? World.SEAY - .3f : World.WalkY(g.x, g.y); }
 
@@ -27,10 +31,11 @@ namespace Khaleej
         {
             // the heliport in Muscat: a pad with an H and a windsock
             var root = new GameObject("Heliport").transform; float y = World.WalkY(Pad0.x, Pad0.y);
-            Box(root, Coords.U(Pad0.x, y + .1f, Pad0.y), Quaternion.identity, new Vector3(16, .2f, 16), new Color(.25f, .27f, .3f), PrimitiveType.Cylinder);
-            Box(root, Coords.U(Pad0.x, y + .21f, Pad0.y), Quaternion.identity, new Vector3(13, .02f, 13), Color.white, PrimitiveType.Cylinder);
-            Box(root, Coords.U(Pad0.x, y + .22f, Pad0.y), Quaternion.identity, new Vector3(12, .02f, 12), new Color(.25f, .27f, .3f), PrimitiveType.Cylinder);
-            H(root, Coords.U(Pad0.x, y + .24f, Pad0.y), 1);
+            // (a cylinder primitive is twice its y scale tall: the ring and the H used to sit inside the pad, out of sight)
+            Box(root, Coords.U(Pad0.x, y + .05f, Pad0.y), Quaternion.identity, new Vector3(16, .1f, 16), new Color(.25f, .27f, .3f), PrimitiveType.Cylinder);
+            Box(root, Coords.U(Pad0.x, y + .16f, Pad0.y), Quaternion.identity, new Vector3(13, .01f, 13), Color.white, PrimitiveType.Cylinder);
+            Box(root, Coords.U(Pad0.x, y + .175f, Pad0.y), Quaternion.identity, new Vector3(12, .01f, 12), new Color(.25f, .27f, .3f), PrimitiveType.Cylinder);
+            H(root, Coords.U(Pad0.x, y + .19f, Pad0.y), 1);
             Box(root, Coords.U(Pad0.x + 10, y + 2.5f, Pad0.y + 8), Quaternion.identity, new Vector3(.12f, 5, .12f), new Color(.6f, .6f, .6f));
             Box(root, Coords.U(Pad0.x + 10.8f, y + 4.8f, Pad0.y + 8), Quaternion.Euler(0, 0, 90), new Vector3(.5f, 1.6f, .5f), new Color(1, .45f, .1f), PrimitiveType.Cylinder);
         }
@@ -69,7 +74,7 @@ namespace Khaleej
                     if (!isPad) continue;
                     var pb = rr.bounds; if (pb.size.x < 4 || pb.size.z < 4) continue;
                     r = Mathf.Max(4, Mathf.Min(pb.extents.x, pb.extents.z) * .8f);
-                    padCache = new Vector3(pb.center.x, pb.max.y + .05f, pb.center.z); padRoot = new GameObject("BurjHelipad (model)").transform;
+                    padCache = new Vector3(pb.center.x, pb.max.y + .05f, pb.center.z); padRoot = new GameObject("BurjHelipad (model)").transform; padBuilt = false;
                     var pc = Coords.G(padCache); shore = Coords.U(c.x, 0, c.y);
                     var away = (pc - c).sqrMagnitude > .01f ? (pc - c).normalized : new Vector2(0, -1);
                     for (float s2 = 10; s2 < 200; s2 += 5) { var q = c - away * s2; if (World.TAt(q.x, q.y) != World.SEA) { shore = Coords.U(q.x, 0, q.y); break; } }
@@ -98,12 +103,12 @@ namespace Khaleej
             var root = new GameObject("BurjHelipad").transform; padRoot = root;
             var u = Coords.U(p.x, y, p.y);
             Box(root, u, Quaternion.identity, new Vector3(13, .5f, 13), new Color(.2f, .45f, .3f), PrimitiveType.Cylinder);
-            Box(root, u + Vector3.up * .26f, Quaternion.identity, new Vector3(11.4f, .02f, 11.4f), Color.white, PrimitiveType.Cylinder);
-            Box(root, u + Vector3.up * .27f, Quaternion.identity, new Vector3(10.6f, .02f, 10.6f), new Color(.2f, .45f, .3f), PrimitiveType.Cylinder);
-            H(root, u + Vector3.up * .29f, .9f);
+            Box(root, u + Vector3.up * .51f, Quaternion.identity, new Vector3(11.4f, .01f, 11.4f), Color.white, PrimitiveType.Cylinder);
+            Box(root, u + Vector3.up * .525f, Quaternion.identity, new Vector3(10.6f, .01f, 10.6f), new Color(.2f, .45f, .3f), PrimitiveType.Cylinder);
+            H(root, u + Vector3.up * .54f, .9f);
             var arm = Coords.U(c.x + dir.x * (half + 1), y - 1.5f, c.y + dir.y * (half + 1));
             Box(root, (arm + u) / 2 - Vector3.up * 1, Quaternion.LookRotation(u - arm), new Vector3(2.5f, 2, (u - arm).magnitude), new Color(.85f, .85f, .85f));
-            padCache = u + Vector3.up * .3f;
+            padCache = u + Vector3.up * .53f; padBuilt = go == null;
             // where the VIP and you walk off: the nearest dry ground back toward the beach
             shore = Coords.U(c.x, 0, c.y);
             for (float s = 10; s < 200; s += 5) { var q = c - dir * s; var tt = World.TAt(q.x, q.y); if (tt != World.SEA) { shore = Coords.U(q.x, 0, q.y); break; } }
@@ -172,6 +177,12 @@ namespace Khaleej
         {
             t += dt; if (msgT > 0) msgT -= dt;
             if (GameInput.Down(Btn.Enter)) { Finish(false, "Transfer cancelled", "", 0, 0); return; }
+            // the pad was guessed while the tower was 1.4 km away and not loaded: once the tower streams in, put the pad on it
+            if (padBuilt && (int)t % 2 == 0 && GameManager.I.world.LandmarkObject("Burj Al Arab") != null)
+            {
+                if (padRoot != null) Object.Destroy(padRoot.gameObject); padRoot = null; padBuilt = false;
+                pad = BurjPad(out padR); padY = pad.y;
+            }
             var mv = GameInput.Move;
             bool up = GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Held(Btn.Handbrake), down = GameInput.Held(Btn.Action);
             rotorA += dt * 1400; rotor.localRotation = Quaternion.Euler(0, rotorA, 0); tail.localRotation = Quaternion.Euler(rotorA * 1.6f, 0, 0);
@@ -179,11 +190,15 @@ namespace Khaleej
             if (fuel <= 0) { up = false; if (Time.frameCount % 60 == 0) Msg("<color=#ff5a3c>Out of fuel · autorotate down!</color>"); }
 
             // controls: yaw with the stick, tilt to accelerate, collective for climb / descent
-            yaw += mv.x * 65 * dt;
+            bool flying = !onPad || up;
+            yawRate += ((flying ? mv.x * 60 : 0) - yawRate) * (1 - Mathf.Exp(-dt * 3f)); yaw += yawRate * dt;
             var f = Quaternion.Euler(0, yaw, 0) * Vector3.forward; var hv = new Vector3(vel.x, 0, vel.z);
-            if (!onPad || up)
+            if (flying)
             {
-                hv += f * mv.y * 9 * dt; hv *= Mathf.Exp(-.35f * dt); if (hv.magnitude > 38) hv = hv.normalized * 38;
+                hv += f * mv.y * 9 * dt; hv *= Mathf.Exp(-.35f * dt);
+                // sideways drift dies away faster than forward speed: the aircraft carves round a turn instead of skating
+                var rt = new Vector3(f.z, 0, -f.x); float lat = Vector3.Dot(hv, rt); hv -= rt * lat * (1 - Mathf.Exp(-1.1f * dt));
+                if (hv.magnitude > 38) hv = hv.normalized * 38;
                 float wantVy = fuel <= 0 ? -4 : up ? 6 : down ? -4.5f : 0; vel.y += (wantVy - vel.y) * Mathf.Min(1, dt * 1.6f);
             }
             else { hv = Vector3.zero; vel.y = 0; }
@@ -223,7 +238,12 @@ namespace Khaleej
 
             Requests(dt);
             heli.position = pos;
-            heli.rotation = Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(mv.y * 12, 0, -mv.x * 10);   // nose down to fly forward, bank into turns
+            // nose down to fly forward (more at speed), a flare when easing off, banked into turns by the turn rate and the speed
+            float fwdV = Vector3.Dot(new Vector3(vel.x, 0, vel.z), f);
+            float pitchT = onPad && !up ? 0 : mv.y * 11 + fwdV / 38 * 4 - (Mathf.Abs(mv.y) < .1f ? Mathf.Clamp01(fwdV / 20) * 5 : 0);
+            float rollT = onPad && !up ? 0 : Mathf.Clamp(yawRate * Mathf.Max(4, Mathf.Abs(fwdV)) * .012f, -20, 20);
+            pitch += (pitchT - pitch) * (1 - Mathf.Exp(-dt * 2.5f)); roll += (rollT - roll) * (1 - Mathf.Exp(-dt * 2.5f));
+            heli.rotation = Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(pitch, 0, -roll);
         }
 
         /// The VIP's wishes: one at a time, every 20-35 s once you are up and away from both pads.

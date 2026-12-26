@@ -104,8 +104,11 @@ namespace Khaleej
             if (npc < cap && TryRoadSpot(tg, 120, 280, out float px, out float pz))
             {
                 float r = Random.value;
-                string type = !inC && r < .22f ? "truck" : r < .07f ? "police" : r < .2f ? "taxi" : r < .4f ? "suv" : r < .48f ? "pickup" : r < .55f ? "sports" : r < .66f ? "lux" : r < .71f ? "bus" : r < .76f ? "truck" : r < .84f ? "van" : r < .9f ? "hatch" : r < .93f ? Rng.Pick(new[] { "utility", "dcab", "softtop", "retro", "tasnim" }) : Rng.Pick(new[] { "sedan", "najm", "najm", "sahra", "barq" });
+                string type = !inC && r < .22f ? "truck" : r < .07f ? "police" : r < .2f ? "taxi" : r < .4f ? "suv" : r < .48f ? "pickup" : r < .55f ? "sports" : r < .66f ? "lux" : r < .71f ? "bus" : r < .76f ? "truck" : r < .84f ? "van" : r < .9f ? "hatch" : r < .93f ? Rng.Pick(new[] { "utility", "dcab", "softtop", "retro", "tasnim" }) : Rng.Pick(new[] { "sedan", "najm", "najm", "raha", "raha", "sahra", "barq" });
                 if (type == "taxi" && Random.value < .25f) type = "taxivan";
+                if (type == "hatch" && Random.value < .5f) type = "raha";                 // the economy saloon every rental fleet runs
+                if (type == "sports" && Random.value < .35f) type = "raad";               // the four-door V8
+                if (type == "truck" && inC && Random.value < .55f) type = "hamal";        // light trucks do the city deliveries
                 if (type == "van" && Random.value < .5f) type = Rng.Pick(new[] { "minibus", "cargovan" });
                 if (type == "suv" && Random.value < .4f) type = Rng.Pick(new[] { "sahra", "barq", "tasnim" });
                 type = Valid(type);        // family / airport taxis

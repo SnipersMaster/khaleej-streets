@@ -72,6 +72,46 @@ namespace Khaleej
 
         /// Extra solid round obstacle added at run time (the shooting range berms).
         public static void AddCircle(float x, float z, float r) { if (!CircleOnRoad(x, z, r)) Add(new Shape { circle = true, a = x, b = z, c = r }, x, z); }
+        /// A run-time obstacle that can be taken away again (street furniture standing in a landmark's doorway).
+        public class ShapeRef { internal object s; internal int k; }
+        public static ShapeRef AddCircleRef(float x, float z, float r)
+        {
+            if (CircleOnRoad(x, z, r)) return null;
+            var sh = new Shape { circle = true, a = x, b = z, c = r }; Add(sh, x, z); return new ShapeRef { s = sh, k = CK(x, z) };
+        }
+        public static ShapeRef AddBoxRef(float x0, float z0, float x1, float z1)
+        {
+            float a = Mathf.Min(x0, x1), b = Mathf.Min(z0, z1), c = Mathf.Max(x0, x1), d = Mathf.Max(z0, z1);
+            var sh = new Shape { a = a, b = b, c = c, d = d, extra = true }; Add(sh, (a + c) * .5f, (b + d) * .5f); return new ShapeRef { s = sh, k = CK((a + c) * .5f, (b + d) * .5f) };
+        }
+        public static void RemoveShape(ShapeRef r) { if (r != null && r.s is Shape sh && coll.TryGetValue(r.k, out var l)) l.Remove(sh); }
+        /// Puts a shape taken out (TakeShapes) back.
+        public static void PutBack(ShapeRef r) { if (r == null || !(r.s is Shape sh)) return; if (!coll.TryGetValue(r.k, out var l)) { l = new List<Shape>(); coll[r.k] = l; } if (!l.Contains(sh)) l.Add(sh); }
+
+        /// Takes out the small map shapes (furniture: no more than maxArea m² of outline) near the given bounds that
+        /// `inZone` says overlap (tested on a 5 x 5 grid over each outline) and that `ok` accepts; returns their outlines
+        /// (x0, z0, x1, z1).
+        public static List<Vector4> TakeShapes(float x0, float z0, float x1, float z1, System.Func<Vector2, bool> inZone, float maxArea, System.Func<Vector4, bool> ok = null, List<ShapeRef> taken = null)
+        {
+            var got = new List<Vector4>();
+            int kx0 = Mathf.FloorToInt(x0 / CHM) - 1, kx1 = Mathf.FloorToInt(x1 / CHM) + 1, kz0 = Mathf.FloorToInt(z0 / CHM) - 1, kz1 = Mathf.FloorToInt(z1 / CHM) + 1;
+            for (int kz = kz0; kz <= kz1; kz++)
+                for (int kx = kx0; kx <= kx1; kx++)
+                {
+                    if (!coll.TryGetValue(kx + kz * 64, out var L)) continue;
+                    for (int i = L.Count - 1; i >= 0; i--)
+                    {
+                        var s = L[i]; if (s.extra) continue;
+                        var box = s.circle ? new Vector4(s.a - s.c, s.b - s.c, s.a + s.c, s.b + s.c) : new Vector4(s.a, s.b, s.c, s.d);
+                        if ((box.z - box.x) * (box.w - box.y) > maxArea || box.z < x0 || box.x > x1 || box.w < z0 || box.y > z1) continue;
+                        bool hit = false;
+                        for (int a = 0; a <= 4 && !hit; a++) for (int b = 0; b <= 4 && !hit; b++) hit = inZone(new Vector2(Mathf.Lerp(box.x, box.z, a / 4f), Mathf.Lerp(box.y, box.w, b / 4f)));
+                        if (!hit || (ok != null && !ok(box))) continue;
+                        L.RemoveAt(i); got.Add(box); taken?.Add(new ShapeRef { s = s, k = kx + kz * 64 });
+                    }
+                }
+            return got;
+        }
         /// Is (x, z) more than `inset` metres inside a solid building box of the map (not a thin wall, a round obstacle or
         /// a box added at run time)? A negative inset asks whether it is within that distance of one.
         public static bool InsideBuilding(float x, float z, float inset)
@@ -114,38 +154,56 @@ namespace Khaleej
         /// readable): at each 0.5 m sample the highest upward-facing surface between 0.12 m and just above the terrace
         /// top, or -1 (ground) where the model has none there - courtyards, open corners, beyond roof edges. The terraces
         /// in world.json are rectangles; without this you walked at roof height over all of those (floating).
-        public static void SampleTerraces(string name, GameObject go)
+        public static void SampleTerraces(string name, GameObject go) { var it = SampleTerracesSteps(name, go); while (it.MoveNext()) { } }
+        /// The same over several frames (a few ms each) while a streamed landmark sets up.
+        public static System.Collections.IEnumerator SampleTerracesSteps(string name, GameObject go)
         {
-            if (decks == null || go == null) return;
+            if (decks == null || go == null) yield break;
             string pre = "LM:" + name + ":";
             List<DeckData> mine = null;
             foreach (var d in decks) if (d.fill == 2 && !d.gridLive && d.n != null && d.n.StartsWith(pre)) (mine ??= new List<DeckData>()).Add(d);
-            if (mine == null) return;
+            if (mine == null) yield break;
+            var sw = System.Diagnostics.Stopwatch.StartNew(); long slow = 0; string slowAt = "", stage = "start";
             var tris = new List<Vector3>();       // game-space triangles (x, height, z) of the upward-facing surfaces
+            // one set of buffers reused for every mesh: copying out each mesh's own arrays made tens of MB of garbage per
+            // landmark, and the collections that followed were long frames
+            var vb = new List<Vector3>(); var ib = new List<int>(); Vector3[] w = null;
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {
+                if (sw.ElapsedMilliseconds > 6) { if (sw.ElapsedMilliseconds > slow) { slow = sw.ElapsedMilliseconds; slowAt = stage; } yield return null; sw.Restart(); if (go == null) yield break; }
+                if (mf == null) continue;
                 var m = mf.sharedMesh; if (m == null || !m.isReadable) continue;
-                var vs = m.vertices; var ix = m.triangles; var M = mf.transform.localToWorldMatrix;
-                var w = new Vector3[vs.Length];
-                for (int i = 0; i < vs.Length; i++) { var u = M.MultiplyPoint3x4(vs[i]); w[i] = new Vector3(u.x * Coords.SX, u.y, u.z * Coords.SZ); }
-                for (int i = 0; i + 2 < ix.Length; i += 3)
+                stage = "mesh " + mf.name + " (" + m.vertexCount + " vertices)";
+                m.GetVertices(vb); var M = mf.transform.localToWorldMatrix;
+                if (w == null || w.Length < vb.Count) w = new Vector3[Mathf.NextPowerOfTwo(vb.Count)];
+                for (int i = 0; i < vb.Count; i++) { var u = M.MultiplyPoint3x4(vb[i]); w[i] = new Vector3(u.x * Coords.SX, u.y, u.z * Coords.SZ); }
+                for (int sm = 0; sm < m.subMeshCount; sm++)
                 {
-                    Vector3 a = w[ix[i]], b = w[ix[i + 1]], c = w[ix[i + 2]];
-                    var n = Vector3.Cross(b - a, c - a); float nl = n.magnitude;
-                    if (nl < 1e-6f || Mathf.Abs(n.y) / nl < .55f) continue;        // walls and steep faces are not floors
-                    tris.Add(a); tris.Add(b); tris.Add(c);
+                    if (m.GetTopology(sm) != MeshTopology.Triangles) continue;
+                    m.GetTriangles(ib, sm);
+                    for (int i = 0; i + 2 < ib.Count; i += 3)
+                    {
+                        if ((i & 32767) == 32766 && sw.ElapsedMilliseconds > 6) { if (sw.ElapsedMilliseconds > slow) { slow = sw.ElapsedMilliseconds; slowAt = stage; } yield return null; sw.Restart(); if (go == null) yield break; }
+                        Vector3 a = w[ib[i]], b = w[ib[i + 1]], c = w[ib[i + 2]];
+                        var n = Vector3.Cross(b - a, c - a); float nl = n.magnitude;
+                        if (nl < 1e-6f || Mathf.Abs(n.y) / nl < .55f) continue;        // walls and steep faces are not floors
+                        tris.Add(a); tris.Add(b); tris.Add(c);
+                    }
                 }
             }
-            if (tris.Count == 0) return;
+            if (tris.Count == 0) yield break;
             const float S = .5f;
             foreach (var d in mine)
             {
+                if (sw.ElapsedMilliseconds > 6) { if (sw.ElapsedMilliseconds > slow) { slow = sw.ElapsedMilliseconds; slowAt = stage; } yield return null; sw.Restart(); if (go == null) yield break; }
+                stage = "terrace " + d.n + " (" + tris.Count / 3 + " floor triangles)";
                 float top = 0; for (int i = 1; i < d.P.Length; i += 2) top = Mathf.Max(top, d.P[i]);
                 int nt = Mathf.Max(1, Mathf.CeilToInt(d.L / S)), nv = Mathf.Max(1, Mathf.CeilToInt(d.w / S)), W = nv + 1;
                 var g = new float[(nt + 1) * W]; for (int i = 0; i < g.Length; i++) g[i] = -1;
                 float hw = d.w / 2, dt = d.L / nt, dv = d.w / nv;
                 for (int k = 0; k < tris.Count; k += 3)
                 {
+                    if (k % 24000 == 23997 && sw.ElapsedMilliseconds > 6) { if (sw.ElapsedMilliseconds > slow) { slow = sw.ElapsedMilliseconds; slowAt = stage; } yield return null; sw.Restart(); if (go == null) yield break; }
                     Vector3 A = tris[k], B = tris[k + 1], C = tris[k + 2];
                     float lo = Mathf.Min(A.y, Mathf.Min(B.y, C.y)); if (lo > top + .5f || Mathf.Max(A.y, Mathf.Max(B.y, C.y)) < .12f) continue;
                     DeckLocal(d, A.x, A.z, out float at, out float av); DeckLocal(d, B.x, B.z, out float bt, out float bv); DeckLocal(d, C.x, C.z, out float ct, out float cv);
@@ -166,6 +224,11 @@ namespace Khaleej
                         }
                 }
                 d.grid = g; d.gnt = nt; d.gnv = nv; d.gridLive = true;
+                if (d == mine[mine.Count - 1])
+                {
+                    if (sw.ElapsedMilliseconds > slow) { slow = sw.ElapsedMilliseconds; slowAt = stage; }
+                    if (slow > 30) Debug.Log($"[Khaleej] terraces: {name} - longest frame {slow} ms, in {slowAt}");
+                }
 #if UNITY_EDITOR
                 int open = 0; float sum = 0; int on = 0; foreach (var h in g) { if (h < 0) open++; else { sum += h; on++; } }
                 Debug.Log($"[Khaleej] terrace {d.n}: top {top:0.0} m, model {(on > 0 ? sum / on : 0):0.0} m avg, {100f * open / g.Length:0}% open ground");
@@ -386,14 +449,15 @@ namespace Khaleej
                     }
                 }
             if (n == 0) yield break;
-            int work = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew(); var wtb = new List<Vector3>();     // one vertex buffer for every mesh
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf == null) yield break;
                 var m = mf.sharedMesh; if (m == null || !m.isReadable || m.vertexCount > 400000) continue;
-                var M = mf.transform.localToWorldMatrix; var vs = m.vertices;
-                for (int i = 0; i < vs.Length; i++)
+                var M = mf.transform.localToWorldMatrix; m.GetVertices(wtb); var vs = wtb;
+                for (int i = 0; i < vs.Count; i++)
                 {
+                    if ((i & 8191) == 8191 && sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (go == null) yield break; }
                     var w = M.MultiplyPoint3x4(vs[i]); var g = Coords.G(w);
                     long key = ((long)Mathf.FloorToInt(g.x / C) << 32) ^ (uint)Mathf.FloorToInt(g.y / C);
                     if (!grid.TryGetValue(key, out var l)) continue;
@@ -404,7 +468,7 @@ namespace Khaleej
                         if (float.IsNaN(s.top) || w.y > s.top) s.top = w.y;
                     }
                 }
-                work += vs.Length; if (work > 50000) { work = 0; yield return null; if (go == null) yield break; }
+                if (sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (go == null) yield break; }
             }
         }
 
@@ -537,51 +601,7 @@ namespace Khaleej
         static float DeckCollide(ref float x, ref float z, ref float vx, ref float vz, bool hasVel, float r, float ey)
         {
             float imp = 0;
-            foreach (var d in decks)
-            {
-                DeckLocal(d, x, z, out float t, out float v);
-                if (t < -r || t > d.L + r || Mathf.Abs(v) > d.w / 2 + r + 2) continue;
-                float h = DeckH(d, Mathf.Clamp(t, 0, d.L)), hw = d.w / 2, push = 0;
-                if (d.fill == 2 && d.grid != null)
-                {
-                    // gridded terrace: a spot too high to step onto pushes you to the nearest spot you can stand on
-                    float gh = GridH(d, t, v);
-                    if (gh <= .6f || ey >= gh - 1.15f) continue;
-                    float bx = x, bz = z; bool found = false;
-                    for (float rr = .35f; rr <= 2.5f && !found; rr += .35f)
-                        for (int k = 0; k < 16; k++)
-                        {
-                            float an = k * Mathf.PI / 8, qx = x + Mathf.Cos(an) * rr, qz = z + Mathf.Sin(an) * rr;
-                            DeckLocal(d, qx, qz, out float qt, out float qv);
-                            if (GridH(d, qt, qv) < ey + 1.15f) { bx = qx; bz = qz; found = true; break; }
-                        }
-                    if (!found) continue;
-                    float px2 = bx - x, pz2 = bz - z; x = bx; z = bz;
-                    if (hasVel) { float pl = Mathf.Sqrt(px2 * px2 + pz2 * pz2), nx = px2 / pl, nz = pz2 / pl, vn = vx * nx + vz * nz; if (vn < 0) { vx -= nx * vn * 1.3f; vz -= nz * vn * 1.3f; imp = Mathf.Max(imp, -vn); } }
-                    continue;
-                }
-                if (d.fill == 2)
-                {
-                    // landmark terraces and ramps (fill 2): solid blocks. Walk on top freely (walls are ordinary
-                    // collision) and step off an edge if you like; from below, the block pushes you out the nearest way.
-                    if (Mathf.Abs(v) > hw + r || h <= .6f || ey >= h - 1.15f) continue;
-                    float pv = hw + r - Mathf.Abs(v), p0 = t + r, p1 = d.L + r - t, px, pz;
-                    if (pv <= p0 && pv <= p1) { float sv = v == 0 ? 1 : Mathf.Sign(v); px = -d.dz * sv * pv; pz = d.dx * sv * pv; }
-                    else if (p0 <= p1) { px = -d.dx * p0; pz = -d.dz * p0; }
-                    else { px = d.dx * p1; pz = d.dz * p1; }
-                    x += px; z += pz;
-                    if (hasVel) { float pl = Mathf.Sqrt(px * px + pz * pz), nx = px / pl, nz = pz / pl, vn = vx * nx + vz * nz; if (vn < 0) { vx -= nx * vn * 1.3f; vz -= nz * vn * 1.3f; imp = Mathf.Max(imp, -vn); } }
-                    continue;
-                }
-                if (ey > .6f && ey >= h - 1.15f) { if (h > .6f && Mathf.Abs(v) > hw - r * .55f) push = (hw - r * .55f) * Mathf.Sign(v) - v; }
-                else if (h > .9f && h < CLEAR && Mathf.Abs(v) < hw + r && t >= 0 && t <= d.L) push = (hw + r) * (v == 0 ? 1 : Mathf.Sign(v)) - v;
-                if (push != 0)
-                {
-                    float nx = -d.dz, nz = d.dx, s = Mathf.Sign(push);
-                    x += nx * push; z += nz * push;
-                    if (hasVel) { float vn = (vx * nx + vz * nz) * s; if (vn < 0) { vx -= nx * s * vn * 1.4f; vz -= nz * s * vn * 1.4f; imp = Mathf.Max(imp, -vn); } }
-                }
-            }
+            foreach (var d in decks) imp = Mathf.Max(imp, DeckOne(d, ref x, ref z, ref vx, ref vz, hasVel, r, ey));
             if (ey < 2)
                 for (int i = 0; i + 2 < piers.Length; i += 3)
                 {
@@ -592,6 +612,97 @@ namespace Khaleej
                 }
             return imp;
         }
+
+        /// One deck's push on a walker (DeckCollide runs it for every deck).
+        static float DeckOne(DeckData d, ref float x, ref float z, ref float vx, ref float vz, bool hasVel, float r, float ey)
+        {
+            float imp = 0;
+            DeckLocal(d, x, z, out float t, out float v);
+            if (t < -r || t > d.L + r || Mathf.Abs(v) > d.w / 2 + r + 2) return 0;
+            float h = DeckH(d, Mathf.Clamp(t, 0, d.L)), hw = d.w / 2, push = 0;
+            if (d.fill == 2 && d.grid != null)
+            {
+                // gridded terrace: a spot too high to step onto pushes you to the nearest spot you can stand on
+                float gh = GridH(d, t, v);
+                if (gh <= .6f || ey >= gh - 1.15f) return imp;
+                // standing on a room's floor inside the landmark (an upper storey under its roof): the terrace heights read
+                // from the roofs above must not push you about in the room
+                if (LandmarkFloors.At(x, z, ey + .1f) >= ey - .35f) return imp;
+                float bx = x, bz = z; bool found = false;
+                for (float rr = .35f; rr <= 2.5f && !found; rr += .35f)
+                    for (int k = 0; k < 16; k++)
+                    {
+                        float an = k * Mathf.PI / 8, qx = x + Mathf.Cos(an) * rr, qz = z + Mathf.Sin(an) * rr;
+                        DeckLocal(d, qx, qz, out float qt, out float qv);
+                        if (GridH(d, qt, qv) < ey + 1.15f) { bx = qx; bz = qz; found = true; break; }
+                    }
+                if (!found) return imp;
+                float px2 = bx - x, pz2 = bz - z; x = bx; z = bz;
+                if (hasVel) { float pl = Mathf.Sqrt(px2 * px2 + pz2 * pz2), nx = px2 / pl, nz = pz2 / pl, vn = vx * nx + vz * nz; if (vn < 0) { vx -= nx * vn * 1.3f; vz -= nz * vn * 1.3f; imp = Mathf.Max(imp, -vn); } }
+                return imp;
+            }
+            if (d.fill == 2)
+            {
+                // landmark terraces and ramps (fill 2): solid blocks. Walk on top freely (walls are ordinary
+                // collision) and step off an edge if you like; from below, the block pushes you out the nearest way.
+                if (Mathf.Abs(v) > hw + r || h <= .6f || ey >= h - 1.15f) return imp;
+                float pv = hw + r - Mathf.Abs(v), p0 = t + r, p1 = d.L + r - t, px, pz;
+                if (pv <= p0 && pv <= p1) { float sv = v == 0 ? 1 : Mathf.Sign(v); px = -d.dz * sv * pv; pz = d.dx * sv * pv; }
+                else if (p0 <= p1) { px = -d.dx * p0; pz = -d.dz * p0; }
+                else { px = d.dx * p1; pz = d.dz * p1; }
+                x += px; z += pz;
+                if (hasVel) { float pl = Mathf.Sqrt(px * px + pz * pz), nx = px / pl, nz = pz / pl, vn = vx * nx + vz * nz; if (vn < 0) { vx -= nx * vn * 1.3f; vz -= nz * vn * 1.3f; imp = Mathf.Max(imp, -vn); } }
+                return imp;
+            }
+            if (ey > .6f && ey >= h - 1.15f) { if (h > .6f && Mathf.Abs(v) > hw - r * .55f) push = (hw - r * .55f) * Mathf.Sign(v) - v; }
+            else if (h > .9f && h < CLEAR && Mathf.Abs(v) < hw + r && t >= 0 && t <= d.L) push = (hw + r) * (v == 0 ? 1 : Mathf.Sign(v)) - v;
+            if (push != 0)
+            {
+                float nx = -d.dz, nz = d.dx, s = Mathf.Sign(push);
+                x += nx * push; z += nz * push;
+                if (hasVel) { float vn = (vx * nx + vz * nz) * s; if (vn < 0) { vx -= nx * s * vn * 1.4f; vz -= nz * s * vn * 1.4f; imp = Mathf.Max(imp, -vn); } }
+            }
+            return imp;
+        }
+
+#if UNITY_EDITOR
+        /// Editor bench: the map shapes, decks and piers that push a walker of radius r standing at (x, z) with feet at ey.
+        public static string DebugPush(float x, float z, float r, float ey)
+        {
+            var sb = new System.Text.StringBuilder();
+            int kx = Mathf.FloorToInt(x / CHM), ky = Mathf.FloorToInt(z / CHM);
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                {
+                    if (!coll.TryGetValue(kx + i + (ky + j) * 64, out var L)) continue;
+                    foreach (var c in L)
+                    {
+                        float pen;
+                        if (c.circle) pen = c.c + r - Mathf.Sqrt((x - c.a) * (x - c.a) + (z - c.b) * (z - c.b));
+                        else { float qx = Mathf.Clamp(x, c.a, c.c), qz = Mathf.Clamp(z, c.b, c.d); pen = r - Mathf.Sqrt((x - qx) * (x - qx) + (z - qz) * (z - qz)); }
+                        if (pen <= 0) continue;
+                        sb.Append(c.circle ? $"\n  map circle at {c.a:0.00},{c.b:0.00} r {c.c:0.00}" : $"\n  map box x {c.a:0.00}..{c.c:0.00} z {c.b:0.00}..{c.d:0.00}");
+                        sb.Append(c.thin ? " thin wall" : "").Append(c.extra ? " (run-time)" : "").Append($" overlap {pen:0.00}");
+                    }
+                }
+            foreach (var d in decks)
+            {
+                float ax = x, az = z, vx = 0, vz = 0;
+                DeckOne(d, ref ax, ref az, ref vx, ref vz, false, r, ey);
+                if (Mathf.Abs(ax - x) + Mathf.Abs(az - z) <= .005f) continue;
+                DeckLocal(d, x, z, out float t, out float v);
+                float gh = d.grid != null ? GridH(d, t, v) : -1;
+                sb.Append($"\n  deck {d.n} fill {d.fill}{(d.grid != null ? " grid" : "")} pushes {ax - x:0.00},{az - z:0.00} (t {t:0.00} of {d.L:0.00}, v {v:0.00} of {d.w / 2:0.00}, height {DeckH(d, Mathf.Clamp(t, 0, d.L)):0.00}, grid {gh:0.00})");
+            }
+            if (ey < 2)
+                for (int i = 0; i + 2 < piers.Length; i += 3)
+                {
+                    float dx = x - piers[i], dz = z - piers[i + 1];
+                    if (piers[i + 2] + r - Mathf.Sqrt(dx * dx + dz * dz) > 0) sb.Append($"\n  pier post at {piers[i]:0.00},{piers[i + 1]:0.00} r {piers[i + 2]:0.00}");
+                }
+            return sb.Length > 0 ? sb.ToString() : "\n  no map shape, deck or pier pushes here";
+        }
+#endif
 
         /// True when a circle of radius r at (x,z) overlaps a building, wall or deck side.
         public static bool PointBlocked(float x, float z, float r)

@@ -182,6 +182,13 @@ namespace Khaleej
             // doorway or in a tight corridor the camera is placed elsewhere (sometimes in front of the hero), and facing
             // the rig heading then turned the hero - and his gun - towards the screen
             if (!bird && Camera.main != null) { var cf = Coords.G(Camera.main.transform.forward); if (cf.sqrMagnitude > .04f) camYaw = Mathf.Atan2(cf.y, cf.x); }
+            // keep the walk direction while the stick or keys are held: the camera also moves by itself (round a corner, into
+            // a room, through a door) and the hero turned with it - walking in circles, or straight back out of a room he had
+            // just stepped into. Turning the view yourself, or a new direction on the stick, still steers at once.
+            var mvNow = GameInput.Move; var rig = GameManager.I != null ? GameManager.I.rig : null;
+            if (bird || mvNow.sqrMagnitude < .04f || !walkLock || Vector2.Angle(mvNow, lockMv) > 30f || (rig != null && rig.IdleLook < .05f))
+            { lockYaw = camYaw; lockMv = mvNow; walkLock = !bird && mvNow.sqrMagnitude >= .04f; }
+            else camYaw = lockYaw;
             // Space: jump. About 0.9 m standing, 1.1 m from a run; let go early for a lower one. A press just before
             // landing still counts (buffer), and so does one just after stepping off an edge (coyote time).
             // climbing: on a ladder or pulling up onto a ledge, the climb moves the hero
@@ -232,8 +239,12 @@ namespace Khaleej
                 float sp2 = Mathf.Sqrt(vx * vx + vz * vz);
                 if (sp2 > .3f) a += Mathf.Clamp(World.AngDiff(Mathf.Atan2(vz, vx), a), -6 * dt, 6 * dt);
                 float bx = 0, bz = 0; float ox = x, oz = z;
-                World.CollideB(ref x, ref z, ref bx, ref bz, false, .5f, ey + jy);
-                LandmarkWalls.Collide(ref x, ref z, ey + jy, .25f);
+                collideFeet = ey + jy;
+                if (!DoorCore(ref x, ref z))
+                {
+                    World.CollideB(ref x, ref z, ref bx, ref bz, false, .5f, ey + jy);
+                    LandmarkWalls.Collide(ref x, ref z, ey + jy, .25f);
+                }
                 { float hx = x - ox, hz = z - oz, hl = Mathf.Sqrt(hx * hx + hz * hz); if (hl > 1e-4f) { hx /= hl; hz /= hl; float vn = vx * hx + vz * hz; if (vn < 0) { vx -= hx * vn; vz -= hz * vn; } } }   // a wall stops you, you slide along it
                 PushFromCars(traffic);
                 moving = sp2 > .3f; lastSp = sp2;
@@ -260,9 +271,14 @@ namespace Khaleej
                 if (Walkable(nx, nz)) { x = nx; z = nz; }
                 else if (Walkable(nx, z)) x = nx;
                 else if (Walkable(x, nz)) z = nz;
+                DoorFunnel(dx, dz, m, dt);
                 float cx0 = 0, cz0 = 0;
-                World.CollideB(ref x, ref z, ref cx0, ref cz0, false, .5f, ey);
-                LandmarkWalls.Collide(ref x, ref z, ey, .25f);
+                collideFeet = StepAhead(x, z, dx, dz);
+                if (!DoorCore(ref x, ref z))
+                {
+                    World.CollideB(ref x, ref z, ref cx0, ref cz0, false, .5f, collideFeet);
+                    LandmarkWalls.Collide(ref x, ref z, collideFeet, .25f);
+                }
                 PushFromCars(traffic);
                 life.WalkBurn(sp, running, dt);
                 moving = true; lastSp = sp;
@@ -271,6 +287,7 @@ namespace Khaleej
             else
             {
                 moving = false; running = false; lastSp = 0; vx = vz = 0;
+                collideFeet = StepAhead(x, z, Mathf.Cos(a), Mathf.Sin(a));
                 // standing with a weapon out: turn on the spot to face where the camera looks, so the gun always points
                 // away from you into the scene (it used to stay facing the old way, gun pointing back at the camera)
                 if (Combat.Held != null && !bird && !Sitting.On) a += Mathf.Clamp(World.AngDiff(camYaw, a), -6 * dt, 6 * dt);
@@ -291,13 +308,22 @@ namespace Khaleej
         {
             if (World.TAt(nx, nz) == World.SEA && World.ElevAt(nx, nz, ey) <= .3f)
             {
+                if (LandmarkFloors.At(nx, nz, ey + jy) > ey + jy - .6f) return true;       // a landmark's floor over the water
                 // the sea: wade in off a beach; off a quay or a sea wall you have to jump
                 if (!Sea.Ready) return false;
                 return jy > 0 || Sea.FloorY(nx, nz) > ey - .6f;
             }
             // out of the sea onto the land: only where it is no higher than a step (a beach, not a quay wall)
             if (ey < -.3f && World.TAt(x, z) == World.SEA && World.ElevAt(nx, nz, ey + jy) > ey + jy + .6f) return false;
-            return !World.WaterAt(nx, nz, World.ElevAt(nx, nz, ey + jy), .3f);
+            if (!World.WaterAt(nx, nz, World.ElevAt(nx, nz, ey + jy), .3f)) return true;
+            // a narrow channel (a falaj in front of a row of doors): stepped over - dry ground again within a stride across it.
+            // Pools and fountains are wider and still keep you out.
+            float mx = nx - x, mz = nz - z, ml = Mathf.Sqrt(mx * mx + mz * mz);
+            if (ml < 1e-5f) return false;
+            mx /= ml; mz /= ml;
+            for (float d = .5f; d <= 1.8f; d += .3f)
+            { float qx = nx + mx * d, qz = nz + mz * d; if (!World.WaterAt(qx, qz, World.ElevAt(qx, qz, ey + jy), .05f)) return true; }
+            return false;
         }
 
         /// The floor under (x,z): the ground or a deck, or the seabed out in the sea.
@@ -327,8 +353,55 @@ namespace Khaleej
 #if UNITY_EDITOR
             if ((x - x0) * (x - x0) + (z - z0) * (z - z0) > 1e-4f && Time.time > contactLog) { contactLog = Time.time + 3; Debug.Log($"[Khaleej] contact: the hero was stopped by a person or animal at {x:0},{z:0}"); }
 #endif
-            float px0 = 0, pz0 = 0; World.CollideB(ref x, ref z, ref px0, ref pz0, false, .5f, ey + jy);   // never pushed into a wall
-            LandmarkWalls.Collide(ref x, ref z, ey + jy, .25f);
+            float px0 = 0, pz0 = 0, cf = Mathf.Max(ey + jy, collideFeet);                                     // never pushed into a wall
+            if (!DoorCore(ref x, ref z)) { World.CollideB(ref x, ref z, ref px0, ref pz0, false, .5f, cf); LandmarkWalls.Collide(ref x, ref z, cf, .25f); }
+        }
+
+        // ---------------- doorways ----------------
+        // A landmark door is walked through, not threaded. The walls read from the model, the room boxes and the map's
+        // shapes each left a doorway a little narrower and a little off, so between them a 1.2 m door took several tries -
+        // or let nobody through - and a raised sill's front edge stood in the way like a wall. Now: heading at an opening
+        // steers you into its clear middle, inside it only its own sides hold you, and a step up just ahead (a sill, a
+        // tread) is climbed rather than walked into.
+        float collideFeet;
+        float lockYaw; Vector2 lockMv; bool walkLock;     // the walk direction held while the stick is
+
+        /// The height to collide at: the walk height a body's width ahead when that is a step up (at most a stair step).
+        float StepAhead(float px, float pz, float fx, float fz)
+        {
+            float best = ey + jy, fl = Mathf.Sqrt(fx * fx + fz * fz); if (fl < 1e-4f || jy > 0) return best;
+            fx /= fl; fz /= fl;
+            for (int i = 1; i <= 3; i++)                      // up to a stride ahead: the wall cells stand off the step's edge
+            {
+                float qx = px + fx * .25f * i, qz = pz + fz * .25f * i;
+                float f = Mathf.Max(Ground(qx, qz, ey), LandmarkFloors.At(qx, qz, ey));
+                if (f > best && f <= ey + LandmarkFloors.Step) best = f;
+            }
+            return best;
+        }
+
+        /// The door the hero is in, if any (through the wall and half a metre either side, between its jambs): there its sides
+        /// hold him in its clear lane and nothing else is applied. False when not in a door.
+        bool DoorCore(ref float px, ref float pz)
+        {
+            var o = DoorOpenings.Near(px, pz, ey, 1.2f); if (o == null || o.y0 - ey > LandmarkFloors.Step - .02f || ey - o.y0 > .9f) return false;
+            float rx = px - o.c.x, rz = pz - o.c.y, s = rx * o.u.x + rz * o.u.y, t = rx * o.n.x + rz * o.n.y;
+            if (t < o.r0 - .55f || t > o.r1 + .55f || Mathf.Abs(s) > o.hw) return false;
+            float lane = Mathf.Max(0, o.hw - .28f), k = Mathf.Clamp(s, -lane, lane) - s;
+            px += o.u.x * k; pz += o.u.y * k;
+            return true;
+        }
+
+        /// Walking at a door (from either side, or along it while in it): drift sideways into its clear middle.
+        void DoorFunnel(float dx, float dz, float m, float dt)
+        {
+            var o = DoorOpenings.Near(x, z, ey, 1.6f); if (o == null || o.y0 - ey > LandmarkFloors.Step - .02f || ey - o.y0 > .9f) return;
+            float rx = x - o.c.x, rz = z - o.c.y, s = rx * o.u.x + rz * o.u.y, t = rx * o.n.x + rz * o.n.y, mt = dx * o.n.x + dz * o.n.y;
+            bool through = Mathf.Abs(t) <= o.hd + .1f ? Mathf.Abs(mt) > .3f : mt * t < 0 && Mathf.Abs(mt) > .45f;
+            if (!through || Mathf.Abs(s) > o.hw + .5f || Mathf.Abs(t) > o.hd + 1.5f) return;
+            float lane = Mathf.Max(0, o.hw - .3f), ex = s - Mathf.Clamp(s, -lane, lane);
+            float k = Mathf.Clamp(-ex, -2.2f * dt * m, 2.2f * dt * m);
+            x += o.u.x * k; z += o.u.y * k;
         }
 
         void PushFromCars(Traffic traffic)

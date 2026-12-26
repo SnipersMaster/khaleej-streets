@@ -324,7 +324,9 @@ namespace Khaleej
             if (rec == null) { g.Toast("Get in one of your own cars first", null); return; }
             var keys = new List<int>(); foreach (var kv in plateOnCar) if (kv.Value == num) keys.Add(kv.Key);
             foreach (var k in keys) plateOnCar.Remove(k);
-            plateOnCar[rec.id] = num; g.Toast("Plate " + num + " fitted", c.s.name); Build();
+            plateOnCar[rec.id] = num; g.Toast("Plate " + num + " fitted", c.s.name);
+            c.plate = Plates.Player(rec.id, num); Plates.Apply(c);       // the new number on the car
+            Build();
         }
         /// The VIP plate fitted to a car, or -1.
         public int PlateOf(Car c) { var rec = c != null ? G.owner.RecOf(c) : null; return rec != null && plateOnCar.TryGetValue(rec.id, out int p) ? p : -1; }

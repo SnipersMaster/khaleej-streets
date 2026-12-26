@@ -78,7 +78,11 @@ namespace Khaleej
                 Mark("door cut"); inst.gameObject.AddComponent<LandmarkDoors>();
                 yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break;
             }
-            World.SampleTerraces(e.l.n, go); World.SampleWater(e.l.n, go); Mark("terraces and water");
+            var te = World.SampleTerracesSteps(e.l.n, go);
+            while (te.MoveNext()) { Mark("terraces"); yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break; }
+            Mark("terraces");
+            yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break;
+            World.SampleWater(e.l.n, go); Mark("water");
             yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break;
             var fl = LandmarkFloors.BuildSteps(go);
             while (fl.MoveNext()) { Mark("floors"); yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break; }
@@ -90,7 +94,13 @@ namespace Khaleej
             while (wt.MoveNext()) { Mark("wall tops"); yield return null; last = sw.Elapsed.TotalMilliseconds; if (go == null) yield break; }
             Mark("wall tops");
             // its solid walls are read over the next frames; the CPU mesh copies are dropped once that is done
-            var keep = go; Solid.BuildLater(go, Mathf.FloorToInt(e.l.x / World.CHM), Mathf.FloorToInt(e.l.z / World.CHM), () => { if (keep != null) FreeMeshCopies(keep); });
+            // then props standing right in front of a door from inside (a room you could not walk into) are taken out
+            var keep = go; Solid.BuildLater(go, Mathf.FloorToInt(e.l.x / World.CHM), Mathf.FloorToInt(e.l.z / World.CHM), () =>
+            {
+                if (keep == null) return;
+                try { DoorClear.Run(keep); } catch (System.Exception ex) { Debug.LogException(ex); }
+                FreeMeshCopies(keep);
+            });
             if ((worst > 60 || placeMs > 150) && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"{e.l.n}: place {placeMs} ms, set-up in {steps} steps, worst step {worst:0} ms ({worstAt})\n");
         }
 
@@ -389,6 +399,10 @@ namespace Khaleej
             foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include)) foreach (var m in r.sharedMaterials) if (m) used.Add(m);
             Flora.AddUsed(used);
             Purge(foliage, used); Purge(grounds, used); Purge(buildings, used);
+            // the landmark-surface lookup kept every landmark material it had ever seen as a key - with all their textures:
+            // never freed, so every landmark visited stayed in memory (graphics memory grew past 9 GB crossing the map).
+            // It is only a lookup made while a landmark is set up, so it starts empty again.
+            lmSurf.Clear();
         }
         static void Purge<K>(Dictionary<K, Material> cache, HashSet<Material> used)
         {
