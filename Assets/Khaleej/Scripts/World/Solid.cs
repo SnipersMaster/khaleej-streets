@@ -354,6 +354,21 @@ namespace Khaleej
 
         static bool Hit(Band b, float lo, float hi) => (b.a0 < hi && b.a1 > lo) || (b.two && b.b0 < hi && b.b1 > lo);
 
+        /// Aircraft: does a wall of a building or a landmark (not street furniture) pass through height y at game x,z?
+        /// who: the model it belongs to.
+        public static bool WallAt(float x, float z, float y, float r, out string who)
+        {
+            who = null;
+            foreach (var S in sets)
+            {
+                if (S.root == null || S.furn || x < S.x0 - r || x > S.x1 + r || z < S.z0 - r || z > S.z1 + r) continue;
+                for (int cz = Mathf.FloorToInt((z - r) / C); cz <= Mathf.FloorToInt((z + r) / C); cz++)
+                    for (int cx = Mathf.FloorToInt((x - r) / C); cx <= Mathf.FloorToInt((x + r) / C); cx++)
+                        if (S.cells.TryGetValue(Key(cx, cz), out var b) && Hit(b, y - .4f, y + .4f)) { who = S.root.name; return true; }
+            }
+            return false;
+        }
+
         /// Push a body of radius r (feet at `feet`) out of drawn walls. Returns the impact speed into a wall.
         public static float Collide(ref float x, ref float z, ref float vx, ref float vz, bool hasVel, float r, float feet)
         {

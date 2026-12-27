@@ -451,7 +451,10 @@ namespace Khaleej
         static void Garden(Ctx c, byte[,] type, float[,] dRoad, int NX, int NZ, float X0, float Z0)
         {
             float cx = c.b.cx, cz = c.b.cz;
-            Fountain(c, cx, cz);
+            // a roundabout island keeps its monument (GulfStreets) in place of the garden fountain; the paths, benches and
+            // palms keep clear of its basin
+            var mon = GulfStreets.MonumentNear(cx, cz, 12);
+            if (mon.HasValue) c.put.Add(new Vector3(mon.Value.x, mon.Value.y, mon.Value.z + .3f)); else Fountain(c, cx, cz);
             for (int q = 0; q < 4; q++) { float a = Mathf.PI * .25f + q * Mathf.PI * .5f, x = cx + Mathf.Cos(a) * 6.3f, z = cz + Mathf.Sin(a) * 6.3f; if (c.Free(x, z, .9f)) Bench(c, x, z, cx - x, cz - z); }
             bool Lawnish(float x, float z) { int i = Mathf.FloorToInt(x - X0), j = Mathf.FloorToInt(z - Z0); return i >= 0 && j >= 0 && i < NX && j < NZ && type[i, j] == Lawn && dRoad[i, j] > 5.5f; }
             foreach (var dir in new[] { new Vector2(1, 0), new Vector2(-1, 0), new Vector2(0, 1), new Vector2(0, -1) })

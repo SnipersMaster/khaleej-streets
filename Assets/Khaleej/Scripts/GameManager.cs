@@ -25,7 +25,7 @@ namespace Khaleej
     public class GameManager : MonoBehaviour
     {
         public static GameManager I;
-        public const int MapVer = 2;
+        public const int MapVer = 3;        // 3: the cities rebuilt (Dec 2026): a save from before starts again in Dubai
 
         public PlayerController player;
         public Car playerCar, lastCar;
@@ -63,6 +63,10 @@ namespace Khaleej
         public int money = 500;
         public readonly HashSet<string> found = new HashSet<string>();
         public Vector2? waypoint;
+        public CraftSpots craft;
+        public GulfStreets streets;
+        /// Aircraft and boats navigate in straight lines to the pin (no road routes).
+        public bool AirNav => activities != null && activities.Gaming && activities.game is IAirNav;
         public float tSec, lockT, knockT;
         public Vector2 knockV;
         bool paused;
@@ -85,7 +89,7 @@ namespace Khaleej
             var st = GameData.W.start;
 
             world = new WorldStreamer();
-            sf = new StreetFurniture(); world.onChunkLoaded = (go, cx, cz) => { CityRestyle.OnChunk(go, cx, cz); sf.OnChunkLoaded(go, cx, cz); FoodFronts.OnChunk(go, cx, cz); };
+            sf = new StreetFurniture(); world.onChunkLoaded = (go, cx, cz) => { CityRestyle.OnChunk(go, cx, cz); sf.OnChunkLoaded(go, cx, cz); FoodFronts.OnChunk(go, cx, cz); streets?.OnChunkLoaded(go, cx, cz); };
             world.DetectAxes(st.x, st.z);
             world.BuildStatic();
             skyWater = new SkyWater(world.SeaRenderer);
@@ -94,7 +98,7 @@ namespace Khaleej
             if (cam == null) { cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>(); cam.tag = "MainCamera"; }
             rig = new CameraRig(cam);
             day = new DayNight();
-            traffic = new Traffic(); ships = new ShipTraffic(); peds = new Peds(); police = new Police(); jobs = new Jobs(); nav = new Nav(); life = new Life(); phone = new PhoneSystem(); garage = new Garage(); shops = new Shops(); activities = new Activities(); camp = new Camp(); ambient = new Ambient(); signals = new TrafficSignals(); roadSigns = new RoadSigns(); interior = new Interior(); AudioFx.Ensure();
+            traffic = new Traffic(); ships = new ShipTraffic(); peds = new Peds(); police = new Police(); jobs = new Jobs(); nav = new Nav(); life = new Life(); phone = new PhoneSystem(); garage = new Garage(); shops = new Shops(); activities = new Activities(); camp = new Camp(); ambient = new Ambient(); signals = new TrafficSignals(); roadSigns = new RoadSigns(); craft = new CraftSpots(); streets = new GulfStreets(); interior = new Interior(); AudioFx.Ensure();
             law = new TrafficLaw(); fuel = new Fuel(); owner = new Ownership(); emergency = new Emergency(); daily = new DailyLife();
             player = new PlayerController(st.x, st.z, st.a);
             money = st.money > 0 ? st.money : 500;
@@ -205,6 +209,7 @@ namespace Khaleej
                 daily.Tick(dt); nightlife.Tick(dt); fuel.Tick(dt); law.Tick(dt, this); owner.Tick(dt); emergency.Tick(dt); CarWear.Tick(dt, this);
                 ambient.Tick(dt); CableCar.Tick(this, dt); BlockFill.Tick(this, dt);   // parks, car parks and building sites on the empty blocks
                 sf.Tick(dt);
+                craft?.Tick(dt); AirCrash.Tick(dt); streets?.Tick(dt);
                 Fx.Tick(dt);
                 police.Tick(dt, this);
                 PoliceOps.Tick(dt, this); ArmyOps.Tick(dt, this); Weapons.Tick(this); HitArcs.Tick(dt, this); Hide.Tick(dt, this);                       // sirens, roadblocks, helicopter, officers on foot
@@ -392,6 +397,11 @@ namespace Khaleej
             if (tawseel.HandleEnter()) return;
             if (playerCar != null) { BeginExit(); return; }
             var best = NearestCar(6);
+            if (craft != null)
+            {
+                var cs = craft.Near(player.x, player.z);
+                if (cs != null && (best == null || Rng.Dist(cs.x, cs.z, player.x, player.z) - Mathf.Max(2, cs.s.len * .35f) < Rng.Dist(best.x, best.z, player.x, player.z)) && craft.TryBoard(this)) return;
+            }
             if (best == null) { Toast("No car nearby", null); return; }
             bool jack = best.drv == Driver.Npc || best.drv == Driver.Cop;
             if (jack && Mathf.Max(best.Speed, best.spd) > 3.5f) { Toast("Too fast to carjack", "Wait until it stops"); return; }
@@ -471,6 +481,7 @@ namespace Khaleej
             if (activities.Ranging) return "Fire";
             if (activities.Gaming && activities.game.TakesOver) return activities.game.ActLabel;
             var fl = fuel.Label() ?? emergency.Label(); if (fl != null) return fl;
+            var gsl = streets?.Label(this); if (gsl != null) return gsl;
             if (life.nearFood != null) { var F = Content.Food[life.nearFood.k]; return playerCar != null ? F.item.Split(' ')[0] + " $" + F.price : "Enter " + F.n.Split(' ')[0]; }
             if (life.nearHosp != null) return "Heal $" + life.HealCost;
             if (activities.ActLabelOverride(out var rel)) return rel;
@@ -482,6 +493,7 @@ namespace Khaleej
         {
             if (tawseel.Riding || activities.TakesOver) return;
             if (fuel.Act() || emergency.Act()) return;
+            if (streets != null && streets.Act(this)) return;              // a sabeel or a parking meter
             if (playerCar != null && activities.near != null && activities.near.k == "karak") { activities.TryAct(this); return; }   // karak stall at night: the order panel (it has "just a karak" too)
             if (activities.game is KarakRun) return;                       // F is the handover during a karak run, not a drive-through order
             if (life.nearFood != null && Closed(playerCar != null ? "drive" : "cafe", life.nearFood.city)) return;
@@ -500,7 +512,9 @@ namespace Khaleej
             bool touch = DeviceProfile.Touch; var c = playerCar; string hint = null;
             if (activities.TakesOver) return null;
             if (c == null && knockT <= 0) { var nb = NearestCar(6); if (nb != null && !touch) hint = "Press E: " + (nb.drv == Driver.Npc || nb.drv == Driver.Cop ? "carjack" : nb.locked ? "break in" : "get in"); }
+            if (c == null && knockT <= 0 && craft != null && NearestCar(6) == null) { var ch = craft.Hint(player.x, player.z); if (ch != null) hint = ch; }
             var sh = shops.Hint() ?? camp.Hint() ?? activities.Hint(this); if (sh != null) hint = sh;
+            var gsh = streets?.Hint(this); if (gsh != null) hint = gsh;
             if (garage.near != null) hint = (touch ? "Tap Garage" : "Press G") + " · repair, respray, tuning" + (police.wanted > 0 ? " · a respray can lose the police" : "");
             if (life.nearFood != null && !(c != null && activities.near != null && activities.near.k == "karak")) { var F = Content.Food[life.nearFood.k]; hint = F.n + " · " + F.item + " +" + F.hp + " health" + (touch ? "" : " · press F"); }
             if (life.nearHosp != null) hint = "Hospital · full treatment $" + life.HealCost + (touch ? "" : " · press F");

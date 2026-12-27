@@ -41,11 +41,14 @@ namespace Khaleej
 
         public bool AnyOpen { get { foreach (var p in parts) if (p.target > .5f) return true; return false; } }
         public void ShutAll() { foreach (var p in parts) p.target = 0; }
+        public void OpenAll() { foreach (var p in parts) p.target = 1; }
+        public void SetAll(bool open) { float k = open ? 1 : 0; foreach (var p in parts) p.target = k; }
+        public bool autoShut = true;        // cars: panels swing shut when the car drives off
 
         void Update()
         {
             var pos = transform.position;
-            if (hasLast && (pos - lastPos).magnitude / Mathf.Max(1e-4f, Time.deltaTime) > 2.5f) ShutAll();
+            if (autoShut && hasLast && (pos - lastPos).magnitude / Mathf.Max(1e-4f, Time.deltaTime) > 2.5f) ShutAll();
             lastPos = pos; hasLast = true;
             float step = Time.deltaTime / Mathf.Max(.05f, seconds);
             foreach (var p in parts)

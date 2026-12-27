@@ -55,10 +55,15 @@ namespace Khaleej
                 if (Regex.IsMatch(mf.name, @"_Door_\d|^Gate_")) continue;
                 var M = mf.transform.localToWorldMatrix; bool flip = M.determinant < 0;
                 var vs = m.vertices; var w = new Vector3[vs.Length];
-                for (int i = 0; i < vs.Length; i++) w[i] = M.MultiplyPoint3x4(vs[i]);
+                for (int i = 0; i < vs.Length; i++)
+                {
+                    w[i] = M.MultiplyPoint3x4(vs[i]);
+                    if ((i & 65535) == 65535) { yield return null; if (go == null) yield break; }     // a big mesh over several frames
+                }
                 var ix = m.triangles;
                 for (int i = 0; i + 2 < ix.Length; i += 3)
                 {
+                    if (i % 196608 == 196605) { yield return null; if (go == null) yield break; }
                     Vector3 a = w[ix[i]], b = w[ix[i + 1]], c = w[ix[i + 2]];
                     var n = Vector3.Cross(b - a, c - a); if (flip) n = -n; float nl = n.magnitude;
                     if (nl < 1e-6f || n.y / nl < .7f) continue;
@@ -66,11 +71,37 @@ namespace Khaleej
                 }
                 work += vs.Length; if (work > 60000) { work = 0; yield return null; if (go == null) yield break; }
             }
+            // the surfaces on a grid of 4 m cells (each in every cell its extent covers), so a room or a door looks only at
+            // the surfaces around it instead of every surface of the model (a mall's rooms each read all of them: 0.5 s at once)
+            var grid = new Dictionary<long, List<int>>(); var big = new List<int>();
+            for (int k = 0; k < up.Count; k += 3)
+            {
+                Vector3 a = up[k], b = up[k + 1], c = up[k + 2];
+                int x0 = Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x)) / GCell), x1 = Mathf.FloorToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x)) / GCell);
+                int z0 = Mathf.FloorToInt(Mathf.Min(a.z, Mathf.Min(b.z, c.z)) / GCell), z1 = Mathf.FloorToInt(Mathf.Max(a.z, Mathf.Max(b.z, c.z)) / GCell);
+                if ((x1 - x0 + 1) * (z1 - z0 + 1) > 64) big.Add(k);
+                else for (int gx = x0; gx <= x1; gx++) for (int gz = z0; gz <= z1; gz++) { long key = ((long)gx << 32) ^ (uint)gz; if (!grid.TryGetValue(key, out var L)) grid[key] = L = new List<int>(); L.Add(k); }
+                if ((k % 98304) == 98301) { yield return null; if (go == null) yield break; }
+            }
+            var stamp = new int[up.Count / 3 + 1]; int round = 0;
+            List<Vector3> Near(Vector3 mn, Vector3 mx)
+            {
+                round++; var sub = new List<Vector3>();
+                void Take(int k) { if (stamp[k / 3] == round) return; stamp[k / 3] = round; sub.Add(up[k]); sub.Add(up[k + 1]); sub.Add(up[k + 2]); }
+                for (int gx = Mathf.FloorToInt(mn.x / GCell); gx <= Mathf.FloorToInt(mx.x / GCell); gx++)
+                    for (int gz = Mathf.FloorToInt(mn.z / GCell); gz <= Mathf.FloorToInt(mx.z / GCell); gz++)
+                        if (grid.TryGetValue(((long)gx << 32) ^ (uint)gz, out var L)) foreach (int k in L) Take(k);
+                foreach (int k in big) Take(k);
+                return sub;
+            }
             int made = 0;
             foreach (var v in vols)
             {
                 if (v == null || go == null) yield break;
-                var room = Scan(v, up, go.transform, Mathf.Max(.05f, go.transform.lossyScale.y));
+                Vector3 rmn = Vector3.positiveInfinity, rmx = Vector3.negativeInfinity;
+                for (int ex = -1; ex <= 1; ex += 2) for (int ey = -1; ey <= 1; ey += 2) for (int ez = -1; ez <= 1; ez += 2)
+                        { var q = v.TransformPoint(new Vector3(ex * 1.1f, ey, ez * 1.1f)); rmn = Vector3.Min(rmn, q); rmx = Vector3.Max(rmx, q); }
+                var room = Scan(v, Near(rmn - Vector3.one * 1.5f, rmx + Vector3.one * 1.5f), go.transform, Mathf.Max(.05f, go.transform.lossyScale.y));
                 if (room != null) { rooms.Add(room); made++; }
                 yield return null;
             }
@@ -80,7 +111,8 @@ namespace Khaleej
             var mine = DoorOpenings.Openings.FindAll(o => o.root != null && o.root.IsChildOf(go.transform));
             for (int i = 0; i < mine.Count; i++)
             {
-                var R = Sill(mine[i], up, go.transform); if (R != null) { rooms.Add(R); sills++; made++; }
+                var o = mine[i]; var oc = new Vector3(o.c.x * Coords.SX, 0, o.c.y * Coords.SZ); float orr = Mathf.Max(o.hw, Mathf.Max(o.hd + 1.0f, Mathf.Max(-o.r0, o.r1) + .5f)) + 2f;
+                var R = Sill(o, Near(oc - new Vector3(orr, 0, orr), oc + new Vector3(orr, 0, orr)), go.transform); if (R != null) { rooms.Add(R); sills++; made++; }
                 if ((i & 7) == 7) { yield return null; if (go == null) yield break; }
             }
 #if UNITY_EDITOR
@@ -88,6 +120,7 @@ namespace Khaleej
 #endif
         }
 
+        const float GCell = 4f;
         static Room Scan(Transform v, List<Vector3> up, Transform root, float sc)
         {
             var W2L = v.worldToLocalMatrix;

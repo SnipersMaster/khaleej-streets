@@ -15,6 +15,8 @@ namespace Khaleej
         Canvas canvas; CanvasScaler scaler; RectTransform root;
         RectTransform tl, tr, br, btns, miniArrow, miniNorth, toastRt, mapPanel, menu, touchRoot, misRt, navRt, bigRt, notifRt, ringRt, cafeRt, miniInner;
         RawImage mini; UILines miniLines; Image miniMe; readonly List<Image> miniPins = new List<Image>();
+        // flight instruments on the minimap (San Andreas style): an artificial horizon behind the map and an altimeter beside it
+        RectTransform horizon, altRt, altMark, vsiMark; Text altT, altSub; readonly List<RectTransform> pitchLadder = new List<RectTransform>(); Image wingL, wingR;
         Text loc, clock, money, spd, hint, toastT, toastS, starsT, mis, navI, navT, navS, bigT, bigS, notifT, ringName, wtL, hgL, carName;
         Image hpFill, hgFill, carHp, notifAv, ringAv; Text notifIni, ringIni;
         readonly List<Image> miniDots = new List<Image>();
@@ -59,6 +61,37 @@ namespace Khaleej
             miniNorth = UIKit.R(miniMask, "north", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(18, 18));
             UIKit.Img(miniNorth, new Color(.1f, .12f, .16f, .92f), UIKit.Circle);
             UIKit.Label(miniNorth, "N", 11, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            // ---- flight instruments (shown only in the air) ----
+            horizon = UIKit.R(miniInner, "horizon", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(420, 420));
+            var hs = UIKit.R(horizon, "sky", new Vector2(0, .5f), new Vector2(1, 1), new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); UIKit.Img(hs, new Color(.35f, .62f, 1f, .2f));
+            var hg = UIKit.R(horizon, "ground", new Vector2(0, 0), new Vector2(1, .5f), new Vector2(.5f, .5f), Vector2.zero, Vector2.zero); UIKit.Img(hg, new Color(.55f, .36f, .16f, .38f));
+            var hl = UIKit.R(horizon, "line", new Vector2(0, .5f), new Vector2(1, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(0, 2.5f)); UIKit.Img(hl, new Color(1, 1, 1, .9f));
+            for (int k = -3; k <= 3; k++)
+            {
+                if (k == 0) continue;
+                var pl = UIKit.R(horizon, "pitch" + k, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, k * 10 * 2.2f), new Vector2(k % 2 == 0 ? 40 : 22, 1.5f));
+                UIKit.Img(pl, new Color(1, 1, 1, .55f)); pitchLadder.Add(pl);
+            }
+            horizon.gameObject.SetActive(false);
+            // the fixed little wings at the rim: level flight puts the horizon line between them
+            var wl = UIKit.R(miniMask, "wingL", new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(1, 0), new Vector2(16, 4)); wingL = UIKit.Img(wl, new Color(1, .84f, .2f));
+            var wr = UIKit.R(miniMask, "wingR", new Vector2(1, .5f), new Vector2(1, .5f), new Vector2(1, .5f), new Vector2(-1, 0), new Vector2(16, 4)); wingR = UIKit.Img(wr, new Color(1, .84f, .2f));
+            wingL.gameObject.SetActive(false); wingR.gameObject.SetActive(false);
+            altRt = UIKit.R(tl, "alt", new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(155, -6), new Vector2(26, 138));
+            UIKit.Img(altRt, new Color(.06f, .07f, .1f, .72f), UIKit.Round);
+            var bar = UIKit.R(altRt, "bar", new Vector2(.5f, 0), new Vector2(.5f, 1), new Vector2(.5f, .5f), new Vector2(-3, 0), new Vector2(4, -16)); UIKit.Img(bar, new Color(1, 1, 1, .35f));
+            for (int k = 0; k <= 10; k++)
+            {
+                var tk = UIKit.R(bar, "t" + k, new Vector2(.5f, k / 10f), new Vector2(.5f, k / 10f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(k % 5 == 0 ? 14 : 8, 1.5f)); UIKit.Img(tk, new Color(1, 1, 1, .6f));
+            }
+            altMark = UIKit.R(bar, "mark", new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, .5f), new Vector2(4, 0), new Vector2(14, 10));
+            UIKit.Img(altMark, new Color(1, .84f, .2f));
+            vsiMark = UIKit.R(bar, "vsi", new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(-9, 0), new Vector2(4, 4)); UIKit.Img(vsiMark, new Color(.5f, 1f, .6f, .9f));
+            var at = UIKit.R(tl, "altT", new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(146, -146), new Vector2(64, 18));
+            UIKit.Img(at, new Color(.06f, .07f, .1f, .72f), UIKit.Round); altT = UIKit.Label(at, "", 12, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            var asub = UIKit.R(tl, "altS", new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(146, -165), new Vector2(64, 16));
+            UIKit.Img(asub, new Color(.06f, .07f, .1f, .6f), UIKit.Round); altSub = UIKit.Label(asub, "", 10, TextAnchor.MiddleCenter, new Color(.85f, .9f, 1f));
+            altRt.gameObject.SetActive(false); at.gameObject.SetActive(false); asub.gameObject.SetActive(false);
             ring.gameObject.AddComponent<Button>().onClick.AddListener(() => ToggleMap());
             var locRt = UIKit.R(tl, "loc", new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -156), new Vector2(190, 26));
             UIKit.Img(locRt, UIKit.Panel, UIKit.Round); loc = UIKit.Label(locRt, "", 14, TextAnchor.MiddleLeft, null, FontStyle.Bold); ((RectTransform)loc.transform).offsetMin = new Vector2(9, 0);
@@ -539,7 +572,7 @@ namespace Khaleej
             if (g.lockT <= 0)
             {
                 if (c != null) lab = c.Speed > 7 ? "Bail out" : "Get out";
-                else { var nb = g.NearestCar(6); if (nb != null) lab = nb.drv == Driver.Npc || nb.drv == Driver.Cop ? "Carjack" : nb.locked ? "Break in" : "Get in"; }
+                else { var nb = g.NearestCar(6); if (nb != null) lab = nb.drv == Driver.Npc || nb.drv == Driver.Cop ? "Carjack" : nb.locked ? "Break in" : "Get in"; else if (g.craft != null && !g.activities.Busy && g.craft.Near(g.player.x, g.player.z) != null) lab = "Get in"; }
             }
             if (g.activities.Flying) lab = "Land"; else if (g.activities.Ranging) lab = "Leave"; else if (g.activities.Gaming && g.activities.game.TakesOver) lab = g.activities.game.LeaveLabel;
             SetBtn("car", lab == "" ? null : touch ? lab : lab + " (E)");
@@ -585,8 +618,40 @@ namespace Khaleej
 
         static void Fill(Image img, float k, Color c) { ((RectTransform)img.transform).anchorMax = new Vector2(Mathf.Clamp01(k), 1); img.color = c; }
 
+        void Gauges(IFlightGauges fg, bool on)
+        {
+            if (horizon == null) return;
+            if (horizon.gameObject.activeSelf != on) { horizon.gameObject.SetActive(on); wingL.gameObject.SetActive(on); wingR.gameObject.SetActive(on); altRt.gameObject.SetActive(on); altT.transform.parent.gameObject.SetActive(on); altSub.transform.parent.gameObject.SetActive(on); }
+            if (!on) return;
+            // artificial horizon: rolls with the wings, slides with the nose (2.2 px a degree)
+            horizon.localRotation = Quaternion.Euler(0, 0, fg.Roll);
+            horizon.anchoredPosition = Quaternion.Euler(0, 0, fg.Roll) * new Vector3(0, -Mathf.Clamp(fg.Pitch, -60, 60) * 2.2f, 0);
+            horizon.SetSiblingIndex(3);
+            // altimeter: 0 - 1000 m above the sea, numbers beyond
+            float alt = fg.Alt, k = Mathf.Clamp01(alt / 1000f), h = altRt.rect.height - 16;
+            altMark.anchoredPosition = new Vector2(4, k * h);
+            vsiMark.anchoredPosition = new Vector2(-9, Mathf.Clamp(fg.VSpeed * 4, -h / 2, h / 2)); vsiMark.sizeDelta = new Vector2(5, Mathf.Clamp(Mathf.Abs(fg.VSpeed) * 4, 3, h / 2));
+            vsiMark.GetComponent<Image>().color = fg.VSpeed >= 0 ? new Color(.5f, 1f, .6f, .9f) : new Color(1f, .6f, .4f, .9f);
+            altT.text = Mathf.RoundToInt(alt) + " m";
+            altT.color = fg.Agl < 30 && fg.VSpeed < -3 ? (Time.time % .5f < .25f ? new Color(1, .35f, .3f) : Color.white) : Color.white;
+            altSub.text = Mathf.RoundToInt(fg.AirSpeed * 3.6f) + " km/h";
+        }
+
         void NavPanel(GameManager g)
         {
+            if (g.AirNav)
+            {   // in the air or at sea: distance and how far to turn, no road instructions
+                var at = g.nav.Target(g);
+                if (!at.HasValue || g.phone.open) { navRt.gameObject.SetActive(false); return; }
+                navRt.gameObject.SetActive(true);
+                float y0 = misRt.gameObject.activeSelf ? -62 : -10; if (actRt.gameObject.activeSelf) y0 = Mathf.Min(y0, -10 - actRt.sizeDelta.y - 6);
+                navRt.anchoredPosition = new Vector2(0, y0);
+                var to = at.Value - g.Focus; float d = to.magnitude, rel = Mathf.DeltaAngle(g.FocusHeading * Mathf.Rad2Deg, Mathf.Atan2(to.y, to.x) * Mathf.Rad2Deg) * Coords.SteerSign;
+                navI.text = Mathf.Abs(rel) < 10 ? "^" : rel > 0 ? ">" : "<";
+                navT.text = (d >= 1000 ? (d / 1000f).ToString("0.0") + " km" : Mathf.RoundToInt(d) + " m") + " · " + (Mathf.Abs(rel) < 10 ? "straight ahead" : "turn " + Mathf.RoundToInt(Mathf.Abs(rel)) + "° " + (rel > 0 ? "right" : "left"));
+                navS.text = "📍 Pin · bearing " + Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(to.x, -to.y) * Mathf.Rad2Deg, 360)).ToString("000") + "° · straight line";
+                return;
+            }
             var tg = g.nav.Target(g);
             if (!tg.HasValue || !g.nav.Instruction(g, out var n) || g.phone.open) { navRt.gameObject.SetActive(false); return; }
             navRt.gameObject.SetActive(true);
@@ -601,7 +666,11 @@ namespace Khaleej
 
         void Minimap(GameManager g, Vector2 p, float heading)
         {
+            var fg = g.activities.Gaming ? g.activities.game as IFlightGauges : null; bool inAir = fg != null && fg.Air;
             float want = g.playerCar != null ? Mathf.Lerp(380f, 620f, Mathf.Clamp01(Mathf.Sqrt(g.playerCar.vx * g.playerCar.vx + g.playerCar.vz * g.playerCar.vz) / 40f)) : 240f;
+            if (inAir) want = Mathf.Clamp(700 + fg.Agl * 2.2f + fg.AirSpeed * 6, 700, 2600);
+            else if (g.activities.Gaming && g.activities.game is BoatGame) want = 520;
+            Gauges(fg, inAir);
             Span = Mathf.Lerp(Span, want, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 1.5f));
             // heading-up: the map turns under the player, whose arrow always points up (the N on the rim marks north).
             // The map image is drawn 1.42x the window so its corners stay covered while it turns.
@@ -623,6 +692,12 @@ namespace Khaleej
             }
             miniLines.Begin();
             var P = g.nav.pts;
+            if (P != null && g.AirNav && P.Count >= 2)
+            {   // in the air or at sea: a dashed straight line to the pin
+                var a0 = Loc(P[0].x, P[0].y); var b0 = Loc(P[P.Count - 1].x, P[P.Count - 1].y); var dv = b0 - a0; float L0 = dv.magnitude;
+                if (L0 > 1) { dv /= L0; for (float u = 8; u < Mathf.Min(L0, R * 1.5f); u += 12) miniLines.Line(a0 + dv * u, a0 + dv * Mathf.Min(u + 7, L0), 3, new Color(1f, .45f, .3f, .95f)); }
+                P = null;
+            }
             if (P != null) for (int i = 1; i < P.Count; i++) { var a = Loc(P[i - 1].x, P[i - 1].y); var b = Loc(P[i].x, P[i].y); if (a.magnitude > R * 1.6f && b.magnitude > R * 1.6f) continue; miniLines.Line(a, b, 4, new Color(.26f, .52f, .96f)); }
             miniLines.End();
             // the same pins as the big map, standing upright while the map turns underneath
@@ -648,7 +723,9 @@ namespace Khaleej
             for (int i = k; i < miniDots.Count; i++) if (miniDots[i].gameObject.activeSelf) miniDots[i].gameObject.SetActive(false);
             for (int i = pk; i < miniPins.Count; i++) if (miniPins[i].gameObject.activeSelf) miniPins[i].gameObject.SetActive(false);
             // you: a car or the hero, always in the middle
-            miniMe.sprite = MapIcons.Me(g.playerCar != null); miniArrow.anchoredPosition = Vector2.zero; miniArrow.sizeDelta = g.playerCar != null ? new Vector2(20, 20) : new Vector2(24, 24);
+            string ck = inAir ? fg.Kind : g.activities.Gaming && g.activities.game is BoatGame ? "boat" : null;
+            miniMe.sprite = ck != null ? MapIcons.Craft(ck) : MapIcons.Me(g.playerCar != null); miniArrow.anchoredPosition = Vector2.zero;
+            miniArrow.sizeDelta = ck != null ? new Vector2(26, 26) : g.playerCar != null ? new Vector2(20, 20) : new Vector2(24, 24);
             miniArrow.SetAsLastSibling();
             if (miniNorth != null) miniNorth.SetAsLastSibling();
         }

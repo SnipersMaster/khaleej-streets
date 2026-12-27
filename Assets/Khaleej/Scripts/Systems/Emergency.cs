@@ -24,6 +24,12 @@ namespace Khaleej
             if (Random.value < .5f) Dispatch("police", c.x, c.z, Rng.MR(8, 14));
         }
         public void OnFire(Car c) { var f = G.Focus; if (Rng.Dist(c.x, c.z, f.x, f.y) < 300) { Dispatch("fire", c.x, c.z, Rng.MR(8, 14)); Dispatch("ambulance", c.x, c.z, Rng.MR(10, 16)); } }
+        /// An aircraft down: the fire brigade (not for the sea), an ambulance and a patrol, whatever else is going on.
+        public void OnAirCrash(Vector2 at, bool sea)
+        {
+            if (!sea) Dispatch("fire", at.x, at.y, Rng.MR(5, 9), true);
+            Dispatch("ambulance", at.x, at.y, Rng.MR(7, 12), true); Dispatch("police", at.x, at.y, Rng.MR(6, 10), true);
+        }
         public void OnPedDown(Ped p) { var f = G.Focus; if (Rng.Dist(p.x, p.z, f.x, f.y) < 260) Dispatch("ambulance", p.x, p.z, Rng.MR(6, 12)); }
 
         /// 999, 998, 997 from the phone keypad.

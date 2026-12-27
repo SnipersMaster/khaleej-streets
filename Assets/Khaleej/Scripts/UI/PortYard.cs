@@ -213,6 +213,11 @@ namespace Khaleej
             // the operator's seat in the cab, looking out along the jib
             seat = new GameObject("seat").transform; seat.SetParent(topT, false); seat.localPosition = new Vector3(-2.35f, 1.05f, -2.75f); seat.localRotation = Quaternion.Euler(0, 90, 0);
             PlayerController.SeatAnchor = seat;
+            // the cab around the seat: hidden from the cab view (it only cast shadows), so the operator looks
+            // straight down at the hook as through the cab's glass floor
+            cab = new List<Renderer>();
+            foreach (var r in topT.GetComponentsInChildren<Renderer>()) if (!r.transform.IsChildOf(trolleyT) && Vector3.Distance(r.bounds.center, seat.position) < 4.5f) cab.Add(r);
+            if (cab.Count == 0) foreach (var r in topT.GetComponentsInChildren<Renderer>()) if (!r.transform.IsChildOf(trolleyT)) cab.Add(r);
             // three containers in the yard within reach of the jib, and the quay bay to stack them in
             var avoid = new List<Vector2> { spot }; var cols = new[] { new Color(.12f, .35f, .62f), new Color(.72f, .16f, .12f), new Color(.15f, .5f, .3f), new Color(.85f, .55f, .12f) };
             string[] lines = { "GULFLINE", "DHOW EXPRESS", "ARABIAN STAR", "SINDBAD CARGO" };
@@ -376,10 +381,16 @@ namespace Khaleej
         // =====================================================================================================
         // Camera: the cab (V) or outside, orbiting the machine / following the hook
         // =====================================================================================================
-        float dist = -1; bool snap = true;
+        float dist = -1; bool snap = true; List<Renderer> cab; bool cabHidden;
         public override void PlaceCamera(float dt, Camera cam)
         {
             var rig = G.rig; var mv = GameInput.Scroll; Vector3 pos; Quaternion rot;
+            bool fpv = rig.mode == ViewMode.First;
+            if (crane && cab != null && fpv != cabHidden)
+            {
+                cabHidden = fpv;
+                foreach (var r in cab) if (r) r.shadowCastingMode = fpv ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.On;
+            }
             if (dist < 0) dist = crane ? 34 : 8;
             dist = Mathf.Clamp(dist - mv * (crane ? 3 : 1), crane ? 12 : 4, crane ? 80 : 20);
             if (rig.mode == ViewMode.First)
@@ -391,10 +402,18 @@ namespace Khaleej
             else
             {
                 var target = crane ? Vector3.Lerp(HookPos(), Pivot, .25f) : body.position + Vector3.up * 1.2f;
-                float yaw = crane ? slew + Mathf.PI + .5f : fa, pitch = crane ? .45f : .32f;
+                // the crane is watched from high up (54 degrees down), above the ships moored at the quay, which a low camera ended up inside
+                float yaw = crane ? slew + Mathf.PI + .5f : fa, pitch = crane ? .95f : .32f;
                 var back = Coords.Dir(yaw) * Mathf.Cos(pitch);
                 pos = target - back * dist + Vector3.up * (Mathf.Sin(pitch) * dist);
                 float floor = World.WalkY(Coords.G(pos).x, Coords.G(pos).y) + 1.5f; if (pos.y < floor) pos.y = floor;
+                // a hillside behind the machine (the Muscat port has the mountains at its back): come in front of it
+                var dc = pos - target; float L = dc.magnitude;
+                for (float sd = 3; sd <= L; sd += 1.5f)
+                {
+                    var q = target + dc * (sd / L); var gq = Coords.G(q);
+                    if (Relief.H(gq.x, gq.y) > q.y - 1.5f) { pos = target + dc * (Mathf.Max(2, sd - 2) / L); break; }
+                }
                 rot = Quaternion.LookRotation(target - pos, Vector3.up);
             }
             float k = snap ? 1 : Mathf.Min(1, dt * 6); snap = false;

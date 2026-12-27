@@ -39,7 +39,7 @@ namespace Khaleej
 
         public static Kind KindOf(string type) =>
             type == "police" || type == "interceptor" ? Kind.Police : Traffic.IsTaxi(type) ? Kind.Taxi :
-            type.StartsWith("truck") || type.StartsWith("kraz") || type == "hamal" || type == "bus" || type == "minibus" || type == "cargovan" ? Kind.Transport : Kind.Private;
+            type.StartsWith("truck") || type.StartsWith("kraz") || type == "hamal" || type == "bus" || type == "schoolbus" || type == "lorry" || type == "minibus" || type == "cargovan" ? Kind.Transport : Kind.Private;
 
         /// A plate for a car that appears at (x, z): local mostly, now and then from next door.
         public static Plate For(string type, float x, float z, int seed)

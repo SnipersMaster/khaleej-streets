@@ -179,17 +179,22 @@ namespace Khaleej
         {
             var to = new Vector3(pad.x - pos.x, 0, pad.z - pos.z); float d = to.magnitude;
             var f = Quaternion.Euler(0, yaw, 0) * Vector3.forward; var hv = new Vector3(vel.x, 0, vel.z);
-            float err = Mathf.DeltaAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg), fwd = Vector3.Dot(hv, f);
-            float vWant = d > 150 ? 30 : d > 20 ? Mathf.Max(3, d * .2f) : d * .15f;
-            if (Mathf.Abs(err) > 30 && d > 8) vWant = Mathf.Min(vWant, 3);
-            mv = new Vector2(d > 1.5f ? Mathf.Clamp(err / (d > 8 ? 25f : 60f), -1, 1) : 0, Mathf.Clamp((vWant - fwd) * .35f, -1, 1));
-            float gnd = Ground(pos), cruise = Mathf.Max(padY + 30, gnd + 45);
-            bool over = d < Mathf.Max(2.5f, padR * .6f) && hv.magnitude < 1.5f;
-            if (!over)
+            float fwd = Vector3.Dot(hv, f), gnd = Ground(pos), cruise = Mathf.Max(padY + 30, gnd + 45);
+            if (d > 25)
             {
-                float tgt = d > 70 ? cruise : padY + 9;
-                up = pos.y < tgt - 2; down = pos.y > tgt + 3 && vel.y > -3f;
+                float err = Mathf.DeltaAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
+                float vWant = d > 150 ? 30 : Mathf.Max(4, d * .2f); if (Mathf.Abs(err) > 30) vWant = Mathf.Min(vWant, 3);
+                mv = new Vector2(Mathf.Clamp(err / 25f, -1, 1), Mathf.Clamp((vWant - fwd) * .35f, -1, 1));
+                float tgt = d > 70 ? cruise : padY + 9; up = pos.y < tgt - 2; down = pos.y > tgt + 3 && vel.y > -3f;
+                return;
             }
+            // over the tower: hold position over the pad (nose towards where it has to go, forward or back on the stick)
+            var dv = to * .35f; if (dv.magnitude > 3) dv = dv.normalized * 3;
+            float errV = dv.magnitude > .4f ? Mathf.DeltaAngle(yaw, Mathf.Atan2(dv.x, dv.z) * Mathf.Rad2Deg) : 0;
+            if (Mathf.Abs(errV) > 100) errV = Mathf.DeltaAngle(yaw, Mathf.Atan2(-dv.x, -dv.z) * Mathf.Rad2Deg);   // closer to fly it backwards
+            mv = new Vector2(Mathf.Clamp(errV / 45f, -1, 1), Mathf.Clamp((Vector3.Dot(dv, f) - fwd) * .6f, -1, 1));
+            bool over = d < padR * .75f && hv.magnitude < 2.5f;
+            if (!over) { up = pos.y < padY + 7; down = pos.y > padY + 12 && vel.y > -2f; }
             else { up = false; down = vel.y > -1.1f; }          // settle: about a metre a second down (a hard landing is 3.5)
         }
 

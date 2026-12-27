@@ -604,6 +604,8 @@ namespace Khaleej
             }
             return best;
         }
+        /// A walkable deck added at run time (the seaplane jetty).
+        public static void AddDeck(DeckData d) { var l = new List<DeckData>(decks); l.Add(d); decks = l.ToArray(); }
         public static bool NearDeck(float x, float z, float pad)
         {
             foreach (var d in decks) { DeckLocal(d, x, z, out float t, out float v); if (t > -pad && t < d.L + pad && Mathf.Abs(v) < pad) return true; }

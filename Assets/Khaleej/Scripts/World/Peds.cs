@@ -29,7 +29,7 @@ namespace Khaleej
     public class Peds
     {
         public readonly List<Ped> list = new List<Ped>();
-        static readonly Dictionary<string, int> Variants = new Dictionary<string, int> { { "thobe", 20 }, { "abaya", 16 }, { "worker", 5 }, { "tourist", 10 }, { "officer", 2 }, { "camel", 2 } };
+        static readonly Dictionary<string, int> Variants = new Dictionary<string, int> { { "thobe", 28 }, { "abaya", 16 }, { "worker", 10 }, { "tourist", 18 }, { "officer", 2 }, { "camel", 2 } };
         static readonly Dictionary<string, GameObject> cache = new Dictionary<string, GameObject>();
         Transform parent;
         float spawnT;

@@ -321,7 +321,8 @@ namespace Khaleej
         void RepUp(float n, string why) { rep = Mathf.Clamp(rep + n, 0, 100); if (n > 0) G.Toast("Reputation +" + n, why + " · " + Mathf.RoundToInt(rep) + "/100"); }
         void End(bool ok, string title, string sub, int cash, float r)
         {
-            var A = act; act = null; hud = null; A?.cleanup?.Invoke();
+            // a mini-game that is cut short (arrested, knocked out, sent to hospital) must go too, or Busy stays true for good
+            var A = act; act = null; hud = null; game = null; A?.cleanup?.Invoke();
             if (cash > 0) { G.money += cash; G.phone.AddTxn(cash, title); }
             G.Toast((ok ? "✅ " : "❌ ") + title, sub + (cash > 0 ? " · +" + Rng.Money(cash) : ""));
             if (r > 0) G.Later(1.6f, () => RepUp(r, title));

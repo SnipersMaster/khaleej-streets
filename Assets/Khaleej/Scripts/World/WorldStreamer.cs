@@ -13,7 +13,7 @@ namespace Khaleej
         readonly HashSet<int> missing = new HashSet<int>();
         // Landmarks stream like the chunks: a model is loaded when you come within LoadNear and destroyed (and its
         // textures freed) once you are LoadNear + LoadSlack away. Loading all 131 at the start needed 26 GB.
-        class Lm { public LandmarkData l; public GameObject go; public ResourceRequest req; public bool none, retried; public float reqT, reqWorst; }
+        class Lm { public LandmarkData l; public GameObject go; public ResourceRequest req; public bool none, retried, urgent; public float reqT, reqWorst; }
         AsyncOperation unloadOp;
         static bool Readable(GameObject pf) { foreach (var mf in pf.GetComponentsInChildren<MeshFilter>(true)) if (mf.sharedMesh != null && !mf.sharedMesh.isReadable) return false; return true; }
         readonly List<Lm> landmarks = new List<Lm>();
@@ -49,7 +49,7 @@ namespace Khaleej
         void FinishJob(Lm e)
         {
             for (int i = jobs.Count - 1; i >= 0; i--)
-                if (jobs[i].e == e) { var j = jobs[i]; jobs.RemoveAt(i); if (j.go != null) while (j.it.MoveNext()) { } }
+                if (jobs[i].e == e) { var j = jobs[i]; jobs.RemoveAt(i); e.urgent = true; if (j.go != null) while (j.it.MoveNext()) { } e.urgent = false; }
         }
         /// The placed model of a landmark if it is loaded and set up; null while it is still streaming in (never loads it:
         /// a forced load stops the game for up to half a second on a big fort).
@@ -78,6 +78,15 @@ namespace Khaleej
                 var g = Holder(e.l);
                 jobs.Add(new Job { e = e, go = g.gameObject, it = PlaceAsync(e, pf, g) });
                 return g.gameObject;
+            }
+            if (sliced && e.l.proc >= 0)
+            {
+                // a procedural landmark: copied in the background too (copying it and swapping its surfaces in one frame
+                // stopped the game 250-800 ms); an empty stand-in holds its place until the copy is there
+                var path = LmPath(e.l); var stand = new GameObject(path.Substring(path.LastIndexOf('/') + 1)).transform; stand.SetParent(root, false);
+                var job = new Job { e = e, go = stand.gameObject };
+                job.it = PlaceProcAsync(e, pf, stand, job); jobs.Add(job);
+                return stand.gameObject;
             }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var go = e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf, !sliced);
@@ -287,6 +296,37 @@ namespace Khaleej
             return go;
         }
 
+        IEnumerator PlaceProcAsync(Lm e, GameObject pf, Transform stand, Job job)
+        {
+            var wall = System.Diagnostics.Stopwatch.StartNew();
+            AsyncInstantiateOperation<GameObject> op = null;
+            try { op = Object.InstantiateAsync(pf, root); } catch (System.Exception ex) { Debug.LogException(ex); }
+            GameObject go = null;
+            if (op != null)
+            {
+                while (!op.isDone) { if (e.urgent) { op.WaitForCompletion(); break; } if (stand == null) { op.Cancel(); yield break; } yield return NextFrame; }
+                if (stand == null) { if (op.Result != null) foreach (var o in op.Result) if (o) Object.Destroy(o); yield break; }
+                if (op.Result != null && op.Result.Length > 0 && op.Result[0] != null) go = op.Result[0];
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            if (go == null) go = Object.Instantiate(pf, root, false);
+            else { var t = go.transform; t.localPosition = pf.transform.localPosition; t.localRotation = pf.transform.localRotation; t.localScale = pf.transform.localScale; }
+            long waitMs = wall.ElapsedMilliseconds;
+            go.name = stand.name;
+            foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            long placeMs = sw.ElapsedMilliseconds;
+            yield return null; sw.Restart();
+            Mats.LandmarkSurfaces(go.transform);
+            placeMs = System.Math.Max(placeMs, sw.ElapsedMilliseconds);
+            // the stand-in hands over to the model
+            if (e.go == stand.gameObject) e.go = go;
+            job.go = go; Object.Destroy(stand.gameObject);
+            yield return null;
+            var it = Setup(e, go, false, placeMs);
+            while (it.MoveNext()) yield return it.Current;
+            if (Application.isEditor && placeMs > 40) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"  {e.l.n}: copied in the background over {waitMs} ms, placed in {placeMs} ms\n");
+        }
+
         Transform Holder(LandmarkData l)
         {
             var g = new GameObject(l.n).transform; g.SetParent(root, false);
@@ -304,7 +344,7 @@ namespace Khaleej
             Transform inst = null;
             if (op != null)
             {
-                while (!op.isDone) { if (g == null) { op.Cancel(); yield break; } yield return NextFrame; }
+                while (!op.isDone) { if (e.urgent) { op.WaitForCompletion(); break; } if (g == null) { op.Cancel(); yield break; } yield return NextFrame; }
                 if (g == null) { if (op.Result != null) foreach (var o in op.Result) if (o) Object.Destroy(o); yield break; }
                 if (op.Result != null && op.Result.Length > 0 && op.Result[0] != null) inst = op.Result[0].transform;
             }

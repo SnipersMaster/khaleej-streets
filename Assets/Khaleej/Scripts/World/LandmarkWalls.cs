@@ -44,7 +44,7 @@ namespace Khaleej
                 // the same buffers for every mesh (copying out each mesh's arrays made tens of MB of garbage per landmark)
                 var M = mf.transform.localToWorldMatrix; m.GetVertices(vbuf);
                 if (wbuf == null || wbuf.Length < vbuf.Count) wbuf = new Vector3[Mathf.NextPowerOfTwo(vbuf.Count)];
-                var w = wbuf; for (int i = 0; i < vbuf.Count; i++) w[i] = M.MultiplyPoint3x4(vbuf[i]);
+                var w = wbuf; for (int i = 0; i < vbuf.Count; i++) { w[i] = M.MultiplyPoint3x4(vbuf[i]); if ((i & 65535) == 65535 && sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (go == null) yield break; } }
                 ibuf.Clear(); for (int sm = 0; sm < m.subMeshCount; sm++) if (m.GetTopology(sm) == MeshTopology.Triangles) { m.GetTriangles(ibuf1, sm); ibuf.AddRange(ibuf1); }
                 var ix = ibuf;
                 for (int i = 0; i + 2 < ix.Count; i += 3)
@@ -108,8 +108,10 @@ namespace Khaleej
                     var u = len > 1e-4f ? (W1 - W0) / len : Vector3.right;
                     while (slots.Count < n) slots.Add(new List<int>());
                     for (int k = 0; k < n; k++) slots[k].Clear();
+                    int seenN = 0;
                     foreach (int i in near)
                     {
+                        if ((++seenN & 2047) == 0 && sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (go == null || v == null) yield break; }
                         int q = i * 3; float amin = float.MaxValue, amax = float.MinValue, cmin = float.MaxValue, cmax = float.MinValue;
                         for (int j = 0; j < 3; j++)
                         {
@@ -124,6 +126,7 @@ namespace Khaleej
                     int runStart = -1;
                     for (int k = 0; k <= n; k++)
                     {
+                        if ((k & 31) == 31 && sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (go == null || v == null) yield break; }
                         bool wall = false;
                         if (k < n && slots[k].Count > 0)
                         {

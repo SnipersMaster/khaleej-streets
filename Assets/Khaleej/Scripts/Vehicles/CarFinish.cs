@@ -45,7 +45,7 @@ namespace Khaleej
             float h = Mathf.Repeat(Mathf.Sin(c.id * 12.9898f + 4.1f) * 43758.5453f, 1f);
             string t = c.type ?? "";
             if (t == "police" || t == "interceptor" || t == "limo" || t == "lux" || t == "ambulance" || t == "firetruck" || Traffic.IsTaxi(t)) return .05f + h * .2f;
-            if (t.StartsWith("truck") || t.StartsWith("kraz") || t.StartsWith("army") || t == "hamal" || t == "cargovan" || t == "pickup" || t == "shas" || t == "dcab" || t == "tasnim" || t == "cruiser70" || t == "jabal" || t == "patriot" || t == "buggy" || t.StartsWith("quad") || t == "retro" || t == "softtop")
+            if (t.StartsWith("truck") || t.StartsWith("kraz") || t.StartsWith("army") || t == "hamal" || t == "lorry" || t == "cargovan" || t == "pickup" || t == "shas" || t == "dcab" || t == "tasnim" || t == "cruiser70" || t == "jabal" || t == "patriot" || t == "buggy" || t.StartsWith("quad") || t == "retro" || t == "softtop")
                 return .45f + h * .5f;
             return .12f + h * .48f;
         }

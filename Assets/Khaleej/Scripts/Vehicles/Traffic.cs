@@ -14,6 +14,14 @@ namespace Khaleej
 
         static string Valid(string t) => GameData.Specs.ContainsKey(t) ? t : "sedan";
 
+        /// School-run hours (Sunday to Thursday, 6:15-8:00 and 12:30-15:30): most town buses are the yellow school buses.
+        static bool SchoolRun(GameManager g)
+        {
+            if (g.daily == null || g.day == null || g.daily.Friday || (g.phone != null && g.phone.dayN % 7 == 0)) return Random.value < .12f;   // the weekend
+            float h = g.day.tod * 24; bool run = (h > 6.25f && h < 8f) || (h > 12.5f && h < 15.5f);
+            return Random.value < (run ? .7f : h > 6 && h < 17 ? .2f : .03f);
+        }
+
         public static string PickNewCar(float x, float z)
         {
             int ci = World.CityAt(x, z); string n = ci >= 0 ? GameData.W.cities[ci].n : "";
@@ -109,10 +117,12 @@ namespace Khaleej
                 if (type == "hatch" && Random.value < .5f) type = "raha";                 // the economy saloon every rental fleet runs
                 if (type == "sports" && Random.value < .35f) type = "raad";               // the four-door V8
                 if (type == "truck" && inC && Random.value < .55f) type = "hamal";        // light trucks do the city deliveries
+                if (type == "truck" && Random.value < (inC ? .12f : .3f)) type = "lorry";  // the old round-nose lorries still work the roads
+                if (type == "bus" && inC && SchoolRun(g)) type = "schoolbus";
                 if (type == "van" && Random.value < .5f) type = Rng.Pick(new[] { "minibus", "cargovan" });
                 if (type == "suv" && Random.value < .4f) type = Rng.Pick(new[] { "sahra", "barq", "tasnim" });
                 type = Valid(type);        // family / airport taxis
-                bool special = type == "police" || IsTaxi(type) || type == "bus" || type == "truck";
+                bool special = type == "police" || IsTaxi(type) || type == "bus" || type == "truck" || type == "schoolbus" || type == "lorry";
                 string type2 = Random.value < (inC ? .24f : .15f) && !special ? PickNewCar(px, pz) : type;
                 if (inC && type2 == type && !special && Random.value < .14f) type2 = "scooter";
                 if (!inC && Random.value < .18f && type != "police" && type != "bus" && type != "truck") type2 = Valid(Rng.Pick(new[] { "shas", "shas", "patriot", "jabal", "utility", "retro", "dcab", "expedition", "softtop", "cruiser70", "tasnim", "quad", "quad2", "buggy" }));

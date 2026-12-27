@@ -55,6 +55,7 @@ namespace Khaleej
             Plates.Apply(this);
             CarFinish.Apply(this);       // road dust and grime, tyre sidewalls, army camouflage
             CarLamps.Attach(this);       // the model's own lamps light up (brake, indicators, reversing, headlamps)
+            CarLoads.Attach(this);       // traffic pickups: a camel, sheep, gas cylinders, water bottles or fodder on the bed
         }
 
         /// Rebuild the model after a respray or new parts (port of rebuildCar).

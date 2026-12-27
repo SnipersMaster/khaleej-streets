@@ -1124,6 +1124,19 @@ namespace Khaleej
                     else if (txt.StartsWith("memreport")) MemReport.Write(txt.Length > 10 ? txt.Substring(10) : "bench");
                     else if (txt == "tour" && g != null) { if (g.playerCar != null) g.ExitCar(true); stage = 0; stageT = 0; Hop(g); Debug.Log("[Khaleej] bench: tour started"); }
                     else if (txt.StartsWith("guard ")) { Brawl.BenchGuard = txt.EndsWith("1"); Debug.Log("[Khaleej] bench: guard " + Brawl.BenchGuard); }
+                    else if (txt.StartsWith("show ") && g != null)
+                    {
+                        // show <type>: a parked one in its own colours 9 m ahead of you, side on, to look at
+                        var want = txt.Substring(5).Trim();
+                        if (GameData.Specs.ContainsKey(want))
+                        {
+                            if (g.playerCar != null) g.ExitCar(true);
+                            var pl = g.player; float sx = pl.x + Mathf.Cos(pl.a) * 9, sz = pl.z + Mathf.Sin(pl.a) * 9;
+                            var sc = g.traffic.Spawn(want, sx, sz, pl.a + 1.5708f, Driver.None); sc.keep = true; sc.parked = true; sc.vx = sc.vz = 0;
+                            Debug.Log($"[Khaleej] bench: show {want} at {sx:0},{sz:0}");
+                        }
+                        else Debug.Log("[Khaleej] bench: show - no " + want);
+                    }
                     else if (txt.StartsWith("ride ") && g != null)
                     {
                         // ride <type>: park one beside you and get on
@@ -1277,8 +1290,101 @@ namespace Khaleej
                         if (w == "haz") L.plHaz = !L.plHaz; else if (w == "off") { L.plHaz = false; L.Set(g.playerCar, 0); } else L.Set(g.playerCar, w == "l" ? -1 : 1);
                         Debug.Log($"[Khaleej] bench: ind {w}: lit {L.Lit}");
                     }
+                    else if ((txt.StartsWith("fly ") || txt.StartsWith("boat ")) && g != null && g.craft != null)
+                    {
+                        // fly <id> / boat <id>: walk up to the nearest craft of that kind and take it (saqr, saqr_police, vip, hudhud, fursan, bahr; abra, dhow, shasha, jetski, speedboat, fishboat, yacht, patrol)
+                        var id = txt.Substring(txt.IndexOf(' ') + 1).Trim(); var sp = g.craft.Find(id, g.Focus.x, g.Focus.y);
+                        if (sp == null) Debug.Log("[Khaleej] bench: no craft " + id);
+                        else
+                        {
+                            if (g.activities.Busy) g.activities.Fail("Bench", ""); if (g.playerCar != null) g.ExitCar(true);
+                            g.player.x = sp.x; g.player.z = sp.z;
+                            if (sp.v == null) { sp.v = Crafts.Build(sp.s); g.craft.Place(sp); }
+                            bool ok = g.craft.TryBoard(g);
+                            Debug.Log($"[Khaleej] bench: {txt}: {sp.s.name} at {sp.x:0},{sp.z:0} ({sp.d.city}) boarded {ok}");
+                        }
+                    }
+                    else if (txt.StartsWith("wp ") && g != null)
+                    {
+                        // wp x z: put the map pin at a game position (wp off: clear it)
+                        var q = txt.Substring(3).Split(' ');
+                        if (q[0] == "off") g.SetWaypoint(null);
+                        else if (q.Length >= 2 && float.TryParse(q[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wx) && float.TryParse(q[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wz)) g.SetWaypoint(new Vector2(wx, wz));
+                        Debug.Log("[Khaleej] bench: wp " + (g.waypoint.HasValue ? g.waypoint.Value.ToString() : "off") + " airnav " + g.AirNav + " nav pts " + (g.nav.pts != null ? g.nav.pts.Count : 0));
+                    }
+                    else if (txt.StartsWith("flyauto ")) { var q = txt.Split(' '); FlyGame.BenchAuto = q[1] == "1"; if (q.Length > 2) float.TryParse(q[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out FlyGame.BenchAlt); Debug.Log("[Khaleej] bench: flyauto " + FlyGame.BenchAuto + " alt " + FlyGame.BenchAlt); }
+                    else if (txt.StartsWith("boatauto ")) { BoatGame.BenchAuto = txt.EndsWith("1"); Debug.Log("[Khaleej] bench: boatauto " + BoatGame.BenchAuto); }
+                    else if (txt.StartsWith("lineup ") && g != null)
+                    {
+                        // lineup <kind> <from> <to>: those people stand in a row 4.5 m in front of you, facing you (a look at new models)
+                        var q = txt.Split(' '); string kd = q[1]; int a0 = int.Parse(q[2]), a1 = int.Parse(q[3]);
+                        var old = GameObject.Find("bench_lineup"); if (old) Object.Destroy(old);
+                        var row = new GameObject("bench_lineup").transform; float pa = g.player.a; int n = a1 - a0 + 1;
+                        var fw = new Vector2(Mathf.Cos(pa), Mathf.Sin(pa)); var sd = new Vector2(-fw.y, fw.x);
+                        for (int i = 0; i < n; i++)
+                        {
+                            var pv = Peds.MakeView(kd, a0 + i); if (pv == null) continue; pv.SetParent(row, false);
+                            var pp = new Vector2(g.player.x, g.player.z) + fw * 4.5f + sd * ((i - (n - 1) * .5f) * 1.05f);
+                            pv.SetPositionAndRotation(Coords.U(pp.x, World.WalkY(pp.x, pp.y), pp.y), Coords.Heading(pa + Mathf.PI));
+                        }
+                        Debug.Log($"[Khaleej] bench: lineup {kd} {a0}-{a1}: {row.childCount} people");
+                    }
+                    else if (txt.StartsWith("street") && g != null && g.streets != null)
+                    {
+                        // streets: fixture counts · street <kind>: stand in front of the nearest one (busstop, taxistand, sabeel, parkmeter, bin, hydrant, camelsign, mon_dallah, mon_clock, mon_pearl, mon_mabkhara)
+                        var q = txt.Split(' '); var sb = new System.Text.StringBuilder(); foreach (var kv in g.streets.counts) sb.Append(kv.Key).Append(' ').Append(kv.Value).Append(", ");
+                        string fk = q.Length > 1 ? q[1] : null; GulfStreets.Item fi = fk != null ? g.streets.Find(fk, g.player.x, g.player.z) : null;
+                        if (fi != null)
+                        {
+                            if (g.activities.Busy) g.activities.Fail("Bench", ""); if (g.playerCar != null) g.ExitCar(true);
+                            float back = fk.StartsWith("mon") ? 14 : fk == "busstop" ? 5 : 3.2f;
+                            g.player.x = fi.x + Mathf.Cos(fi.a) * back; g.player.z = fi.z + Mathf.Sin(fi.a) * back; g.player.a = fi.a + Mathf.PI; g.rig.camYaw = g.player.a;
+                        }
+                        Debug.Log($"[Khaleej] bench: streets {g.streets.Count}: {sb}" + (fk != null ? (fi != null ? $" · {fk} at {fi.x:0},{fi.z:0} a {fi.a * Mathf.Rad2Deg:0}" : $" · no {fk}") : "") + $" · loads on traffic pickups so far {CarLoads.Attached}");
+                    }
+                    else if (txt.StartsWith("pickup ") && g != null)
+                    {
+                        // pickup <load> [type]: a parked pickup (shas by default) beside you carrying camel / sheep / gas / water / hay
+                        var q = txt.Split(' '); CarLoads.Force = q[1]; string ty = q.Length > 2 ? q[2] : "shas";
+                        float pa = g.player.a, px = g.player.x + Mathf.Cos(pa) * 7, pz = g.player.z + Mathf.Sin(pa) * 7;
+                        var pc = g.traffic.Spawn(ty, px, pz, pa + Mathf.PI / 2, Driver.None); pc.parked = true; pc.keep = true; CarLoads.Force = null;
+                        Debug.Log($"[Khaleej] bench: pickup {ty} with {q[1]} at {px:0},{pz:0} load {(pc.view != null && pc.view.root.Find("load_" + q[1]) != null)}");
+                    }
+                    else if (txt == "crafts" && g != null && g.craft != null)
+                    {
+                        var sb = new System.Text.StringBuilder();
+                        foreach (var sp in g.craft.spots) sb.Append($"{sp.s.id}@{sp.d.city}:{sp.x:0},{sp.z:0}{(sp.v != null ? " shown" : "")}{(sp.inUse ? " IN USE" : "")}{(sp.wreck ? " WRECK" : "")}; ");
+                        Debug.Log($"[Khaleej] bench: crafts {g.craft.spots.Count} strip {(g.craft.strip != null ? g.craft.strip.x0 + ".." + g.craft.strip.x1 + "," + g.craft.strip.z : "none")} fires {AirCrash.Fires}: {sb}");
+                    }
+                    else if (txt.StartsWith("sky ") && g != null)
+                    {
+                        // sky r: the tallest map building within r m of the focus (skyline grid) and where
+                        float r = 200; float.TryParse(txt.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r);
+                        var f = g.Focus; float best = 0, bx = 0, bz = 0;
+                        for (float dx = -r; dx <= r; dx += 5) for (float dz = -r; dz <= r; dz += 5) { float h = Skyline.H(f.x + dx, f.y + dz); if (h > best) { best = h; bx = f.x + dx; bz = f.y + dz; } }
+                        Debug.Log($"[Khaleej] bench: sky {r}: ready {Skyline.Ready} tallest {best:0.0} m at {bx:0},{bz:0} (here {Skyline.H(f.x, f.y):0.0})");
+                    }
+                    else if (txt.StartsWith("aim ") && g != null && g.activities.Gaming && g.activities.game is FlyGame fgm)
+                    {
+                        // aim x z h: put the aircraft 160 m short of game point x,z at height h, flying straight at it (crash tests)
+                        var q = txt.Substring(4).Split(' ');
+                        if (q.Length >= 3 && float.TryParse(q[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ax) && float.TryParse(q[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var az) && float.TryParse(q[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ah))
+                        { if (q.Length >= 4) float.TryParse(q[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out FlyGame.BenchAimDist); fgm.BenchAim(new Vector2(ax, az), ah); Debug.Log($"[Khaleej] bench: aim {ax},{az} at {ah} m from {FlyGame.BenchAimDist} m"); }
+                    }
                     else if (txt.StartsWith("heliauto ")) { HeliFlight.BenchAuto = txt.EndsWith("1"); Debug.Log("[Khaleej] bench: heliauto " + HeliFlight.BenchAuto); }
                     else if (txt.StartsWith("craneauto ")) { PortYard.BenchAuto = txt.EndsWith("1"); Debug.Log("[Khaleej] bench: craneauto " + PortYard.BenchAuto); }
+                    else if (txt == "stuck" && g != null)
+                    {
+                        // stuck: every car within 150 m that is standing still: where, on what tile, and why
+                        var sb = new System.Text.StringBuilder(); int n = 0;
+                        foreach (var o in g.traffic.cars)
+                        {
+                            if (o.dead || o == g.playerCar || o.Speed > .5f || Rng.Dist(o.x, o.z, g.Focus.x, g.Focus.y) > 150) continue;
+                            int tx = Mathf.FloorToInt(o.x / World.TS), ty = Mathf.FloorToInt(o.z / World.TS); n++;
+                            sb.Append($"{o.type} {o.x:0},{o.z:0} t{World.TAt(o.x, o.z)} jn{World.JunctionKind(tx, ty)} ai{(o.hasAi ? 1 : 0)} dir{o.aiDir} to {o.aiTx},{o.aiTy} why '{o.why}'; ");
+                        }
+                        Debug.Log($"[Khaleej] bench: stuck {n}: {sb}");
+                    }
                     else if (txt == "jn" && g != null)
                     {
                         // jn: the junction data under the hero and what the traffic around is doing

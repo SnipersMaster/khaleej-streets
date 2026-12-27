@@ -119,6 +119,48 @@ namespace Khaleej
             s = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(.5f, .5f), 100); cache[key] = s; return s;
         }
 
+        /// You on the minimap in an aircraft or a boat, nose up: "heli", "plane" or "boat".
+        public static Sprite Craft(string kind)
+        {
+            string key = "#me_" + kind;
+            if (cache.TryGetValue(key, out var s) && s) return s;
+            const int N = 48; var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color[N * N]; Color coral = UIKit.Coral, dark = new Color(.12f, .14f, .2f);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    var p = new Vector2(x + .5f - N / 2f, y + .5f - N / 2f);
+                    float body, glass;
+                    if (kind == "plane")
+                    {
+                        body = U(U(Seg(p, new Vector2(0, -17), new Vector2(0, 17), 3.2f), Box(p, new Vector2(0, 4), new Vector2(20, 2.6f), 1.5f)), Box(p, new Vector2(0, -15), new Vector2(8, 2), 1));
+                        glass = Circle(p, new Vector2(0, 11), 2.2f);
+                    }
+                    else if (kind == "heli")
+                    {
+                        body = U(U(Circle(p, new Vector2(0, 5), 7.5f), Seg(p, new Vector2(0, 0), new Vector2(0, -19), 2.2f)), Box(p, new Vector2(0, -18), new Vector2(5, 1.6f), .8f));
+                        body = U(body, U(Seg(p, new Vector2(-17, 17), new Vector2(17, -7), 1.1f), Seg(p, new Vector2(-17, -7), new Vector2(17, 17), 1.1f)));
+                        glass = Circle(p, new Vector2(0, 8), 3.6f);
+                    }
+                    else
+                    {
+                        body = U(Box(p, new Vector2(0, -4), new Vector2(7.5f, 13), 4), Tri(p, new Vector2(0, 21), new Vector2(-7.5f, 6), new Vector2(7.5f, 6)));
+                        glass = Box(p, new Vector2(0, 2), new Vector2(4, 3), 1.2f);
+                    }
+                    Color c = new Color(0, 0, 0, Mathf.Clamp01(.5f - body / 2) * .35f);
+                    float a = Mathf.Clamp01(.5f - body);
+                    if (a > 0)
+                    {
+                        Color fill = body > -2f ? Color.white : coral;
+                        if (glass < 0 && body < -2f) fill = dark;
+                        c = Color.Lerp(c, fill, a); c.a = Mathf.Max(c.a, a);
+                    }
+                    px[y * N + x] = c;
+                }
+            t.SetPixels(px); t.Apply();
+            s = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(.5f, .5f), 100); cache[key] = s; return s;
+        }
+
         // ---------------- signed distances (negative inside) ----------------
         static float Circle(Vector2 p, Vector2 c, float r) => (p - c).magnitude - r;
         static float Box(Vector2 p, Vector2 c, Vector2 h, float r = 0) { var d = new Vector2(Mathf.Abs(p.x - c.x), Mathf.Abs(p.y - c.y)) - h + Vector2.one * r; return new Vector2(Mathf.Max(d.x, 0), Mathf.Max(d.y, 0)).magnitude + Mathf.Min(Mathf.Max(d.x, d.y), 0) - r; }

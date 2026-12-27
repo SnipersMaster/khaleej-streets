@@ -105,6 +105,12 @@ namespace Khaleej
             t -= dt;
             if (!force && k == key && t > 0) return;
             t = 1; key = k;
+            if (g.AirNav)
+            {   // flying or sailing: a straight line to the pin, no ribbon on the road
+                t = .2f; key = k + "air";
+                pts = new List<Vector2> { p, tg.Value }; end = null; if (mesh != null) mesh.Clear();
+                return;
+            }
             var tl = RouteTiles(RoadTileOf(p.x, p.y), RoadTileOf(tg.Value.x, tg.Value.y));
             pts = new List<Vector2> { p };
             if (tl == null) { pts.Add(tg.Value); end = null; }
