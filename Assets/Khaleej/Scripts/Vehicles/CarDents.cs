@@ -15,6 +15,8 @@ namespace Khaleej
 
         public int Broken { get { int n = 0; foreach (var L in lamps) if (L.broken) n++; return n; } }
         public int Lamps => lamps.Count; public int Panels => parts.Count;
+        public int LampVer;           // goes up when a lamp breaks or is mended (CarLamps keeps a broken lamp dark)
+        public bool IsBroken(Renderer r, int slot) { foreach (var L in lamps) if (L.broken && L.r == r && L.slot == slot) return true; return false; }
         readonly List<Part> parts = new List<Part>();
         readonly List<Lamp> lamps = new List<Lamp>();
         Car car; float lastT = -9; public float front, rear, left, right; bool frontLoose, rearLoose; public int hits;
@@ -153,7 +155,7 @@ namespace Khaleej
 
         void Break(Lamp L)
         {
-            L.broken = true;
+            L.broken = true; LampVer++;
             var mats = L.r.sharedMaterials; if (L.slot >= mats.Length) return;
             var m = new Material(L.orig) { name = L.orig.name + " (broken)" };
             VehicleFactory.SetColour(m, new Color(.06f, .06f, .06f));
@@ -196,7 +198,7 @@ namespace Khaleej
             }
             var v = c.view;
             foreach (var h in new[] { v.headL, v.headR }) if (h != null && h.name == "headlight (broken)") { h.name = "headlight"; h.color = new Color(1, .95f, .82f); h.range = 45; }
-            dn.front = dn.rear = dn.left = dn.right = 0; dn.frontLoose = dn.rearLoose = false; dn.hits = 0;
+            dn.front = dn.rear = dn.left = dn.right = 0; dn.frontLoose = dn.rearLoose = false; dn.hits = 0; dn.LampVer++;
         }
 
         /// A car that comes back from a save (or a respray) already damaged gets dents to match its health.

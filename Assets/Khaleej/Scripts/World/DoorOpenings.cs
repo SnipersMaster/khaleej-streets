@@ -20,8 +20,8 @@ namespace Khaleej
 
         struct V
         {
-            public Vector3 p, n; public Vector2 uv, uv2; public Color c;
-            public static V Lerp(V a, V b, float t) => new V { p = Vector3.Lerp(a.p, b.p, t), n = Vector3.Lerp(a.n, b.n, t), uv = Vector2.Lerp(a.uv, b.uv, t), uv2 = Vector2.Lerp(a.uv2, b.uv2, t), c = Color.Lerp(a.c, b.c, t) };
+            public Vector3 p, n; public Vector2 uv, uv2; public Color c; public Vector4 t;
+            public static V Lerp(V a, V b, float t) => new V { p = Vector3.Lerp(a.p, b.p, t), n = Vector3.Lerp(a.n, b.n, t), uv = Vector2.Lerp(a.uv, b.uv, t), uv2 = Vector2.Lerp(a.uv2, b.uv2, t), c = Color.Lerp(a.c, b.c, t), t = Vector4.Lerp(a.t, b.t, t) };
         }
         class Door { public Transform f; public int thin, wide; public float a0, a1, y0, y1, t0, band = Band; public Bounds world; public float tMin = 1e9f, tMax = -1e9f, nMin = 1e9f, nMax = -1e9f; public MeshFilter hitMf; public int hitSub = -1; }
 
@@ -139,16 +139,29 @@ namespace Khaleej
                     if (near[k] <= b) { mine.Add(d); bands.Add(b); }
                 }
                 if (mine.Count == 0) continue;
-                var copy = CutMesh(mf, mine, bands.ToArray(), ref cutTris); if (copy == null) continue;
+                // cut over several frames too: one 280k-vertex wall mesh with many doors took 150 ms in one go
+                var cr = new CutResult(); var cit = CutMeshSteps(mf, mine, bands.ToArray(), cr);
+                while (cit.MoveNext()) { yield return null; if (inst == null) yield break; }
+                cutTris += cr.cut; var copy = cr.mesh; if (copy == null) continue;
                 if (own == null) own = inst.gameObject.AddComponent<Owned>();
                 own.meshes.Add(copy);
                 yield return null;
             }
-            // line each opening: jambs and head across the wall thickness, in the cut wall's material
+            // line each opening: jambs and head across the wall thickness, in the cut wall's material (all the openings of
+            // one wall mesh at once: one door at a time re-wrote a 100k-vertex mesh hundreds of times in one frame)
+            var byMesh = new Dictionary<MeshFilter, List<Door>>();
             foreach (var d in doors)
             {
                 if (d.hitMf == null || d.tMax - d.tMin < .04f) continue;
-                var copy = d.hitMf.sharedMesh; AddReveals(d, d.hitMf, copy);
+                if (!byMesh.TryGetValue(d.hitMf, out var li)) byMesh[d.hitMf] = li = new List<Door>();
+                li.Add(d);
+            }
+            foreach (var kv in byMesh)
+            {
+                if (inst == null) yield break;
+                if (kv.Key == null || kv.Key.sharedMesh == null) continue;
+                AddReveals(kv.Value, kv.Key, kv.Key.sharedMesh);
+                yield return null;
             }
             // remember each opening (the leaves are still shut: LandmarkDoors is added after this)
             Openings.RemoveAll(o => o.root == null || o.root == inst);
@@ -180,16 +193,17 @@ namespace Khaleej
             if (cutTris > 0) Debug.Log("[Khaleej] door openings: " + inst.name + " " + doors.Count + " doors, " + cutTris + " wall triangles cut");
         }
 
-        static Mesh CutMesh(MeshFilter mf, List<Door> mine, float[] band, ref int cutTris)
+        class CutResult { public Mesh mesh; public int cut; }
+        static System.Collections.IEnumerator CutMeshSteps(MeshFilter mf, List<Door> mine, float[] band, CutResult res)
         {
-            var src = mf.sharedMesh;
-            var vs = src.vertices; var ns = src.normals; var uv = src.uv; var uv2 = src.uv2; var cs = src.colors;
-            bool hasN = ns != null && ns.Length == vs.Length, hasUv = uv != null && uv.Length == vs.Length, hasUv2 = uv2 != null && uv2.Length == vs.Length, hasC = cs != null && cs.Length == vs.Length;
+            var src = mf.sharedMesh; var sw = System.Diagnostics.Stopwatch.StartNew();
+            var vs = src.vertices; var ns = src.normals; var uv = src.uv; var uv2 = src.uv2; var cs = src.colors; var ts = src.tangents;
+            bool hasN = ns != null && ns.Length == vs.Length, hasUv = uv != null && uv.Length == vs.Length, hasUv2 = uv2 != null && uv2.Length == vs.Length, hasC = cs != null && cs.Length == vs.Length, hasT = ts != null && ts.Length == vs.Length;
             var toF = new Matrix4x4[mine.Count]; var toFn = new Matrix4x4[mine.Count];
             for (int i = 0; i < mine.Count; i++) { toF[i] = mine[i].f.worldToLocalMatrix * mf.transform.localToWorldMatrix; toFn[i] = toF[i].inverse.transpose; }
             var wv = ToFrame(mf.transform.localToWorldMatrix, vs); var boxes = new Bounds[mine.Count];
             for (int i = 0; i < mine.Count; i++) boxes[i] = Grow(mine[i].world, Mathf.Max(DeepBand, band[i]));
-            V Get(int i) => new V { p = vs[i], n = hasN ? ns[i] : Vector3.up, uv = hasUv ? uv[i] : Vector2.zero, uv2 = hasUv2 ? uv2[i] : Vector2.zero, c = hasC ? cs[i] : Color.white };
+            V Get(int i) => new V { p = vs[i], n = hasN ? ns[i] : Vector3.up, uv = hasUv ? uv[i] : Vector2.zero, uv2 = hasUv2 ? uv2[i] : Vector2.zero, c = hasC ? cs[i] : Color.white, t = hasT ? ts[i] : new Vector4(1, 0, 0, 1) };
 
             int subs = src.subMeshCount; var keep = new List<int>[subs]; var loose = new List<V[]>[subs]; bool any = false;
             for (int s = 0; s < subs; s++)
@@ -197,6 +211,7 @@ namespace Khaleej
                 var tri = src.GetTriangles(s); keep[s] = new List<int>(tri.Length); loose[s] = new List<V[]>();
                 for (int i = 0; i + 2 < tri.Length; i += 3)
                 {
+                    if ((i & 8191) == 8190 && sw.ElapsedMilliseconds > 6) { yield return null; sw.Restart(); if (mf == null) yield break; }
                     int a = tri[i], b = tri[i + 1], c = tri[i + 2]; bool touched = false;
                     for (int k = 0; k < mine.Count && !touched; k++)
                     {
@@ -214,7 +229,7 @@ namespace Khaleej
                     foreach (var t3 in loose[s])
                     {
                         if (!Touches(d, toF[k], t3[0].p, t3[1].p, t3[2].p, band[k])) { outList.Add(t3); continue; }
-                        any = true; cutTris++;
+                        any = true; res.cut++;
                         float tc = 0; for (int j = 0; j < 3; j++) tc += toF[k].MultiplyPoint3x4(t3[j].p)[d.thin] / 3;
                         d.tMin = Mathf.Min(d.tMin, tc); d.tMax = Mathf.Max(d.tMax, tc);
                         if (Mathf.Abs(tc - d.t0) <= Band + .05f) { d.nMin = Mathf.Min(d.nMin, tc); d.nMax = Mathf.Max(d.nMax, tc); }   // the wall the leaf stands in
@@ -230,20 +245,26 @@ namespace Khaleej
                     loose[s] = outList;
                 }
             }
-            if (!any) return null;
-            var copy = Object.Instantiate(src); copy.name = src.name + " (doors cut)";
-            var nv = new List<Vector3>(vs); var nn = hasN ? new List<Vector3>(ns) : null; var nuv = hasUv ? new List<Vector2>(uv) : null; var nuv2 = hasUv2 ? new List<Vector2>(uv2) : null; var nc = hasC ? new List<Color>(cs) : null;
+            if (!any || mf == null) yield break;
+            // the new mesh is built over a few frames (one 280k-vertex wall took 100+ ms in one go); the tangents of the
+            // clipped faces are carried along, so nothing has to be recalculated
+            yield return null; if (mf == null) yield break;
+            var nv = new List<Vector3>(vs); var nn = hasN ? new List<Vector3>(ns) : null; var nuv = hasUv ? new List<Vector2>(uv) : null; var nuv2 = hasUv2 ? new List<Vector2>(uv2) : null; var nc = hasC ? new List<Color>(cs) : null; var nt = hasT ? new List<Vector4>(ts) : null;
             for (int s = 0; s < subs; s++)
                 foreach (var t3 in loose[s])
-                    foreach (var v in t3) { keep[s].Add(nv.Count); nv.Add(v.p); nn?.Add(v.n.normalized); nuv?.Add(v.uv); nuv2?.Add(v.uv2); nc?.Add(v.c); }
-            bool hadTan = src.tangents != null && src.tangents.Length == vs.Length;
+                    foreach (var v in t3) { keep[s].Add(nv.Count); nv.Add(v.p); nn?.Add(v.n.normalized); nuv?.Add(v.uv); nuv2?.Add(v.uv2); nc?.Add(v.c); nt?.Add(v.t); }
+            yield return null; if (mf == null) yield break;
+            var copy = new Mesh { name = src.name + " (doors cut)" };
             if (nv.Count > 65000) copy.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            copy.SetTriangles(new int[0], 0); copy.tangents = null;
-            copy.SetVertices(nv); if (nn != null) copy.SetNormals(nn); if (nuv != null) copy.SetUVs(0, nuv); if (nuv2 != null) copy.SetUVs(1, nuv2); if (nc != null) copy.SetColors(nc);
+            copy.SetVertices(nv); if (nn != null) copy.SetNormals(nn);
+            yield return null; if (mf == null) { Object.Destroy(copy); yield break; }
+            if (nuv != null) copy.SetUVs(0, nuv); if (nuv2 != null) copy.SetUVs(1, nuv2); if (nc != null) copy.SetColors(nc); if (nt != null) copy.SetTangents(nt);
+            yield return null; if (mf == null) { Object.Destroy(copy); yield break; }
+            copy.subMeshCount = subs;
             for (int s = 0; s < subs; s++) copy.SetTriangles(keep[s], s, false);
-            copy.RecalculateBounds(); if (hadTan && nn != null && nuv != null) copy.RecalculateTangents();
+            copy.RecalculateBounds();
             mf.sharedMesh = copy;
-            return copy;
+            res.mesh = copy;
         }
 
         /// The triangle lies in the door's wall plane band, faces along the door's normal and overlaps its outline.
@@ -293,40 +314,47 @@ namespace Khaleej
             }
         }
 
-        static void AddReveals(Door d, MeshFilter mf, Mesh m)
+        static void AddReveals(List<Door> ds, MeshFilter mf, Mesh m)
         {
-            var toMesh = mf.transform.worldToLocalMatrix * d.f.localToWorldMatrix; var nrm = toMesh.inverse.transpose;
-            float t0 = d.tMin, t1 = d.tMax;
-            Vector3 P(float a, float y, float t) { var v = Vector3.zero; v[d.wide] = a; v.y = y; v[d.thin] = t; return v; }
-            Vector3 Ax(int axis, float s) { var v = Vector3.zero; v[axis] = s; return v; }
-            var quads = new List<(Vector3[] q, Vector3 n)>
-            {
-                (new[] { P(d.a0, d.y0, t0), P(d.a0, d.y0, t1), P(d.a0, d.y1, t1), P(d.a0, d.y1, t0) }, Ax(d.wide, 1)),     // left jamb faces into the opening
-                (new[] { P(d.a1, d.y0, t1), P(d.a1, d.y0, t0), P(d.a1, d.y1, t0), P(d.a1, d.y1, t1) }, Ax(d.wide, -1)),
-                (new[] { P(d.a0, d.y1, t0), P(d.a0, d.y1, t1), P(d.a1, d.y1, t1), P(d.a1, d.y1, t0) }, Vector3.down),
-            };
             var vs = new List<Vector3>(); m.GetVertices(vs); var ns = new List<Vector3>(); m.GetNormals(ns); var uv = new List<Vector2>(); m.GetUVs(0, uv);
-            var uv2 = new List<Vector2>(); m.GetUVs(1, uv2); var cs = new List<Color>(); m.GetColors(cs);
-            bool hadTan = m.tangents != null && m.tangents.Length > 0; m.tangents = null;
-            var tris = new List<int>(); m.GetTriangles(tris, d.hitSub);
-            foreach (var (q, n) in quads)
+            var uv2 = new List<Vector2>(); m.GetUVs(1, uv2); var cs = new List<Color>(); m.GetColors(cs); var ts = new List<Vector4>(); m.GetTangents(ts);
+            int n0 = vs.Count; bool hasT = ts.Count == n0 && n0 > 0;
+            var tris = new Dictionary<int, List<int>>();
+            foreach (var d in ds)
             {
-                var wn = nrm.MultiplyVector(n).normalized; int b0 = vs.Count;
-                for (int i = 0; i < 4; i++)
+                var toMesh = mf.transform.worldToLocalMatrix * d.f.localToWorldMatrix; var nrm = toMesh.inverse.transpose;
+                float t0 = d.tMin, t1 = d.tMax;
+                Vector3 P(float a, float y, float t) { var v = Vector3.zero; v[d.wide] = a; v.y = y; v[d.thin] = t; return v; }
+                Vector3 Ax(int axis, float s) { var v = Vector3.zero; v[axis] = s; return v; }
+                var quads = new List<(Vector3[] q, Vector3 n)>
                 {
-                    vs.Add(toMesh.MultiplyPoint3x4(q[i]));
-                    if (ns.Count > 0) ns.Add(wn);
-                    if (uv.Count > 0) uv.Add(new Vector2(i == 1 || i == 2 ? .3f : 0, i >= 2 ? (d.y1 - d.y0) * .5f : 0));
-                    if (uv2.Count > 0) uv2.Add(Vector2.zero);
-                    if (cs.Count > 0) cs.Add(Color.white);
+                    (new[] { P(d.a0, d.y0, t0), P(d.a0, d.y0, t1), P(d.a0, d.y1, t1), P(d.a0, d.y1, t0) }, Ax(d.wide, 1)),     // left jamb faces into the opening
+                    (new[] { P(d.a1, d.y0, t1), P(d.a1, d.y0, t0), P(d.a1, d.y1, t0), P(d.a1, d.y1, t1) }, Ax(d.wide, -1)),
+                    (new[] { P(d.a0, d.y1, t0), P(d.a0, d.y1, t1), P(d.a1, d.y1, t1), P(d.a1, d.y1, t0) }, Vector3.down),
+                };
+                if (!tris.TryGetValue(d.hitSub, out var tl)) { tl = new List<int>(); m.GetTriangles(tl, d.hitSub); tris[d.hitSub] = tl; }
+                foreach (var (q, n) in quads)
+                {
+                    var wn = nrm.MultiplyVector(n).normalized; int b0 = vs.Count;
+                    var tan = (toMesh.MultiplyPoint3x4(q[1]) - toMesh.MultiplyPoint3x4(q[0])).normalized;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        vs.Add(toMesh.MultiplyPoint3x4(q[i]));
+                        if (ns.Count > 0) ns.Add(wn);
+                        if (uv.Count > 0) uv.Add(new Vector2(i == 1 || i == 2 ? .3f : 0, i >= 2 ? (d.y1 - d.y0) * .5f : 0));
+                        if (uv2.Count > 0) uv2.Add(Vector2.zero);
+                        if (cs.Count > 0) cs.Add(Color.white);
+                        if (hasT) ts.Add(new Vector4(tan.x, tan.y, tan.z, 1));
+                    }
+                    // both windings: the jamb is seen from either side of the wall
+                    tl.AddRange(new[] { b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3, b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2 });
                 }
-                // both windings: the jamb is seen from either side of the wall
-                tris.AddRange(new[] { b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3, b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2 });
             }
             if (vs.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             m.SetVertices(vs); if (ns.Count == vs.Count) m.SetNormals(ns); if (uv.Count == vs.Count) m.SetUVs(0, uv); if (uv2.Count == vs.Count) m.SetUVs(1, uv2); if (cs.Count == vs.Count) m.SetColors(cs);
-            m.SetTriangles(tris, d.hitSub); m.RecalculateBounds();
-            if (hadTan && ns.Count == vs.Count && uv.Count == vs.Count) m.RecalculateTangents();
+            if (hasT && ts.Count == vs.Count) m.SetTangents(ts);
+            foreach (var kv in tris) m.SetTriangles(kv.Value, kv.Key);
+            m.RecalculateBounds();
         }
     }
 }

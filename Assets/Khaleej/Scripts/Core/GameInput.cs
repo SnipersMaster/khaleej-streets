@@ -215,6 +215,7 @@ namespace Khaleej
                 case KeyCode.K: return Key.K; case KeyCode.R: return Key.R; case KeyCode.G: return Key.G; case KeyCode.Tab: return Key.Tab;
                 case KeyCode.T: return Key.T; case KeyCode.X: return Key.X; case KeyCode.Z: return Key.Z; case KeyCode.I: return Key.I;
                 case KeyCode.Backspace: return Key.Backspace; case KeyCode.Insert: return Key.Insert;
+                case KeyCode.Comma: return Key.Comma; case KeyCode.Period: return Key.Period; case KeyCode.Slash: return Key.Slash;
                 case KeyCode.KeypadEnter: return Key.NumpadEnter; case KeyCode.Backslash: return Key.Backslash;
                 case KeyCode.Home: return Key.Home; case KeyCode.End: return Key.End; case KeyCode.PageUp: return Key.PageUp; case KeyCode.PageDown: return Key.PageDown;
                 case KeyCode.UpArrow: return Key.UpArrow; case KeyCode.DownArrow: return Key.DownArrow;

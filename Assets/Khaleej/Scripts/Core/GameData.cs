@@ -43,6 +43,9 @@ namespace Khaleej
         public ShopData[] shops;
         public DeckData[] decks;
         public float[] piers;
+        public string JN;            // junction kind per tile (city rebuild, Dec 2026): 1 signals, 2 other junction, 3 roundabout ring, 4 flyover square
+        public int[] jsq;            // junction squares: x0, z0, x1, z1 (tiles, inclusive), kind
+        public float[] rabs;         // roundabouts: centre x, centre z, half size (tiles)
         public VehicleSpec[] specs;
         public int[] cols;
         public StartData start;

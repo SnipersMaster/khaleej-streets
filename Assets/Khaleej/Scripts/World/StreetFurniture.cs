@@ -13,6 +13,7 @@ namespace Khaleej
         static readonly Dictionary<string, Info> INFO = new Dictionary<string, Info>
         {
             { "lamp", new Info(.22f, true, "street light") }, { "sig", new Info(.28f, true, "traffic light") }, { "dump", new Info(1f, true, "dumpster") },
+            { "sigp", new Info(.3f, true, "traffic light") },     // the RTA signal poles of the rebuilt cities (drawn by TrafficSignals)
             { "mail", new Info(.35f, false, "mailbox") }, { "atm", new Info(.5f, false, "ATM") }, { "pole", new Info(.22f, false, "utility pole") },
             { "pump", new Info(.55f, false, "fuel pump") }, { "pillar", new Info(.35f, false, "fuel station pillar") }, { "palm", new Info(.32f, false, "palm tree") }, { "tree", new Info(.45f, false, "tree") },
         };
@@ -34,6 +35,8 @@ namespace Khaleej
 
         /// Fuel stations: the pumps from the map, grouped into forecourts.
         public static readonly List<Vector2> Stations = new List<Vector2>();
+        /// A signal pole knocked down: position and the direction of the hit (TrafficSignals makes the pole fall over).
+        public static event System.Action<float, float, float, float> SigKnocked;
 
         public StreetFurniture()
         {
@@ -183,6 +186,7 @@ namespace Khaleej
                 G.Later(.01f, () => { var A = G.activities; if (A.act != null && A.act.k == "tafheet") A.Fail("Clipped a lamppost", "Tafheet trial failed"); });
             Hide(s);
             float sp = Mathf.Max(1e-3f, Mathf.Sqrt(vx * vx + vz * vz)), ux = vx / sp, uz = vz / sp; bool tall = s.k != "dump";
+            if (s.k == "sigp") SigKnocked?.Invoke(s.x, s.z, ux, uz);
             var pf = Resources.Load<GameObject>("SF/sf_" + s.k);
             if (pf != null)
             {
@@ -225,13 +229,13 @@ namespace Khaleej
 
         // ---- hide the standing object, which is part of the merged map chunk mesh ----
         /// Collapses the object's vertices in the chunk mesh (needs Read/Write on the imported meshes; otherwise it stays standing).
-        void Hide(SF s) { if (s.inst != null) { Object.Destroy(s.inst); s.inst = null; } var go = G.world.ChunkAt(s.x, s.z); if (go != null) Collapse(go, s); }
+        void Hide(SF s) { if (s.inst != null) { Object.Destroy(s.inst); s.inst = null; } if (s.k == "sigp") return; var go = G.world.ChunkAt(s.x, s.z); if (go != null) Collapse(go, s); }
         public void OnChunkLoaded(GameObject go, int cx, int cz)
         {
             if (grid.TryGetValue(cx + cz * 64, out var T0)) HideBakedTrees(go, T0);
             Forecourts(); foreach (var st in forecourts) if (Key(st.x, st.z) == cx + cz * 64) PlaceStation(go, st);
             if (!grid.TryGetValue(cx + cz * 64, out var L)) return;
-            foreach (var s in L) if (s.down) Collapse(go, s);
+            foreach (var s in L) if (s.down && s.k != "sigp") Collapse(go, s);
             // the detailed models stand at every furniture spot of this chunk (children of the chunk, so they stream with it)
             foreach (var s in L)
             {

@@ -155,8 +155,11 @@ namespace Khaleej
                 // and a stair runs: a chain of surfaces stacked almost straight up (a lift shaft, a mall's floors round a void)
                 // is not one
                 float run = 0; for (int k = 1; k < R.path.Count; k++) run += new Vector2(R.path[k].x - R.path[k - 1].x, R.path[k].z - R.path[k - 1].z).magnitude;
-                // nor are steps that end at nothing: shelving or a ladder up the wall of a shop, with no floor at the top
-                if (R.stairTop - floorY < 1.4f || landing < .5f * sc * sc || NotStair.IsMatch(v.name) || run < .6f * (R.stairTop - R.path[0].y) || beyond < .8f * sc * sc)
+                // nor are steps that end at nothing: shelving or a ladder up the wall of a shop, with no floor at the top. And a shop's,
+                // café's or stall's steps up to a 2 m mezzanine are part of its fittings (going up one lifted you onto a loft you could
+                // not come back down from by the steps, 27 of them): a stair here climbs a full storey
+                if (R.stairTop - floorY < 1.4f || landing < .5f * sc * sc || NotStair.IsMatch(v.name) || run < .6f * (R.stairTop - R.path[0].y) || beyond < .8f * sc * sc
+                    || R.stairTop - floorY < 2.2f)
                 {
 #if UNITY_EDITOR
                     Debug.Log($"[Khaleej] stairs: {v.name} is not a stair ({R.stairTop - floorY:0.0} m up, landing {landing / (sc * sc):0.0} m2, {beyond / (sc * sc):0.0} m2 past the top step, run {run / sc:0.0} m)");
@@ -646,7 +649,8 @@ namespace Khaleej
                 // step off the foot of the stair onto the floor: on the way you were walking if that spot is free, else the
                 // nearest free spot round it
                 var off = FootExit(R); p.x = off.x; p.z = off.y;
-                float offY = At(off.x, off.y, R.floorY + .3f); p.ey = float.IsNaN(offY) || Mathf.Abs(offY - R.floorY) > .4f ? R.floorY : offY;
+                float offY = At(off.x, off.y, R.floorY + .3f); if (float.IsNegativeInfinity(offY)) offY = World.ElevAt(off.x, off.y);
+                p.ey = float.IsNaN(offY) || offY > R.floorY + .4f || offY < R.floorY - .65f ? R.floorY : offY;
             }
         }
 
@@ -664,8 +668,10 @@ namespace Khaleej
                     for (float gz = -2.6f; gz <= 2.61f; gz += .2f)
                     {
                         var o = new Vector2(gx, gz); float r = o.magnitude; if (r < .55f || r > 2.6f) continue;
-                        var q = new Vector2(f.x + gx, f.z + gz); float fy = At(q.x, q.y, R.floorY + .3f);
-                        if (float.IsNaN(fy) || fy < R.floorY - .35f || fy > R.floorY + .35f) continue;   // on this floor (not up on the stair)
+                        var q = new Vector2(f.x + gx, f.z + gz); float fy = At(q.x, q.y, R.floorY + .3f); bool ground = false;
+                        // a room with no floor surface of its own there (a tower standing on the open ground): the ground is its floor
+                        if (float.IsNegativeInfinity(fy)) { fy = World.ElevAt(q.x, q.y); ground = true; }
+                        if (float.IsNaN(fy) || fy < R.floorY - (ground ? .6f : .35f) || fy > R.floorY + .35f) continue;   // on this floor (not up on the stair)
                         float score = r - Vector2.Dot(o, dn) * .4f; if (score >= bs || UnderStair(R, q, fy)) continue;
                         if (!DoorClear.Free(q, fy, rad, false)) continue;                                // room for the body where its feet really are
                         bs = score; best = q;

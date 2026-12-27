@@ -56,7 +56,7 @@ namespace Khaleej
             var lm = System.Array.Find(GameData.W.landmarks, l => l.n == "Burj Al Arab");
             Vector2 c = lm != null ? new Vector2(lm.x, lm.z) : new Vector2(5075, 775);
             float top = 60, half = 12;
-            var go = GameManager.I.world.LandmarkObject("Burj Al Arab");
+            var go = GameManager.I.world.LandmarkIfReady("Burj Al Arab");       // never forced: that stopped the game for a moment
             if (go != null)
             {
                 var rs = go.GetComponentsInChildren<Renderer>(); if (rs.Length > 0)
@@ -173,18 +173,39 @@ namespace Khaleej
             }
         }
 
+        /// Bench test: fly the transfer by itself (climb out, head for the tower, slow down, settle onto the pad gently).
+        public static bool BenchAuto;
+        void Auto(ref Vector2 mv, ref bool up, ref bool down)
+        {
+            var to = new Vector3(pad.x - pos.x, 0, pad.z - pos.z); float d = to.magnitude;
+            var f = Quaternion.Euler(0, yaw, 0) * Vector3.forward; var hv = new Vector3(vel.x, 0, vel.z);
+            float err = Mathf.DeltaAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg), fwd = Vector3.Dot(hv, f);
+            float vWant = d > 150 ? 30 : d > 20 ? Mathf.Max(3, d * .2f) : d * .15f;
+            if (Mathf.Abs(err) > 30 && d > 8) vWant = Mathf.Min(vWant, 3);
+            mv = new Vector2(d > 1.5f ? Mathf.Clamp(err / (d > 8 ? 25f : 60f), -1, 1) : 0, Mathf.Clamp((vWant - fwd) * .35f, -1, 1));
+            float gnd = Ground(pos), cruise = Mathf.Max(padY + 30, gnd + 45);
+            bool over = d < Mathf.Max(2.5f, padR * .6f) && hv.magnitude < 1.5f;
+            if (!over)
+            {
+                float tgt = d > 70 ? cruise : padY + 9;
+                up = pos.y < tgt - 2; down = pos.y > tgt + 3 && vel.y > -3f;
+            }
+            else { up = false; down = vel.y > -1.1f; }          // settle: about a metre a second down (a hard landing is 3.5)
+        }
+
         public override void Tick(float dt)
         {
             t += dt; if (msgT > 0) msgT -= dt;
             if (GameInput.Down(Btn.Enter)) { Finish(false, "Transfer cancelled", "", 0, 0); return; }
             // the pad was guessed while the tower was 1.4 km away and not loaded: once the tower streams in, put the pad on it
-            if (padBuilt && (int)t % 2 == 0 && GameManager.I.world.LandmarkObject("Burj Al Arab") != null)
+            if (padBuilt && (int)t % 2 == 0 && GameManager.I.world.LandmarkIfReady("Burj Al Arab") != null)
             {
                 if (padRoot != null) Object.Destroy(padRoot.gameObject); padRoot = null; padBuilt = false;
                 pad = BurjPad(out padR); padY = pad.y;
             }
             var mv = GameInput.Move;
             bool up = GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Held(Btn.Handbrake), down = GameInput.Held(Btn.Action);
+            if (BenchAuto) Auto(ref mv, ref up, ref down);
             rotorA += dt * 1400; rotor.localRotation = Quaternion.Euler(0, rotorA, 0); tail.localRotation = Quaternion.Euler(rotorA * 1.6f, 0, 0);
             fuel -= dt / 240f * (up ? 1.3f : 1);
             if (fuel <= 0) { up = false; if (Time.frameCount % 60 == 0) Msg("<color=#ff5a3c>Out of fuel · autorotate down!</color>"); }

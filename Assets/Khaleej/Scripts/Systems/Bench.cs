@@ -1242,6 +1242,53 @@ namespace Khaleej
                         }
                         else Debug.Log("[Khaleej] bench: npcride - no " + want);
                     }
+                    else if (txt == "lamps" && g != null)
+                    {
+                        // lamps: the player's car (or the nearest car): which of its own lamps glow and what is lit now; and how
+                        // many cars on the road have each lamp
+                        Car pc = g.playerCar;
+                        if (pc == null) { float bd = 1e9f; foreach (var o in g.traffic.cars) { float d = Rng.Dist(o.x, o.z, g.Focus.x, g.Focus.y); if (d < bd) { bd = d; pc = o; } } }
+                        int n = 0, withInd = 0, withTail = 0, withHead = 0, none = 0; var miss = new HashSet<string>();
+                        foreach (var o in g.traffic.cars)
+                        {
+                            n++; var L = o.lamps; if (L == null || L.Count == 0) { none++; miss.Add(o.type); continue; }
+                            if ((L.Mask & ((1 << CarLamps.INDL) | (1 << CarLamps.INDR))) != 0) withInd++; else miss.Add(o.type + " (no indicators)");
+                            if ((L.Mask & (1 << CarLamps.TAIL)) != 0) withTail++; if ((L.Mask & (1 << CarLamps.HEAD)) != 0) withHead++;
+                        }
+                        Debug.Log($"[Khaleej] bench: lamps {(pc == null ? "-" : pc.type + " at " + pc.x.ToString("0") + "," + pc.z.ToString("0") + ": " + (pc.lamps == null ? "none" : pc.lamps.Report() + "; lit " + pc.lamps.Lit))}. On the road {n} cars: tail lamps {withTail}, indicators {withInd}, headlamps {withHead}, none {none}; without: {string.Join(", ", miss)}; {CarLamps.Built} lamp sets built");
+                    }
+                    else if (txt == "lampsall" && g != null)
+                    {
+                        // lampsall: every vehicle model built once, out of sight, and its own lamps listed
+                        var sb = new System.Text.StringBuilder(); int k = 0;
+                        foreach (var kv in GameData.Specs)
+                        {
+                            Car t = null;
+                            try { t = new Car(kv.Key, 50, 50, 0, Color.white, Driver.None); sb.Append(kv.Key).Append(": ").Append(t.lamps == null ? "none" : t.lamps.Report()).Append(" | "); k++; }
+                            catch (System.Exception e) { sb.Append(kv.Key).Append(": error ").Append(e.Message).Append(" | "); }
+                            finally { t?.Destroy(); }
+                        }
+                        Debug.Log($"[Khaleej] bench: lampsall {k} models: {sb}");
+                    }
+                    else if (txt.StartsWith("ind ") && g != null && g.playerCar != null && g.playerCar.lamps != null)
+                    {
+                        // ind l|r|haz|off: the player's indicators and hazard lights
+                        var L = g.playerCar.lamps; string w = txt.Substring(4).Trim();
+                        if (w == "haz") L.plHaz = !L.plHaz; else if (w == "off") { L.plHaz = false; L.Set(g.playerCar, 0); } else L.Set(g.playerCar, w == "l" ? -1 : 1);
+                        Debug.Log($"[Khaleej] bench: ind {w}: lit {L.Lit}");
+                    }
+                    else if (txt.StartsWith("heliauto ")) { HeliFlight.BenchAuto = txt.EndsWith("1"); Debug.Log("[Khaleej] bench: heliauto " + HeliFlight.BenchAuto); }
+                    else if (txt.StartsWith("craneauto ")) { PortYard.BenchAuto = txt.EndsWith("1"); Debug.Log("[Khaleej] bench: craneauto " + PortYard.BenchAuto); }
+                    else if (txt == "jn" && g != null)
+                    {
+                        // jn: the junction data under the hero and what the traffic around is doing
+                        int tx = Mathf.FloorToInt(g.Focus.x / World.TS), ty = Mathf.FloorToInt(g.Focus.y / World.TS);
+                        int sq = World.SquareAt(tx, ty); string sqs = sq >= 0 ? $"square {World.Squares[sq].x0},{World.Squares[sq].z0}..{World.Squares[sq].x1},{World.Squares[sq].z1} kind {World.Squares[sq].kind}" : "no square";
+                        var why = new Dictionary<string, int>(); int near = 0;
+                        foreach (var o in g.traffic.cars) { if (o.dead || Rng.Dist(o.x, o.z, g.Focus.x, g.Focus.y) > 120) continue; near++; string w = string.IsNullOrEmpty(o.why) ? (o.Speed > 1 ? "moving" : "stopped") : o.why.Split(' ')[0]; why.TryGetValue(w, out var c); why[w] = c + 1; }
+                        var sb = new System.Text.StringBuilder(); foreach (var kv in why) sb.Append(kv.Key).Append(' ').Append(kv.Value).Append(", ");
+                        Debug.Log($"[Khaleej] bench: jn tile {tx},{ty} kind {World.JunctionKind(tx, ty)} ring {World.Ring(tx, ty)} fly {World.FlyoverSquare(tx, ty)} {sqs}; squares {World.Squares.Length}, roundabouts {World.Rabs.Length}; lights EW {TrafficLights.State(true)} NS {TrafficLights.State(false)}; cars within 120 m {near}: {sb}; signal poles {(g.signals == null ? 0 : g.signals.PoleCount)} built {(g.signals == null ? 0 : g.signals.PolesBuilt)}; road signs {(g.roadSigns == null ? 0 : g.roadSigns.Count)} built {(g.roadSigns == null ? 0 : g.roadSigns.Built)}");
+                    }
                     else if (txt == "ridestate" && g != null)
                     {
                         var rc = g.playerCar;

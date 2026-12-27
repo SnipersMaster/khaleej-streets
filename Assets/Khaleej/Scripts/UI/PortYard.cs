@@ -256,15 +256,52 @@ namespace Khaleej
         float HookY() => (TrolleyPos.y - drop) - World.WalkY(spot.x, spot.y);
         Vector3 HookPos() { var tp = TrolleyPos; return tp + new Vector3(sw.x * Coords.SX, -drop, sw.y * Coords.SZ); }
 
+        /// Bench test: the crane works its own shift (slew and trolley over each yard container, lower, latch, lift,
+        /// over the bay, set it down on the stack).
+        public static bool BenchAuto;
+        float StackH() { int n = 0; foreach (var b in boxes) if (b.home) n++; return n * 2.59f; }
+        float FloorOf(Vector2 p) => InBay(p, new Vector2(1.6f, 3.4f)) ? StackH() : 0;
+        void Auto(ref Vector2 mv, ref bool up, ref bool dn, ref bool latch)
+        {
+            mv = Vector2.zero; up = dn = latch = false;
+            int target = -1; for (int i = 0; i < boxes.Count; i++) if (!boxes[i].home && !boxes[i].falling && i != held) { target = i; break; }
+            if (held < 0 && target < 0) return;
+            var goal = held >= 0 ? bayP : boxes[target].p;
+            var hp = HookPos(); var hg = Coords.G(hp);
+            float wantSlew = Mathf.Atan2(goal.y - spot.y, goal.x - spot.x), wantTr = Mathf.Clamp(Vector2.Distance(goal, spot), 5, 35);
+            float es = Mathf.DeltaAngle(slew * Mathf.Rad2Deg, wantSlew * Mathf.Rad2Deg) * Mathf.Deg2Rad, et = wantTr - trolley;
+            // clear the roofs first: the empty hook 3 m above the tallest box, a load 3.5 m above the bay stack
+            float roofs = 2.59f; for (int i = 0; i < boxes.Count; i++) if (i != held) roofs = Mathf.Max(roofs, boxes[i].y + 2.59f);
+            float clear = held >= 0 ? boxes[held].y - roofs : hp.y - HookLen - (World.WalkY(hg.x, hg.y) + roofs);
+            bool far = Mathf.Abs(es) * trolley > .6f || Mathf.Abs(et) > .6f;
+            if (far && clear < 3f) { up = true; return; }
+            float vS = Mathf.Sign(es) * Mathf.Min(.16f, Mathf.Sqrt(2 * .12f * Mathf.Abs(es)) * .8f), vT = Mathf.Sign(et) * Mathf.Min(1.6f, Mathf.Sqrt(2 * 1.2f * Mathf.Abs(et)) * .8f);
+            mv = new Vector2(Mathf.Clamp(vS / .16f, -1, 1), Mathf.Clamp(vT / 1.6f, -1, 1));
+            bool there = !far && Mathf.Abs(slewV) < .012f && Mathf.Abs(trolleyV) < .12f, calm = sw.magnitude < .35f && swV.magnitude < .45f;
+            if (!there || !calm) return;
+            if (held < 0)
+            {
+                var b = boxes[target]; float gap = hp.y - HookLen - (World.WalkY(b.p.x, b.p.y) + b.y + 2.59f);
+                if (gap > .9f) dn = true; else if (Vector2.Distance(hg, b.p) < 1.3f) latch = true;
+            }
+            else
+            {
+                var b = boxes[held];
+                if (b.y > FloorOf(b.p) + .05f) dn = true; else latch = true;
+            }
+        }
+
         void CraneTick(float dt)
         {
             var mv = GameInput.Move;
+            bool up = GameInput.KeyHeld(KeyCode.R), dn = GameInput.KeyHeld(KeyCode.Q), autoLatch = false;
+            if (BenchAuto) Auto(ref mv, ref up, ref dn, ref autoLatch);
             // drives with inertia: the slewing ring and trolley take a moment to spin up and to stop
             slewV = Mathf.MoveTowards(slewV, mv.x * .16f, .12f * dt); slew += slewV * dt;
             trolleyV = Mathf.MoveTowards(trolleyV, mv.y * 1.6f, 1.2f * dt); trolley = Mathf.Clamp(trolley + trolleyV * dt, 5, 35); if (trolley <= 5 || trolley >= 35) trolleyV = 0;
-            bool up = GameInput.KeyHeld(KeyCode.R), dn = GameInput.KeyHeld(KeyCode.Q);
             dropV = Mathf.MoveTowards(dropV, (dn ? 2.2f : 0) - (up ? 2.2f : 0), 3f * dt);
-            var hg = Coords.G(HookPos()); float floorDrop = TrolleyPos.y - World.WalkY(hg.x, hg.y) - (held >= 0 ? HangBase : HookLen);
+            // a container comes down onto the ground, or onto the ones already stacked in the bay
+            var hg = Coords.G(HookPos()); float floorDrop = TrolleyPos.y - World.WalkY(hg.x, hg.y) - (held >= 0 ? HangBase + FloorOf(hg) : HookLen);
             drop = Mathf.Clamp(drop + dropV * dt, 2, floorDrop); if (drop >= floorDrop - .01f && dropV > 0) dropV = 0;
             // the hook (and its load) is a pendulum hanging from the trolley: it lags when the trolley speeds up or slews
             var tp = TrolleyPos; if (lastTrolley == Vector3.zero) lastTrolley = tp;
@@ -274,12 +311,12 @@ namespace Khaleej
             swV += (-w2 * sw - accel * .9f) * dt; swV *= Mathf.Exp(-(held >= 0 ? .25f : .4f) * dt); sw += swV * dt;
             if (sw.magnitude > Lr * .45f) sw = sw.normalized * Lr * .45f;
             // latch onto / set down a container
-            if (GameInput.KeyDown(KeyCode.Space) || GameInput.Down(Btn.Action)) Latch();
+            if (GameInput.KeyDown(KeyCode.Space) || GameInput.Down(Btn.Action) || autoLatch) Latch();
             if (held >= 0) { var b = boxes[held]; var hp = HookPos(); b.p = Coords.G(hp); b.y = Mathf.Max(0, hp.y - HangBase - World.WalkY(b.p.x, b.p.y)); b.a = slew + Mathf.PI / 2; PlaceBox(b); }
             foreach (var b in boxes) if (b.falling)
                 {
-                    b.vy -= 9.81f * dt; b.y = Mathf.Max(0, b.y + b.vy * dt); PlaceBox(b);
-                    if (b.y <= 0) { b.falling = false; G.Shake(.5f); Fx.Puff(b.p.x, World.WalkY(b.p.x, b.p.y) + .3f, b.p.y, 0xbcb3a5, 2.5f, 4f, 1.4f); }
+                    float fl = FloorOf(b.p); b.vy -= 9.81f * dt; b.y = Mathf.Max(fl, b.y + b.vy * dt); PlaceBox(b);
+                    if (b.y <= fl) { b.falling = false; G.Shake(.5f); Fx.Puff(b.p.x, World.WalkY(b.p.x, b.p.y) + .3f, b.p.y, 0xbcb3a5, 2.5f, 4f, 1.4f); }
                 }
             PlaceCrane(dt);
         }
@@ -301,11 +338,11 @@ namespace Khaleej
             }
             else
             {
-                var b = boxes[held]; chains.gameObject.SetActive(false); held = -1;
-                if (b.y > .6f) { b.falling = true; b.vy = 0; G.Toast("Dropped from " + b.y.ToString("0.0") + " m!", "Lower it to the ground before you let go · −$60"); pay = Mathf.Max(0, pay - 60); }
+                var b = boxes[held]; chains.gameObject.SetActive(false); held = -1; float fl = FloorOf(b.p);
+                if (b.y - fl > .6f) { b.falling = true; b.vy = 0; G.Toast("Dropped from " + b.y.ToString("0.0") + " m!", "Lower it to the ground before you let go · −$60"); pay = Mathf.Max(0, pay - 60); }
                 else
                 {
-                    b.y = 0; PlaceBox(b);
+                    b.y = fl; PlaceBox(b);
                     if (InBay(b.p, new Vector2(1.6f, 3.4f))) { b.home = true; done++; pay += 160; G.Toast("Container in the bay  +$160", done + " of " + Goal); }
                     else G.Toast("Set down", "That's outside the yellow bay");
                 }

@@ -34,6 +34,8 @@ namespace Khaleej
         float hitX, hitZ;       // where the last wall hit was
         public Color? col2;     // second paint (taxi roof and stripe); null = the spec's own
         public Plates.Plate plate;   // its number plate (the country or emirate it is registered in)
+        public CarLamps lamps;       // its own brake lamps, indicators, reversing lamps and headlamps (CarLamps)
+        public bool hbIn;            // the handbrake held (brake lamps)
 
         public Car(string type, float x, float z, float a, Color col, Driver drv, Mods mods = null)
         {
@@ -52,6 +54,7 @@ namespace Khaleej
             if (mods != null && (mods.AnyVisual)) CarFit.Apply(this); else strobeM = null;
             Plates.Apply(this);
             CarFinish.Apply(this);       // road dust and grime, tyre sidewalls, army camouflage
+            CarLamps.Attach(this);       // the model's own lamps light up (brake, indicators, reversing, headlamps)
         }
 
         /// Rebuild the model after a respray or new parts (port of rebuildCar).
@@ -75,7 +78,7 @@ namespace Khaleej
         public System.Collections.Generic.List<Vector2> path; public int pathI; public float pathT;   // police / responders: road route to the target
         public void Physics(float thr, float steer, bool hb, float dt)
         {
-            thrIn = thr;
+            thrIn = thr; hbIn = hb;
             float fx = Mathf.Cos(a), fz = Mathf.Sin(a);
             float fs = vx * fx + vz * fz, ls = -vx * fz + vz * fx;
             bool off = World.Offroad(x, z), bo = boost && thr > 0;
@@ -356,26 +359,71 @@ namespace Khaleej
         }
 
         /// The tile after (tx, ty) going `dir`: mostly straight on, sometimes a turn, a U-turn at dead ends.
+        /// Rebuilt cities (World.JN): straight on only at a flyover; one way round a roundabout (anticlockwise),
+        /// in from the approach and out to the right; in a junction square a turn is taken from the row or column
+        /// that lands the car on the right-hand half of the road it turns into (a left turn crosses to the far half
+        /// first); on a road four tiles wide the car keeps to the right-hand half, moving over a tile at a time.
         static readonly System.Collections.Generic.List<int> stepOpts = new System.Collections.Generic.List<int>(16);
         static bool Step(int tx, int ty, int dir, out Vector3Int next)
         {
             next = default;
             var opts = stepOpts; opts.Clear();
+            bool ring = World.Ring(tx, ty), fly = World.FlyoverSquare(tx, ty);
+            int sq = World.SquareAt(tx, ty);
+            Vector2 tan = Vector2.zero, outw = Vector2.zero; bool hasRing = ring && World.RingAt(tx, ty, out tan, out outw);
             for (int k = 0; k < 4; k++)
             {
                 if (k == (dir + 2) % 4) continue;
-                int dx = World.DIRS[k, 0], dy = World.DIRS[k, 1];
-                if (!World.IsRoad(tx + dx, ty + dy)) continue;
+                int dx = World.DIRS[k, 0], dy = World.DIRS[k, 1], nx = tx + dx, ny = ty + dy;
+                if (!World.IsRoad(nx, ny)) continue;
+                if (k != dir && fly) continue;
+                bool nRing = World.Ring(nx, ny);
+                if (ring || nRing)
+                {
+                    int w;
+                    if (ring && nRing) { if (!hasRing || dx * tan.x + dy * tan.y < .3f) continue; w = 3; }           // on round
+                    else if (ring) { if (!hasRing || dx * outw.x + dy * outw.y < .6f || !World.IsRoad(nx + dx, ny + dy)) continue; w = 2; }   // out to the right
+                    else { if (!World.RingAt(nx, ny, out var t2, out var o2) || dx * o2.x + dy * o2.y > -.6f) continue; w = 5; }   // in
+                    for (int i = 0; i < w; i++) opts.Add(k);
+                    continue;
+                }
                 if (k != dir && !World.IsRoad(tx + 2 * dx, ty + 2 * dy)) continue;
-                int w = k == dir ? 5 : 1; for (int i = 0; i < w; i++) opts.Add(k);
+                if (k != dir && sq >= 0 && !TurnRow(World.Squares[sq], tx, ty, k)) continue;
+                int wt = k == dir ? 5 : 1; for (int i = 0; i < wt; i++) opts.Add(k);
             }
             int kk;
             if (opts.Count > 0) kk = opts[Random.Range(0, opts.Count)];
             else { kk = (dir + 2) % 4; if (!World.IsRoad(tx + World.DIRS[kk, 0], ty + World.DIRS[kk, 1])) return false; }
             int ddx = World.DIRS[kk, 0], ddy = World.DIRS[kk, 1];
-            int nx = tx + ddx, ny = ty + ddy, rx = -ddy, ry = ddx;
-            if (World.IsRoad(nx + rx, ny + ry) && !World.IsRoad(nx + 2 * rx, ny + 2 * ry)) { nx += rx; ny += ry; }   // keep to the right-hand carriageway
-            next = new Vector3Int(nx, ny, kk); return true;
+            int nx2 = tx + ddx, ny2 = ty + ddy;
+            if (World.JN == null)
+            {
+                int rx = -ddy, ry = ddx;
+                if (World.IsRoad(nx2 + rx, ny2 + ry) && !World.IsRoad(nx2 + 2 * rx, ny2 + 2 * ry)) { nx2 += rx; ny2 += ry; }   // keep to the right-hand carriageway
+            }
+            else if (!World.IsCore(nx2, ny2)) KeepRight(ref nx2, ref ny2, ddx, ddy);
+            next = new Vector3Int(nx2, ny2, kk); return true;
+        }
+        /// May a car in junction square q at (tx, ty) turn into direction k here? Only from the tiles that leave it on
+        /// the right-hand half of the road it turns into.
+        static bool TurnRow(World.Square q, int tx, int ty, int k)
+        {
+            int dx = World.DIRS[k, 0], dy = World.DIRS[k, 1];
+            int lx = dy, ly = -dx;                          // left of the new direction
+            int left = lx > 0 ? q.x1 - tx : lx < 0 ? tx - q.x0 : ly > 0 ? q.z1 - ty : ty - q.z0;
+            int width = dx != 0 ? q.z1 - q.z0 + 1 : q.x1 - q.x0 + 1;
+            return left >= width / 2;
+        }
+        /// On a plain stretch of road: if the tile is on the left-hand half of the road (counting the road tiles across
+        /// it), move one tile to the right.
+        static void KeepRight(ref int nx, ref int ny, int ddx, int ddy)
+        {
+            int rx = -ddy, ry = ddx, l = 0, r = 0;
+            while (l < 4 && World.IsRoad(nx - rx * (l + 1), ny - ry * (l + 1)) && !World.IsCore(nx - rx * (l + 1), ny - ry * (l + 1))) l++;
+            while (r < 4 && World.IsRoad(nx + rx * (r + 1), ny + ry * (r + 1)) && !World.IsCore(nx + rx * (r + 1), ny + ry * (r + 1))) r++;
+            int w = l + r + 1;
+            if (w < 2 || w > 8) return;
+            if (l < w / 2) { nx += rx; ny += ry; }
         }
 
         void NextTile()
@@ -442,7 +490,17 @@ namespace Khaleej
             // traffic lights at city junctions
             int cx = Mathf.FloorToInt(x / World.TS), cy = Mathf.FloorToInt(z / World.TS);
             why = "";
-            if (type != "scooter" && World.IsCore(aiTx, aiTy) && !World.IsCore(cx, cy) && d < 16 && !TrafficLights.Green(aiDir)) { cruise = 0; why = "light"; }
+            if (type != "scooter" && World.IsSignalCore(aiTx, aiTy) && !World.IsCore(cx, cy) && d < (World.JN != null ? 13 : 16) && !TrafficLights.Green(aiDir)) { cruise = 0; why = "light"; }
+            else if (World.Ring(aiTx, aiTy) && !World.Ring(cx, cy) && d < 13)
+            {
+                float gx = (aiTx + .5f) * World.TS, gz = (aiTy + .5f) * World.TS;
+                foreach (var o in cars)
+                {
+                    if (o == this || o.dead || Mathf.Abs(o.x - gx) > 15 || Mathf.Abs(o.z - gz) > 15 || o.Speed < .8f) continue;
+                    if (!World.Ring(Mathf.FloorToInt(o.x / World.TS), Mathf.FloorToInt(o.z / World.TS))) continue;
+                    cruise = 0; why = "give way"; break;
+                }
+            }
             // the car in front in this lane
             Car lead = null; float leadF = 32;
             foreach (var o in cars)
@@ -534,41 +592,12 @@ namespace Khaleej
 
         void Change(int to) { if (to == lane) return; pendLane = to; sig = to == 1 ? -1 : 1; sigT = 1.1f; }
 
-        // indicator lamps, made on first use (front and rear corners)
-        Renderer[] ind; static Material indOn, indOff;
-        void Indicators()
-        {
-            bool hazard = (drv == Driver.Player && (fuel <= 0 || stallT > 0 || (flat != 0 && Speed < 1)));
-            int side = drv == Driver.Npc || drv == Driver.Cop ? sig : 0;
-            if (side == 0 && !hazard) { if (ind != null && ind[0] != null && ind[0].enabled) foreach (var r in ind) r.enabled = false; return; }
-            if (ind == null || ind[0] == null)
-            {
-                if (indOn == null) { indOn = Mats.Emit(new Color(1f, .55f, .05f)); indOff = Mats.Solid(new Color(.35f, .25f, .1f)); }
-                ind = new Renderer[4]; int i = 0;
-                foreach (float zf in new[] { 1f, -1f })
-                    foreach (float xs in new[] { -1f, 1f })
-                    {
-                        var go = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(go.GetComponent<Collider>());
-                        go.name = "indicator"; go.transform.SetParent(view.root, false);
-                        go.transform.localPosition = new Vector3(xs * (s.W / 2 - .08f), Mathf.Min(1.1f, s.H * .5f), zf * (s.L / 2 - .02f));
-                        go.transform.localScale = new Vector3(.2f, .1f, .06f);
-                        var r = go.GetComponent<Renderer>(); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; ind[i++] = r;
-                    }
-            }
-            bool on = Time.time % .7f < .38f;
-            for (int i = 0; i < 4; i++)
-            {
-                bool left = i % 2 == 0, lit = on && (hazard || (side < 0 && left) || (side > 0 && !left));
-                ind[i].enabled = true; ind[i].sharedMaterial = lit ? indOn : indOff;
-            }
-        }
-
         // ---------------- view ----------------
         public void Sync(float dt)
         {
             if (view == null || view.root == null) return;
             Guard("sync");
-            Indicators();
+            lamps?.Tick(this, dt);
             if (dt > 0)
             {
                 bv += (-bounce * 70 - bv * 7) * dt; bounce += bv * dt;

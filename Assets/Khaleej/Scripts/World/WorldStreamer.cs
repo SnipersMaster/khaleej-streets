@@ -33,14 +33,17 @@ namespace Khaleej
         class Job { public Lm e; public GameObject go; public IEnumerator it; }
         readonly List<Job> jobs = new List<Job>();
         const double JobBudgetMs = 5;
+        /// A set-up step yields this to wait for the next frame (a model still being instantiated in the background).
+        static readonly object NextFrame = new object();
         void RunJobs()
         {
             if (jobs.Count == 0) return;
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            while (jobs.Count > 0 && sw.Elapsed.TotalMilliseconds < JobBudgetMs)
+            var sw = System.Diagnostics.Stopwatch.StartNew(); int i = 0;
+            while (i < jobs.Count && sw.Elapsed.TotalMilliseconds < JobBudgetMs)
             {
-                var j = jobs[0];
-                if (j.go == null || !j.it.MoveNext()) jobs.RemoveAt(0);
+                var j = jobs[i];
+                if (j.go == null || !j.it.MoveNext()) { jobs.RemoveAt(i); continue; }
+                if (j.it.Current == NextFrame) i++;           // waiting: the others go on meanwhile
             }
         }
         void FinishJob(Lm e)
@@ -48,11 +51,34 @@ namespace Khaleej
             for (int i = jobs.Count - 1; i >= 0; i--)
                 if (jobs[i].e == e) { var j = jobs[i]; jobs.RemoveAt(i); if (j.go != null) while (j.it.MoveNext()) { } }
         }
+        /// The placed model of a landmark if it is loaded and set up; null while it is still streaming in (never loads it:
+        /// a forced load stops the game for up to half a second on a big fort).
+        public GameObject LandmarkIfReady(string name)
+        {
+            foreach (var e in landmarks)
+                if (e.l.n == name) { if (e.go == null) return null; foreach (var j in jobs) if (j.e == e) return null; return e.go; }
+            return null;
+        }
+        /// Whether a landmark is loaded, or being loaded (bench).
+        public string LandmarkState(string name)
+        {
+            foreach (var e in landmarks)
+                if (e.l.n == name) { if (e.none) return "no model"; if (e.go == null) return e.req != null ? "loading" : "not loaded"; foreach (var j in jobs) if (j.e == e) return "setting up"; return "ready"; }
+            return "unknown";
+        }
         public int SetupJobs => jobs.Count;
         static string LmPath(LandmarkData l) => Relief.Replaces(l.n) ? null : l.proc >= 0 ? $"Landmarks/lmp_{l.proc:00}" : !string.IsNullOrEmpty(l.glb) ? "Landmarks/" + l.glb : null;
         GameObject Spawn(Lm e, GameObject pf, bool sliced = false)
         {
             if (pf == null) { e.none = true; return null; }
+            if (sliced && e.l.proc < 0)
+            {
+                // streamed: the model is copied in the background (InstantiateAsync, a few ms a frame on the main thread)
+                // and placed and set up over the next frames: a big fort cost 150-600 ms in the frame it appeared
+                var g = Holder(e.l);
+                jobs.Add(new Job { e = e, go = g.gameObject, it = PlaceAsync(e, pf, g) });
+                return g.gameObject;
+            }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var go = e.l.proc >= 0 ? PlaceProc(pf, LmPath(e.l)) : PlaceGlb(e.l, pf, !sliced);
             long place = sw.ElapsedMilliseconds;
@@ -124,6 +150,8 @@ namespace Khaleej
         public WorldStreamer()
         {
             root = new GameObject("World").transform;
+            // background copies of streamed landmarks hand over to the main thread a little at a time
+            try { AsyncInstantiateOperation.SetIntegrationTimeMS(2.5f); } catch (System.Exception ex) { Debug.LogWarning("Khaleej: " + ex.Message); }
         }
 
         static int Key(int cx, int cz) => cx + cz * 64;
@@ -155,7 +183,7 @@ namespace Khaleej
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>())
             {
                 var b = r.bounds; if (b.size.x < span || b.size.z < span || b.size.y > .5f) continue;
-                var src = r.sharedMaterial; if (src == null) continue;
+                var src = r.sharedMaterial; if (src == null || src.name.StartsWith("mk_")) continue;     // road paint, lawns, kerbs: their own materials
                 var m = Mats.Ground(src, go.name); if (m == null) continue;
                 var mf = r.GetComponent<MeshFilter>(); var mesh = mf != null ? mf.sharedMesh : null;
                 if (mesh != null && mesh.isReadable && (mesh.tangents == null || mesh.tangents.Length == 0)) mesh.RecalculateTangents();   // the bump needs them
@@ -168,6 +196,12 @@ namespace Khaleej
             float span = World.CHM * .9f;
             foreach (var r in go.GetComponentsInChildren<MeshRenderer>())
             {
+                // the rebuilt cities' own materials (by name): lawns, kerb faces, flyover decks and concrete get scanned
+                // surfaces; road paint, striped kerbs and metal keep their plain vertex colours
+                var mm = r.sharedMaterials; bool mk = false;
+                for (int i = 0; i < mm.Length; i++)
+                    if (mm[i] != null && mm[i].name.StartsWith("mk_")) { mk = true; var sw = Marking(mm[i]); if (sw != null) mm[i] = sw; }
+                if (mk) { r.sharedMaterials = mm; continue; }
                 var b = r.bounds; if (b.size.x >= span && b.size.z >= span && b.size.y <= .5f) continue;      // the ground plane
                 var ms = r.sharedMaterials; bool ch = false;
                 for (int i = 0; i < ms.Length; i++)
@@ -177,6 +211,15 @@ namespace Khaleej
                 }
                 if (ch) r.sharedMaterials = ms;
             }
+        }
+        static Material Marking(Material src)
+        {
+            string n = src.name;
+            if (n.StartsWith("mk_lawn")) return BlockFill.Grass();
+            if (n.StartsWith("mk_kerbside")) return Mats.Surface(new Color(.74f, .73f, .69f), "concrete");
+            if (n.StartsWith("mk_deck")) return Mats.Floor(new Color(.27f, .27f, .28f), true);
+            if (n.StartsWith("mk_conc")) return Mats.Surface(new Color(.72f, .71f, .68f), "concrete");
+            return null;
         }
         public System.Action<GameObject, int, int> onChunkLoaded;
         public Renderer SeaRenderer;
@@ -244,15 +287,58 @@ namespace Khaleej
             return go;
         }
 
+        Transform Holder(LandmarkData l)
+        {
+            var g = new GameObject(l.n).transform; g.SetParent(root, false);
+            g.localScale = Vector3.one * (l.sc > 0 ? l.sc : 1);
+            g.position = Coords.U(l.x, World.WalkY(l.x, l.z) - .02f, l.z);
+            return g;
+        }
+
+        /// A streamed landmark: copied in the background, then placed and set up a step at a time.
+        IEnumerator PlaceAsync(Lm e, GameObject pf, Transform g)
+        {
+            var wall = System.Diagnostics.Stopwatch.StartNew();
+            AsyncInstantiateOperation<GameObject> op = null;
+            try { op = Object.InstantiateAsync(pf, g); } catch (System.Exception ex) { Debug.LogException(ex); }
+            Transform inst = null;
+            if (op != null)
+            {
+                while (!op.isDone) { if (g == null) { op.Cancel(); yield break; } yield return NextFrame; }
+                if (g == null) { if (op.Result != null) foreach (var o in op.Result) if (o) Object.Destroy(o); yield break; }
+                if (op.Result != null && op.Result.Length > 0 && op.Result[0] != null) inst = op.Result[0].transform;
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            if (inst == null) inst = Object.Instantiate(pf, g, false).transform;      // the background copy failed: the old way
+            else { inst.localRotation = pf.transform.localRotation; inst.localScale = pf.transform.localScale; }
+            long waitMs = wall.ElapsedMilliseconds;
+            Finish(e.l, g, inst);
+            long placeMs = sw.ElapsedMilliseconds;
+            yield return null;
+            var it = Setup(e, g.gameObject, true, placeMs);
+            while (it.MoveNext()) yield return it.Current;
+            if (Application.isEditor && placeMs > 40) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"  {e.l.n}: copied in the background over {waitMs} ms, placed in {placeMs} ms\n");
+        }
+
         // heritage forts and palaces: same placement as the web build (offset, scale, ground plate hidden)
         GameObject PlaceGlb(LandmarkData l, GameObject pf, bool cutDoors = true)
         {
             if (pf == null) return null;
-            var g = new GameObject(l.n).transform; g.SetParent(root, false);
+            var g = Holder(l);
             var inst = Object.Instantiate(pf, g, false).transform;
+            var rs = Finish(l, g, inst);
+            if (!cutDoors) return g.gameObject;    // streamed: the openings are cut over the next frames (Setup)
+            var sw =System.Diagnostics.Stopwatch.StartNew();
+            DoorOpenings.Cut(inst.transform);     // open up the walls behind the door leaves while the meshes are readable
+            long tCut = sw.ElapsedMilliseconds; inst.gameObject.AddComponent<LandmarkDoors>();
+            if (sw.ElapsedMilliseconds > 100 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"  {l.n}: door cut {tCut} doors {sw.ElapsedMilliseconds - tCut} ms (renderers {rs.Length})\n");
+            return g.gameObject;
+        }
+
+        /// Position the copied model in its holder, hide its own ground slab, give plain walls scanned surfaces.
+        static Renderer[] Finish(LandmarkData l, Transform g, Transform inst)
+        {
             inst.localPosition = Coords.U(-l.ox, -l.y0, -l.oz);
-            g.localScale = Vector3.one * (l.sc > 0 ? l.sc : 1);
-            g.position = Coords.U(l.x, World.WalkY(l.x, l.z) - .02f, l.z);
             var rs = inst.GetComponentsInChildren<Renderer>();
             Bounds all = new Bounds(); bool any = false;
             foreach (var r in rs) { if (!any) { all = r.bounds; any = true; } else all.Encapsulate(r.bounds); }
@@ -268,12 +354,7 @@ namespace Khaleej
             foreach (var c in inst.GetComponentsInChildren<Collider>()) Object.Destroy(c);
             Mats.FoliageFix(inst);
             Mats.LandmarkSurfaces(inst);           // plain plaster, stone and wood colours get photo-scanned surfaces
-            if (!cutDoors) return g.gameObject;    // streamed: the openings are cut over the next frames (Setup)
-            var sw =System.Diagnostics.Stopwatch.StartNew();
-            DoorOpenings.Cut(inst.transform);     // open up the walls behind the door leaves while the meshes are readable
-            long tCut = sw.ElapsedMilliseconds; inst.gameObject.AddComponent<LandmarkDoors>();
-            if (sw.ElapsedMilliseconds > 100 && Application.isEditor) System.IO.File.AppendAllText(System.IO.Path.Combine(Application.dataPath, "..", "Logs", "spawn_slow.txt"), $"  {l.n}: door cut {tCut} doors {sw.ElapsedMilliseconds - tCut} ms (renderers {rs.Length})\n");
-            return g.gameObject;
+            return rs;
         }
 
         public void Stream(float x, float z, bool force)

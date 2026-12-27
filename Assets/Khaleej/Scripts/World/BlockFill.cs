@@ -124,7 +124,7 @@ namespace Khaleej
         // ---------------- materials ----------------
         static Material grass, water;
         /// Lawn: Unity's moss-grass scan laid top-down on the BuildingPBR shader, tinted the deep green of a watered lawn.
-        static Material Grass()
+        public static Material Grass()
         {
             if (grass) return grass;
             var sh = Resources.Load<Shader>("Shaders/BuildingPBR"); var ta = Resources.Load<Texture2D>("World/pbr/pbr_grass_a"); var tn = Resources.Load<Texture2D>("World/pbr/pbr_grass_n");
@@ -163,7 +163,11 @@ namespace Khaleej
         static void Init()
         {
             blocks = new List<Block>(); float TS = World.TS; int id = 0;
-            foreach (var line in Data)
+            // the rebuilt cities list their parks, corniche walks and car parks in Data/blockfill.json
+            var lines = new List<string>(); var bj = Resources.Load<TextAsset>("Data/blockfill");
+            if (bj != null && MiniJson.Parse(bj.text) is Dictionary<string, object> bd && bd.TryGetValue("blocks", out var bo) && bo is List<object> BL) foreach (var o in BL) if (o is string str) lines.Add(str);
+            if (lines.Count == 0) lines.AddRange(Data);
+            foreach (var line in lines)
             {
                 var p = line.Split('|'); var b = new Block { city = p[0], k = p[1], tx = int.Parse(p[2]), tz = int.Parse(p[3]), w = int.Parse(p[4]), h = int.Parse(p[5]), id = id++ };
                 var rows = p[6].Split(','); b.m = new bool[b.w, b.h];

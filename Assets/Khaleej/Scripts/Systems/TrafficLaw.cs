@@ -136,7 +136,7 @@ namespace Khaleej
 
             // red light: rolling into a city junction against a red signal
             int tx = Mathf.FloorToInt(car.x / World.TS), ty = Mathf.FloorToInt(car.z / World.TS);
-            if ((tx != lastTx || ty != lastTy) && World.IsCore(tx, ty) && !World.IsCore(lastTx, lastTy) && Mathf.Abs(tx - lastTx) + Mathf.Abs(ty - lastTy) == 1 && kmh > 12 && !emergency && !car.strobeOn)
+            if ((tx != lastTx || ty != lastTy) && World.IsSignalCore(tx, ty) && !World.IsCore(lastTx, lastTy) && Mathf.Abs(tx - lastTx) + Mathf.Abs(ty - lastTy) == 1 && kmh > 12 && !emergency && !car.strobeOn)
             {
                 bool ew = tx != lastTx;
                 if (TrafficLights.State(ew) == 0) { g.hud.Flash(new Color(1, .3f, .25f)); Offence(350, 12, "Jumping a red light", true); }

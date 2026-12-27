@@ -12,6 +12,14 @@ namespace Khaleej
         public static float SEAY, CLEAR;
         public static byte[] T, BR, LAMP;
         public static sbyte[] CID;
+        /// Junctions of the rebuilt cities (Data/world.json JN, jsq, rabs): the kind of each road tile (1 signals,
+        /// 2 other junction, 3 roundabout ring, 4 flyover square), the junction squares and the roundabouts.
+        public static byte[] JN;
+        public struct Square { public int x0, z0, x1, z1, kind; }
+        public struct Rab { public float cx, cz, h; }
+        public static Square[] Squares = new Square[0];
+        public static Rab[] Rabs = new Rab[0];
+        static short[] JQ;
         public static readonly int[,] DIRS = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
         // static collision shapes, bucketed by 160 m chunk like the web build
@@ -27,6 +35,22 @@ namespace Khaleej
             T = Convert.FromBase64String(w.T); BR = Convert.FromBase64String(w.BR); LAMP = Convert.FromBase64String(w.LAMP);
             var cid = Convert.FromBase64String(w.CID); CID = new sbyte[cid.Length];
             for (int i = 0; i < cid.Length; i++) CID[i] = unchecked((sbyte)cid[i]);
+            JN = string.IsNullOrEmpty(w.JN) ? null : Convert.FromBase64String(w.JN);
+            if (JN != null && JN.Length != T.Length) JN = null;
+            var sqs = new List<Square>(); JQ = null;
+            if (JN != null && w.jsq != null)
+            {
+                JQ = new short[T.Length]; for (int i = 0; i < JQ.Length; i++) JQ[i] = -1;
+                for (int i = 0; i + 4 < w.jsq.Length; i += 5)
+                {
+                    var q = new Square { x0 = w.jsq[i], z0 = w.jsq[i + 1], x1 = w.jsq[i + 2], z1 = w.jsq[i + 3], kind = w.jsq[i + 4] };
+                    for (int z = q.z0; z <= q.z1; z++) for (int x = q.x0; x <= q.x1; x++) if (Inb(x, z) && JN[I(x, z)] == q.kind) JQ[I(x, z)] = (short)sqs.Count;
+                    sqs.Add(q);
+                }
+            }
+            Squares = sqs.ToArray();
+            var rl = new List<Rab>(); if (w.rabs != null) for (int i = 0; i + 2 < w.rabs.Length; i += 3) rl.Add(new Rab { cx = w.rabs[i], cz = w.rabs[i + 1], h = w.rabs[i + 2] });
+            Rabs = rl.ToArray();
             coll.Clear();
             Relief.Compute(w);                              // mountains, canyons and dune seas (heights for WalkY)
             // Roads always stay drivable: collision shapes exported with the landmark models (fences, posts,
@@ -495,7 +519,35 @@ namespace Khaleej
             for (int i = 0; i < cs.Length; i++) if (tx >= cs[i].x0 && tx <= cs[i].x1 && ty >= cs[i].y0 && ty <= cs[i].y1) return i;
             return -1;
         }
-        public static bool IsCore(int x, int y) => IsRoad(x, y) && IsRoad(x - 1, y) && IsRoad(x + 1, y) && IsRoad(x, y - 1) && IsRoad(x, y + 1) && Inb(x, y) && CID[I(x, y)] >= 0;
+        static bool CoreOld(int x, int y) => IsRoad(x, y) && IsRoad(x - 1, y) && IsRoad(x + 1, y) && IsRoad(x, y - 1) && IsRoad(x, y + 1) && Inb(x, y) && CID[I(x, y)] >= 0;
+        /// A city junction tile (any kind). Before the rebuild: a road tile with road on all four sides.
+        public static bool IsCore(int x, int y) => JN != null ? Inb(x, y) && JN[I(x, y)] != 0 : CoreOld(x, y);
+        /// A junction tile with traffic lights (cars stop here on red, and so must you).
+        public static bool IsSignalCore(int x, int y) => JN != null ? Inb(x, y) && JN[I(x, y)] == 1 : CoreOld(x, y);
+        public static int JunctionKind(int x, int y) => JN != null && Inb(x, y) ? JN[I(x, y)] : 0;
+        public static bool Ring(int x, int y) => JN != null && Inb(x, y) && JN[I(x, y)] == 3;
+        /// Under or over a flyover: the road below runs straight on, the deck road too.
+        public static bool FlyoverSquare(int x, int y) => Inb(x, y) && BR[I(x, y)] == 2;
+        public static int SquareAt(int x, int y) => JQ != null && Inb(x, y) ? JQ[I(x, y)] : -1;
+        /// The roundabout a ring tile belongs to: its centre and the way round (anticlockwise from above, as in the
+        /// Gulf): tangent (tx, tz) and outward (ox, oz) unit vectors at the tile's centre.
+        public static bool RingAt(int x, int y, out Vector2 tangent, out Vector2 outward)
+        {
+            tangent = outward = Vector2.zero; float best = 1e9f; int bi = -1;
+            for (int i = 0; i < Rabs.Length; i++)
+            {
+                float px = x + .5f - Rabs[i].cx, pz = y + .5f - Rabs[i].cz, d = Mathf.Max(Mathf.Abs(px), Mathf.Abs(pz));
+                if (d <= Rabs[i].h + .6f && d < best) { best = d; bi = i; }
+            }
+            if (bi < 0) return false;
+            float qx = x + .5f - Rabs[bi].cx, qz = y + .5f - Rabs[bi].cz;
+            // the square ring: on a side the way round runs along the side; at a corner it turns the corner
+            float ax = Mathf.Abs(qx), az = Mathf.Abs(qz);
+            float sx = ax >= az - .01f ? Mathf.Sign(qx) : 0, sz = az >= ax - .01f ? Mathf.Sign(qz) : 0;
+            outward = new Vector2(sx, sz).normalized;
+            tangent = new Vector2(outward.y, -outward.x);
+            return true;
+        }
         public static bool Offroad(float x, float z) { int t = TAt(x, z); return t == SAND || t == GRASS || t == BEACH; }
 
         /// Height of the walkable ground (pavements are a kerb above the road).

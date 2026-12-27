@@ -44,6 +44,7 @@ namespace Khaleej
         public Ambient ambient;
         public GulfLife gulf = new GulfLife();   // holidays, car meets, plates, businesses, collections, currencies, friends
         public TrafficSignals signals;
+        public RoadSigns roadSigns;
         public TrafficLaw law; public Fuel fuel; public Ownership owner; public Emergency emergency; public DailyLife daily;
         public Interior interior;
         public ShopScene scene = new ShopScene();
@@ -93,7 +94,7 @@ namespace Khaleej
             if (cam == null) { cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>(); cam.tag = "MainCamera"; }
             rig = new CameraRig(cam);
             day = new DayNight();
-            traffic = new Traffic(); ships = new ShipTraffic(); peds = new Peds(); police = new Police(); jobs = new Jobs(); nav = new Nav(); life = new Life(); phone = new PhoneSystem(); garage = new Garage(); shops = new Shops(); activities = new Activities(); camp = new Camp(); ambient = new Ambient(); signals = new TrafficSignals(); interior = new Interior(); AudioFx.Ensure();
+            traffic = new Traffic(); ships = new ShipTraffic(); peds = new Peds(); police = new Police(); jobs = new Jobs(); nav = new Nav(); life = new Life(); phone = new PhoneSystem(); garage = new Garage(); shops = new Shops(); activities = new Activities(); camp = new Camp(); ambient = new Ambient(); signals = new TrafficSignals(); roadSigns = new RoadSigns(); interior = new Interior(); AudioFx.Ensure();
             law = new TrafficLaw(); fuel = new Fuel(); owner = new Ownership(); emergency = new Emergency(); daily = new DailyLife();
             player = new PlayerController(st.x, st.z, st.a);
             money = st.money > 0 ? st.money : 500;
@@ -172,6 +173,7 @@ namespace Khaleej
                     if (GameInput.Down(Btn.Work)) jobs.StartWork();
                     if (GameInput.Down(Btn.Radio) && playerCar != null) Radio.Cycle();
                     if (GameInput.Down(Btn.Horn) && playerCar != null) Horn();
+                    if (playerCar != null) CarLamps.PlayerKeys(playerCar);       // , . indicators, / hazard lights
                 }
                 else if (garage.open && (GameInput.Down(Btn.Garage) || GameInput.Down(Btn.Menu))) garage.Close();
                 garage.Tick(dt); shops.Tick(dt); camp.Tick(dt);
@@ -220,11 +222,13 @@ namespace Khaleej
             // ---- views ----
             bool night = day.Night;
             if (!frozen && Time.frameCount % 10 == 0) PickLitCars(night);
+            CarLamps.Night = night;
             foreach (var c in traffic.cars) { c.Sync(frozen ? 0 : dt); c.Lights(night && !c.dead && (c == playerCar || litCars.Contains(c))); }
             LandmarkInterior.Tick();
             Flora.Draw(Focus);
             LandmarkFloors.Tick(this, Time.deltaTime);
             signals?.Tick();
+            roadSigns?.Tick();
             peds.SyncAll(frozen ? 0 : dt);
             player.Sync(dt, playerCar == null && !tawseel.Riding && !activities.HidePlayer);
             var f = Focus;
