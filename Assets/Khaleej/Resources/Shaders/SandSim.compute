@@ -1,0 +1,46 @@
+// GpuSand: blowing sand, simulated on the graphics card. Each grain (P: position, age; V: velocity, life) is carried by
+// the wind with gusts, hops a little (saltation) and settles; when its life ends or it leaves the box around the camera
+// it starts again somewhere else near the ground. _Params.z is the share of grains in the air now (0 none .. 1 a storm).
+#pragma kernel Sim
+
+RWStructuredBuffer<float4> _P;
+RWStructuredBuffer<float4> _V;
+float4 _Box;      // centre x, ground y, centre z, half size
+float4 _Wind;     // xyz wind m/s, w gusts m/s
+float4 _Params;   // x dt, y time, z density, w height of the drifting layer
+uint _Count;
+
+float Hash(uint n) { n = (n << 13U) ^ n; n = n * (n * n * 15731U + 789221U) + 1376312589U; return float(n & 0x7fffffffU) / float(0x7fffffff); }
+
+[numthreads(256, 1, 1)]
+void Sim(uint3 tid : SV_DispatchThreadID)
+{
+    uint id = tid.x;
+    if (id >= _Count) return;
+    float4 p = _P[id], v = _V[id];
+    float dt = _Params.x;
+    p.w += dt;
+    bool respawn = p.w >= v.w || abs(p.x - _Box.x) > _Box.w || abs(p.z - _Box.z) > _Box.w || p.y < _Box.y - 3 || p.y > _Box.y + 40;
+    if (respawn)
+    {
+        uint s = id * 9781u + (uint)(_Params.y * 60.0) * 6271u + 17u;
+        float r1 = Hash(s), r2 = Hash(s + 1u), r3 = Hash(s + 2u), r4 = Hash(s + 3u), r5 = Hash(s + 4u);
+        float on = step(r5, _Params.z);
+        // upwind side of the box more often, so the drift streams across it
+        float2 wd = normalize(_Wind.xz + 1e-4);
+        float2 q = float2(r1 * 2 - 1, r2 * 2 - 1) * _Box.w;
+        q -= wd * _Box.w * 0.35 * r4;
+        p.xyz = float3(_Box.x + q.x, _Box.y + r3 * r3 * _Params.w + 0.05 - (1 - on) * 80, _Box.z + q.y);
+        p.w = 0; v.w = lerp(1.2, 3.5, r4);
+        v.xyz = float3(_Wind.x, lerp(0.1, 0.9, r3), _Wind.z) * lerp(0.55, 1.15, r4);
+    }
+    else
+    {
+        float3 gust = float3(sin(p.z * 0.11 + _Params.y * 1.3) + sin(p.x * 0.37 + _Params.y * 2.9) * 0.4, 0, cos(p.x * 0.13 + _Params.y * 1.1) + cos(p.z * 0.31 + _Params.y * 2.3) * 0.4) * _Wind.w;
+        v.xz += (_Wind.xz + gust.xz - v.xz) * saturate(dt * 1.6);
+        v.y += (sin(p.x * 0.9 + p.z * 0.7 + _Params.y * 5.0) * 0.6 - v.y * 0.8 - 0.9) * dt;
+        p.xyz += v.xyz * dt;
+        if (p.y < _Box.y) { p.y = _Box.y; v.y = abs(v.y) * 0.5 + 0.3; }
+    }
+    _P[id] = p; _V[id] = v;
+}

@@ -29,6 +29,7 @@ namespace Khaleej
             skies = new[] { refl, Resources.Load<Cubemap>("World/sky_morning"), Resources.Load<Cubemap>("World/sky_dusk"), Resources.Load<Cubemap>("World/sky_night") };
         }
         readonly Cubemap[] skies; int skyNow = -1; float skyCheck;
+        static readonly int KNight = Shader.PropertyToID("_KNight");
         void PickSky()
         {
             float e = Elev; int k = e < -.06f ? 3 : Mathf.Abs(e) < .28f ? (tod < .5f ? 1 : 2) : 0;
@@ -69,6 +70,7 @@ namespace Khaleej
             RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.1f, .1f, .16f), new Color(.8f, .74f, .62f), day) * .8f;
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(.06f, .05f, .05f), new Color(.6f, .48f, .32f), day) * .7f;
             if (Time.unscaledTime > skyCheck) { skyCheck = Time.unscaledTime + 2f; PickSky(); }
+            Shader.SetGlobalFloat(KNight, 1 - day);          // shaders: lit rooms behind the windows at night
             RenderSettings.reflectionIntensity = skyNow == 3 ? .7f : Mathf.Lerp(.08f, 1f, day);   // the night sky map is already dark
             var cam = Camera.main;
             if (cam != null) { cam.backgroundColor = sky; if (RenderSettings.skybox == null) cam.clearFlags = CameraClearFlags.SolidColor; }

@@ -4,7 +4,10 @@
 // - along city kerbs: sabeel water coolers (F: a free cup of cold water, a little health and energy), solar parking
 //   meters (F: pay $1 for your parked car; leave it unpaid by a meter for a few minutes and Shurta sends a $100 ticket),
 //   litter bins and fire hydrants;
-// - camels-crossing warning signs along the desert highways;
+// - karak tea stalls on city pavements (F: a cup of karak for $1, a little energy), with plastic stools out front;
+// - camels-crossing warning signs along the desert highways, and mobile-phone masts dressed as date palms beside them;
+// - air-conditioned pedestrian bridges with lift and stair towers over the two-carriageway city roads;
+// - barasti (arish) shelters of palm fronds with majlis cushions on the beaches;
 // - a monument on every roundabout island: a giant dallah coffee pot, a clock tower whose hands show the game time, a
 //   pearl in an open oyster shell or a smoking mabkhara incense burner, each on a fountain plinth.
 // Everything is placed from the map at start (the same spots every run), gets its collision once and is streamed in
@@ -16,12 +19,12 @@ namespace Khaleej
 {
     public class GulfStreets
     {
-        public class Item { public string k; public float x, z, a, r, gy; public Transform go; public List<(Transform t, Quaternion q0, Vector3 ax, bool hour)> hands; public Transform smoke; public float fx; }
+        public class Item { public string k; public float x, z, a, r, gy, sc = 1; public Transform go; public List<(Transform t, Quaternion q0, Vector3 ax, bool hour)> hands; public Transform smoke; public float fx; }
         readonly List<Item> items = new List<Item>();
         readonly Dictionary<int, List<Item>> grid = new Dictionary<int, List<Item>>();
         readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>();
         readonly Transform root;
-        float scanT, ticketT, drinkT, parkSince = -1, paidUntil = -1; Car parkCar; bool parkWarned, ticketed;
+        float scanT, ticketT, drinkT, karakT, parkSince = -1, paidUntil = -1; Car parkCar; bool parkWarned, ticketed;
         public Item near; public int Count => items.Count;
         public readonly Dictionary<string, int> counts = new Dictionary<string, int>();
         GameManager G => GameManager.I;
@@ -55,10 +58,19 @@ namespace Khaleej
             return true;
         }
 
+        /// Collision for a fixture's footprint: hf metres toward the road (a), hl along the kerb, about (x, z) (axis-aligned headings).
+        static void Footprint(float x, float z, float a, float hf, float hl, float shiftF = 0)
+        {
+            float ca = Mathf.Round(Mathf.Cos(a)), sa = Mathf.Round(Mathf.Sin(a));
+            float cx = x + ca * shiftF, cz = z + sa * shiftF;
+            float ex = Mathf.Abs(ca) * hf + Mathf.Abs(sa) * hl, ez = Mathf.Abs(sa) * hf + Mathf.Abs(ca) * hl;
+            World.AddBox(cx - ex, cz - ez, cx + ex, cz + ez);
+        }
+
         public GulfStreets()
         {
             root = new GameObject("GulfStreets").transform;
-            Stops(); Kerbs(); Monuments();
+            Stops(); Kerbs(); Monuments(); Footbridges(); Beaches();
             var sb = new System.Text.StringBuilder(); foreach (var kv in counts) sb.Append(kv.Key).Append(' ').Append(kv.Value).Append(", ");
             Debug.Log("[Khaleej] gulf streets: " + items.Count + " fixtures (" + sb + ")");
         }
@@ -70,10 +82,12 @@ namespace Khaleej
         {
             var ta = Resources.Load<TextAsset>("Data/stops"); if (ta == null) return;
             var f = JsonUtility.FromJson<StopFile>(ta.text); if (f?.stops == null) return;
+            SchoolBus.Stops.Clear();
             foreach (var s in f.stops)
             {
                 if (s.k == "bus")
                 {
+                    SchoolBus.Stops.Add(new Vector3(s.x, s.z, s.a));
                     // the stop faces the road (a); glass walls as thin boxes so the door lets you in (axis-aligned headings)
                     Add("busstop", s.x, s.z, s.a, 2.4f); items[items.Count - 1].gy = World.WalkY(s.x, s.z);
                     float ca = Mathf.Round(Mathf.Cos(s.a)), sa = Mathf.Round(Mathf.Sin(s.a)); Vector2 fw = new Vector2(ca, sa), lw = new Vector2(-sa, ca), P = new Vector2(s.x, s.z);
@@ -108,15 +122,32 @@ namespace Khaleej
                         if (city)
                         {
                             int pick = (int)(h % 1000);
-                            string k = pick < 60 ? "parkmeter" : pick < 135 ? "bin" : pick < 180 ? "hydrant" : pick < 197 ? "sabeel" : null;
+                            string k = pick < 60 ? "parkmeter" : pick < 135 ? "bin" : pick < 180 ? "hydrant" : pick < 197 ? "sabeel" : pick < 228 ? "karak" : null;
                             if (k == null) continue;
-                            float r = k == "sabeel" ? .8f : k == "parkmeter" ? .25f : k == "bin" ? .33f : .22f, off = k == "sabeel" ? 2.3f : 1.1f;
+                            float r = k == "karak" ? 2.4f : k == "sabeel" ? .8f : k == "parkmeter" ? .25f : k == "bin" ? .33f : .22f, off = k == "karak" ? 3.7f : k == "sabeel" ? 2.3f : 1.1f;
                             float fx = cx + dx * (TS * .5f + off), fz = cz + dy * (TS * .5f + off);
                             if (!Free(fx, fz, r)) continue;
+                            if (k == "karak")
+                            {
+                                // the kiosk stands back from the kerb with its stools out front: its back must not be in a building
+                                if (World.InsideBuilding(fx + dx * 2.2f, fz + dy * 2.2f, -.3f) || World.TAt(fx + dx * 2.2f, fz + dy * 2.2f) == World.ROAD) continue;
+                                Item nk = Find("karak", fx, fz); if (nk != null && Rng.Dist(nk.x, nk.z, fx, fz) < 170) continue;
+                                Add(k, fx, fz, a, r); Footprint(fx, fz, a, 1.25f, 1.65f);
+                                continue;
+                            }
                             Add(k, fx, fz, a, r); World.AddCircle(fx, fz, r);
                         }
                         else
                         {
+                            if (h % 1000 >= 22 && h % 1000 < 48)
+                            {
+                                // a phone mast dressed as a date palm, in its fenced compound on the sand beside the highway
+                                float mx = cx + dx * (TS * .5f + 8.5f), mz = cz + dy * (TS * .5f + 8.5f);
+                                if (World.TAt(mx, mz) != World.SAND || World.CityAt(mx, mz) >= 0 || !Free(mx, mz, 2.7f)) continue;
+                                Item nm = Find("palmmast", mx, mz); if (nm != null && Rng.Dist(nm.x, nm.z, mx, mz) < 650) continue;
+                                Add("palmmast", mx, mz, a, 2.7f); World.AddBox(mx - 2.45f, mz - 2.45f, mx + 2.45f, mz + 2.45f);
+                                continue;
+                            }
                             if (h % 1000 >= 22) continue;
                             // desert highway: sand on the open side
                             float fx = cx + dx * (TS * .5f + 2.5f), fz = cz + dy * (TS * .5f + 2.5f);
@@ -161,6 +192,84 @@ namespace Khaleej
                             Debug.Log($"[Khaleej] gulf streets: {cc.n} has no roundabout - {k} on a plaza at {x:0},{z:0}");
                         }
             }
+        }
+
+        /// Pedestrian bridges over the city's two-carriageway roads: a straight run (no junction within three tiles), pavement
+        /// on both sides where the stair and lift towers stand (up to three a city, 450 m apart). The kit's 34 m span is fitted to the road at 0.76 scale.
+        void Footbridges()
+        {
+            const float SC = .76f; int n = 0;
+            var perCity = new Dictionary<int, int>();
+            for (int y = 4; y < World.MH - 4; y++)
+                for (int x = 4; x < World.MW - 4; x++)
+                {
+                    if (!World.IsRoad(x, y) || World.Bridge(x, y) || World.IsCore(x, y) || World.FlyoverSquare(x, y)) continue;
+                    int ci = World.CID[World.I(x, y)]; if (ci < 0) continue;
+                    uint h = (uint)((x * 92837111) ^ (y * 689287499)); h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+                    if (h % 7 != 0) continue;
+                    for (int d = 0; d < 2; d++)
+                    {
+                        // across: the road is this tile and the next one (+across), with pavement beyond both
+                        int ax = d == 0 ? 0 : 1, ay = d == 0 ? 1 : 0, lx = ay, ly = ax;       // across and along
+                        if (!World.IsRoad(x + ax, y + ay) || World.IsRoad(x - ax, y - ay) || World.IsRoad(x + 2 * ax, y + 2 * ay)) continue;
+                        bool straight = true;
+                        for (int k = -2; k <= 2 && straight; k++)
+                            for (int w = 0; w <= 1; w++)
+                            {
+                                int tx = x + lx * k + ax * w, ty = y + ly * k + ay * w;
+                                if (!World.IsRoad(tx, ty) || World.IsCore(tx, ty) || World.Bridge(tx, ty) || World.FlyoverSquare(tx, ty)) { straight = false; break; }
+                            }
+                        if (!straight) continue;
+                        if (perCity.TryGetValue(ci, out int pc) && pc >= 3) continue;
+                        float bx = (x + .5f + ax * .5f) * World.TS, bz = (y + .5f + ay * .5f) * World.TS;      // the centre line between the carriageways
+                        float tw = (17 + 2.2f) * SC; bool ok = true;
+                        for (int sd = -1; sd <= 1 && ok; sd += 2)
+                        {
+                            float tx = bx + ax * sd * tw, tz = bz + ay * sd * tw;
+                            int tt = World.TAt(tx, tz); if (tt == World.ROAD || tt == World.SEA) ok = false;
+                            else if (World.InsideBuilding(tx, tz, -2.4f) || World.PointBlocked(tx, tz, 2.0f)) ok = false;
+                        }
+                        if (!ok) continue;
+                        bool far = true; foreach (var it in items) if (it.k == "footbridge" && Rng.Dist(it.x, it.z, bx, bz) < 450) { far = false; break; }
+                        if (!far) continue;
+                        float along = Mathf.Atan2(ly, lx);
+                        Add("footbridge", bx, bz, along, 3); items[items.Count - 1].sc = SC; perCity[ci] = (perCity.TryGetValue(ci, out int c0) ? c0 : 0) + 1; n++;
+                        for (int sd = -1; sd <= 1; sd += 2)
+                        {
+                            float tx = bx + ax * sd * tw, tz = bz + ay * sd * tw;
+                            float ex = ax != 0 ? 2.2f * SC : 2.2f, ez = ay != 0 ? 2.2f * SC : 2.2f;
+                            World.AddBox(tx - ex, tz - ez, tx + ex, tz + ez);
+                        }
+                    }
+                }
+            if (n > 0) Debug.Log("[Khaleej] gulf streets: " + n + " pedestrian bridges over city roads");
+        }
+
+        /// Barasti shelters on the beaches: open side to the sea, 250 m apart at least.
+        void Beaches()
+        {
+            int TS = World.TS;
+            for (int y = 2; y < World.MH - 2; y++)
+                for (int x = 2; x < World.MW - 2; x++)
+                {
+                    if (World.Tile(x, y) != World.BEACH) continue;
+                    uint h = (uint)((x * 19349663) ^ (y * 83492791)); h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+                    if (h % 9 != 0) continue;
+                    for (int d = 0; d < 4; d++)
+                    {
+                        int dx = World.DIRS[d, 0], dy = World.DIRS[d, 1];
+                        if (World.Tile(x + dx, y + dy) != World.SEA || World.Tile(x - dx, y - dy) == World.SEA) continue;
+                        float bx = (x + .5f) * TS - dx * 1.5f, bz = (y + .5f) * TS - dy * 1.5f;
+                        if (!Free(bx, bz, 2.6f)) break;
+                        bool far = true; foreach (var it in items) if (it.k == "barasti" && Rng.Dist(it.x, it.z, bx, bz) < 250) { far = false; break; }
+                        if (!far) break;
+                        Add("barasti", bx, bz, Mathf.Atan2(dy, dx), 2.6f);
+                        float ca = dx, sa = dy, hl = 2.0f, hf = 1.5f;                     // the four palm-trunk posts
+                        for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2)
+                            { float px = bx + ca * hf * j - sa * hl * i, pz = bz + sa * hf * j + ca * hl * i; World.AddCircle(px, pz, .14f); }
+                        break;
+                    }
+                }
         }
 
         /// Open ground for a monument: no road, sea or building within r metres, nothing in the collision.
@@ -217,7 +326,7 @@ namespace Khaleej
                 scanT = .5f;
                 foreach (var it in items)
                 {
-                    float d = Mathf.Max(Mathf.Abs(it.x - f.x), Mathf.Abs(it.z - f.y)), keep = it.k.StartsWith("mon") ? 900 : it.k == "busstop" ? 420 : it.k == "camelsign" ? 380 : 230;
+                    float d = Mathf.Max(Mathf.Abs(it.x - f.x), Mathf.Abs(it.z - f.y)), keep = it.k.StartsWith("mon") ? 900 : it.k == "palmmast" ? 1100 : it.k == "footbridge" ? 650 : it.k == "busstop" ? 420 : it.k == "camelsign" ? 380 : it.k == "barasti" ? 320 : it.k == "karak" ? 280 : 230;
                     if (it.go == null && d < keep) Spawn(it);
                     else if (it.go != null && d > keep + 60) { Object.Destroy(it.go.gameObject); it.go = null; it.hands = null; it.smoke = null; }
                 }
@@ -246,6 +355,7 @@ namespace Khaleej
             var g = Object.Instantiate(pf, root, false).transform; g.name = "st_" + it.k;
             foreach (var c in g.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
             g.SetPositionAndRotation(Coords.U(it.x, World.WalkY(it.x, it.z), it.z), Coords.Heading(it.a));
+            if (it.sc != 1) g.localScale = new Vector3(it.sc, 1, 1);
             bool small = it.k == "bin" || it.k == "hydrant" || it.k == "parkmeter" || it.k == "camelsign" || it.k == "taxistand";
             if (small) foreach (var r in g.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             it.go = g;
@@ -286,12 +396,12 @@ namespace Khaleej
 
         void Interactions(float dt)
         {
-            if (drinkT > 0) drinkT -= dt;
+            if (drinkT > 0) drinkT -= dt; if (karakT > 0) karakT -= dt;
             near = null;
             if (G.playerCar == null && !G.activities.TakesOver)
             {
                 var p = new Vector2(G.player.x, G.player.z);
-                var s = Nearest(p.x, p.y, 2.6f, "sabeel") ?? Nearest(p.x, p.y, 1.9f, "parkmeter");
+                var s = Nearest(p.x, p.y, 2.6f, "sabeel") ?? Nearest(p.x, p.y, 1.9f, "parkmeter") ?? Nearest(p.x, p.y, 4.4f, "karak");
                 near = s;
             }
             // parking: a car left by a meter in town is watched; unpaid after four minutes, a ticket
@@ -315,7 +425,7 @@ namespace Khaleej
         public string Label(GameManager g)
         {
             if (near == null || g.playerCar != null) return null;
-            return near.k == "sabeel" ? "Drink" : "Pay $1";
+            return near.k == "sabeel" ? "Drink" : near.k == "karak" ? "Karak $1" : "Pay $1";
         }
 
         public string Hint(GameManager g)
@@ -323,6 +433,7 @@ namespace Khaleej
             if (near == null || g.playerCar != null) return null;
             bool touch = DeviceProfile.Touch;
             if (near.k == "sabeel") return "Sabeel · سبيل ماء · free cold drinking water" + (touch ? "" : " · press F");
+            if (near.k == "karak") return "Karak Al Fareej · كرك الفريج · karak tea $1 · saffron karak, paratha" + (touch ? "" : " · press F");
             var c = g.lastCar; bool here = c != null && !c.dead && Rng.Dist(c.x, c.z, near.x, near.z) < 40;
             return "Parking meter · $1 an hour" + (here ? (paidUntil > g.tSec ? " · paid, " + Mathf.CeilToInt((paidUntil - g.tSec) / 60f) + " min left" : " · your car is in this zone") : " · park your car here first") + (touch ? "" : " · press F");
         }
@@ -335,6 +446,15 @@ namespace Khaleej
                 if (drinkT > 0) { g.Toast("You have had your fill", "The water stays cold all day"); return true; }
                 drinkT = 20; float hp0 = g.life.hp; g.life.hp = Mathf.Min(100, g.life.hp + 4); g.daily.energy = Mathf.Min(100, g.daily.energy + 6);
                 g.Toast("Cold water from the sabeel", "A free cup, an ongoing charity" + (g.life.hp > hp0 ? " · +" + Mathf.RoundToInt(g.life.hp - hp0) + " health" : "") + " · energy " + Mathf.RoundToInt(g.daily.energy) + "%");
+                return true;
+            }
+            if (near.k == "karak")
+            {
+                if (karakT > 0) { g.Toast("Still sipping", "The cup is hot · come back in a minute"); return true; }
+                if (g.money < 1) { g.Toast("Not enough money", "Karak is $1"); return true; }
+                karakT = 30; g.money -= 1; g.phone.AddTxn(-1, "Karak tea"); float hp0 = g.life.hp;
+                g.life.hp = Mathf.Min(100, g.life.hp + 2); g.daily.energy = Mathf.Min(100, g.daily.energy + 12);
+                g.Toast("A cup of karak · كرك", "Sweet spiced milk tea" + (g.life.hp > hp0 ? " · +" + Mathf.RoundToInt(g.life.hp - hp0) + " health" : "") + " · energy " + Mathf.RoundToInt(g.daily.energy) + "%");
                 return true;
             }
             var c = g.lastCar;

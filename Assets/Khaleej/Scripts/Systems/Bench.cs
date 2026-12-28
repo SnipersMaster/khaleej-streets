@@ -12,6 +12,17 @@ namespace Khaleej
 {
     public class Bench : MonoBehaviour
     {
+        static float fpsLeft; static readonly System.Collections.Generic.List<float> fpsList = new System.Collections.Generic.List<float>();
+        void LateUpdate()
+        {
+            if (fpsLeft <= 0) return;
+            fpsList.Add(Time.unscaledDeltaTime * 1000f); fpsLeft -= Time.unscaledDeltaTime;
+            if (fpsLeft > 0) return;
+            fpsList.Sort(); float sum = 0; foreach (var v in fpsList) sum += v;
+            float avg = sum / Mathf.Max(1, fpsList.Count), p95 = fpsList[Mathf.Clamp((int)(fpsList.Count * .95f), 0, fpsList.Count - 1)], mx = fpsList[fpsList.Count - 1];
+            Debug.Log($"[Khaleej] bench: fps {1000f / avg:0.0} (avg {avg:0.0} ms, 95% {p95:0.0} ms, worst {mx:0.0} ms, {fpsList.Count} frames) film fx {(Cinematic.Off ? "off" : "on")}, planar {PlanarReflection.Active}, quality {DeviceProfile.Quality}");
+        }
+
 #if UNITY_EDITOR || DEBUG   // the benchmark log grows every 2 s; keep it out of release builds
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 #endif
@@ -1187,6 +1198,118 @@ namespace Khaleej
                         }
                         Debug.Log("[Khaleej] bench: physbench " + sb);
                     }
+                    else if (txt.StartsWith("schoolstop") && g != null)
+                    {
+                        SchoolBus.TestStand = txt.Length > 11 && float.TryParse(txt.Substring(11).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tsv) ? tsv : 0;
+                        // schoolstop: you stand at the nearest bus stop facing the road; a school bus comes along the kerb lane
+                        // 45 m back and should pull in, open its door and swing its STOP arm out
+                        int bi = -1; float bd = 1e9f;
+                        for (int i = 0; i < SchoolBus.Stops.Count; i++) { float d = Rng.Dist(SchoolBus.Stops[i].x, SchoolBus.Stops[i].y, g.player.x, g.player.z); if (d < bd) { bd = d; bi = i; } }
+                        if (bi < 0) Debug.Log("[Khaleej] bench: schoolstop - no stops");
+                        else
+                        {
+                            var st = SchoolBus.Stops[bi]; float a = st.z;
+                            float fx = Mathf.Cos(a), fz = Mathf.Sin(a);
+                            if (!World.IsRoad(Mathf.FloorToInt((st.x + fx * 5) / World.TS), Mathf.FloorToInt((st.y + fz * 5) / World.TS))) { fx = -fx; fz = -fz; }   // the road side
+                            float h = Mathf.Atan2(fx, -fz), hx = Mathf.Cos(h), hz = Mathf.Sin(h);   // the stop on the bus's right
+                            // you wait on the pavement a little past the stop, looking back along the kerb at the bus coming in
+                            g.player.x = st.x - fx * 1.6f + hx * 14; g.player.z = st.y - fz * 1.6f + hz * 14;
+                            g.player.a = Mathf.Atan2(st.y + fz * 3.2f - hz * 4 - g.player.z, st.x + fx * 3.2f - hx * 4 - g.player.x); g.rig.camYaw = g.player.a;
+                            // the bus starts back along the kerb lane on a straight run of road (no junction between it and the stop)
+                            float back = 10, bx = st.x + fx * 3.8f - hx * 10, bz = st.y + fz * 3.8f - hz * 10;
+                            for (float b = 12; b <= 40; b += 2)
+                            {
+                                float px = st.x + fx * 3.8f - hx * b, pz = st.y + fz * 3.8f - hz * b; int tx = Mathf.FloorToInt(px / World.TS), ty = Mathf.FloorToInt(pz / World.TS);
+                                if (!World.IsRoad(tx, ty) || World.IsCore(tx, ty)) break;
+                                back = b; bx = px; bz = pz;
+                            }
+                            var bus = g.traffic.Spawn("schoolbus", bx, bz, h, Driver.Npc); bus.keep = true;
+                            Debug.Log($"[Khaleej] bench: schoolstop at stop {bi} ({st.x:0},{st.y:0}) facing {a:0.00}; bus from {bx:0},{bz:0} ({back:0} m back) heading {h:0.00}; you at {g.player.x:0},{g.player.z:0}");
+                        }
+                    }
+                    else if (txt == "openall" && g != null)
+                    {
+                        // openall: every door, hood, boot, tailgate and arm of the nearest car opens (shut with "openall" again)
+                        Car best = null; float bdd = 400;
+                        foreach (var c in g.traffic.cars) { float d = Rng.Dist(c.x, c.z, g.player.x, g.player.z); if (d < bdd && c.view != null && c.view.root != null) { bdd = d; best = c; } }
+                        var vp = best != null ? best.view.root.GetComponent<VehicleParts>() : null;
+                        if (vp != null) { vp.autoShut = false; vp.SetAll(!vp.AnyOpen); }
+                        Debug.Log($"[Khaleej] bench: openall {(best != null ? best.type : "none")} {(vp != null ? (vp.AnyOpen ? "open" : "shut") : "no parts")}");
+                    }
+                    else if (txt.StartsWith("wet ") && g != null)
+                    {
+                        var pr = txt.Substring(4).Trim().Split(' ');
+                        float w0 = pr.Length > 0 && float.TryParse(pr[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wv) ? wv : 1;
+                        float r0 = pr.Length > 1 && float.TryParse(pr[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var rv) ? rv : w0;
+                        Weather.SetWet(w0, r0); Debug.Log($"[Khaleej] bench: wet {w0:0.00} rain {r0:0.00}");
+                    }
+                    else if (txt.StartsWith("flare "))
+                    {
+                        var pr = txt.Substring(6).Trim().Split(' '); var ci = System.Globalization.CultureInfo.InvariantCulture; var ns = System.Globalization.NumberStyles.Float;
+                        if (pr.Length > 0 && float.TryParse(pr[0], ns, ci, out var f0)) Cinematic.FlareK = f0;
+                        if (pr.Length > 1 && float.TryParse(pr[1], ns, ci, out var f1)) Cinematic.StreakK = f1;
+                        if (pr.Length > 2 && float.TryParse(pr[2], ns, ci, out var f2)) Cinematic.SunK = f2;
+                        Debug.Log($"[Khaleej] bench: flare {Cinematic.FlareK:0.00} streaks {Cinematic.StreakK:0.00} sun {Cinematic.SunK:0.00}");
+                    }
+                    else if (txt.StartsWith("skyexp "))
+                    {
+                        var pr = txt.Substring(7).Trim().Split(' '); var ci = System.Globalization.CultureInfo.InvariantCulture; var ns = System.Globalization.NumberStyles.Float;
+                        if (pr.Length > 0 && float.TryParse(pr[0], ns, ci, out var f0)) SkyHdri.SkyExp = f0;
+                        if (pr.Length > 1 && float.TryParse(pr[1], ns, ci, out var f1)) SkyHdri.AmbExp = f1;
+                        Debug.Log($"[Khaleej] bench: sky exposure {SkyHdri.SkyExp:0.00} ambient {SkyHdri.AmbExp:0.00} mix {SkyHdri.Mix:0.00} ambient mode {RenderSettings.ambientMode}");
+                    }
+                    else if (txt.StartsWith("volk ")) { if (float.TryParse(txt.Substring(5).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var vk)) VolumetricFog.K = vk; Debug.Log($"[Khaleej] bench: volumetric {VolumetricFog.K:0.00}"); }
+                    else if (txt.StartsWith("fps"))
+                    {
+                        // fps [secs]: frame times over the next few seconds (average, 95th percentile, worst)
+                        fpsLeft = txt.Length > 4 && float.TryParse(txt.Substring(4).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fs0) ? fs0 : 5; fpsList.Clear();
+                    }
+                    else if (txt.StartsWith("fxoff")) { Cinematic.Off = !Cinematic.Off; Debug.Log("[Khaleej] bench: film effects " + (Cinematic.Off ? "off" : "on")); }
+                    else if (txt == "plnoff") { PlanarReflection.Off = !PlanarReflection.Off; Debug.Log("[Khaleej] bench: planar " + (PlanarReflection.Off ? "off" : "on")); }
+                    else if (txt == "voloff") { VolumetricFog.Off = !VolumetricFog.Off; Debug.Log("[Khaleej] bench: volumetric " + (VolumetricFog.Off ? "off" : "on")); }
+                    else if (txt == "fxstate" && g != null)
+                        Debug.Log($"[Khaleej] bench: fxstate vehicle fx {VehicleFx.Live} particles, fx {Fx.Live}, gpu sand {GpuSand.Density:0.00}, wet {Weather.Wet:0.00}, weather {Weather.cur} {Weather.amt:0.00}, quality {DeviceProfile.Quality}");
+                    else if (txt.StartsWith("faceto ") && g != null)
+                    {
+                        var pr = txt.Substring(7).Trim().Split(' ');
+                        if (pr.Length >= 2 && float.TryParse(pr[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fx2) && float.TryParse(pr[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fz2))
+                        { g.player.a = Mathf.Atan2(fz2 - g.player.z, fx2 - g.player.x); g.rig.camYaw = g.player.a; Debug.Log($"[Khaleej] bench: faceto {g.player.a:0.00}"); }
+                    }
+                    else if (txt == "sbstate" && g != null)
+                    {
+                        var sb2 = new System.Text.StringBuilder();
+                        foreach (var c in g.traffic.cars) if (c.type == "schoolbus" && Rng.Dist(c.x, c.z, g.player.x, g.player.z) < 160) { sb2.Append($"[{SchoolBus.StateOf(c)}] "); int tx = Mathf.FloorToInt(c.x / World.TS), ty = Mathf.FloorToInt(c.z / World.TS); sb2.Append($"bus at {c.x:0.0},{c.z:0.0} v {c.Speed * 3.6f:0} why '{c.why}' ai {c.hasAi} tile {tx},{ty} road {World.IsRoad(tx, ty)} W {World.IsRoad(tx - 1, ty)} E {World.IsRoad(tx + 1, ty)} N {World.IsRoad(tx, ty - 1)} S {World.IsRoad(tx, ty + 1)} tgt {c.aiTx},{c.aiTy} dir {c.aiDir} lane {c.lane} lat {c.lat:0.0} drv {c.drv} parked {c.parked} wait {c.wait:0.0} | "); }
+                        Debug.Log("[Khaleej] bench: sbstate standing " + SchoolBus.Standing + " " + sb2);
+                    }
+                    else if (txt.StartsWith("steerbench") && g != null)
+                    {
+                        // steerbench [type]: a car driven on the spot at 60 Hz - a step of full steer at 100 km/h and its release,
+                        // a slalom (full steer each way every 0.6 s) and a handbrake turn from 60 km/h; yaw rate, slip and g logged
+                        var t = txt.Length > 11 ? txt.Substring(11).Trim() : "sedan"; if (!GameData.Specs.ContainsKey(t)) t = "sedan";
+                        var rp = World.NearestRoad(g.player.x, g.player.z); const float pdt = 1 / 60f;
+                        var c = g.traffic.Spawn(t, rp.x, rp.y, 0, Driver.None); c.fuel = 1; c.ey = World.ElevAt(rp.x, rp.y); c.vy = 0;
+                        void Hold() { c.x = rp.x; c.z = rp.y; }
+                        var sb = new System.Text.StringBuilder();
+                        string Row(float tt) { float fx = Mathf.Cos(c.a), fz = Mathf.Sin(c.a), fs = c.vx * fx + c.vz * fz, ls = -c.vx * fz + c.vz * fx; return $"{tt:0.0}:{fs * 3.6f:0}kmh yr{c.yr:0.00} b{Mathf.Atan2(ls, Mathf.Max(fs, .1f)) * Mathf.Rad2Deg:0.0} g{fs * c.yr / 9.81f:0.00} s{c.steerV:0.00} k{c.slipK:0.00} "; }
+                        void Run(float secs, float thr, float st, bool hb, float every, string tag)
+                        {
+                            sb.Append(tag + ": "); float tt = 0, nx = 0;
+                            for (int i = 0; i < Mathf.RoundToInt(secs / pdt); i++) { c.Physics(thr, st, hb, pdt); Hold(); tt += pdt; if (tt >= nx) { sb.Append(Row(tt)); nx += every; } }
+                            sb.Append("| ");
+                        }
+                        c.vx = 27.78f; c.vz = 0; c.a = 0; c.yr = 0; c.steerV = 0;
+                        Run(2.5f, .45f, 1, false, .25f, "step100"); Run(1.5f, .45f, 0, false, .25f, "release");
+                        c.vx = 27.78f; c.vz = 0; c.a = 0; c.yr = 0; c.steerV = 0;
+                        sb.Append("slalom: ");
+                        for (int k = 0; k < 6; k++) { float tt = 0; for (int i = 0; i < 36; i++) { c.Physics(.5f, (k & 1) == 0 ? 1 : -1, false, pdt); Hold(); tt += pdt; } sb.Append(Row(k * .6f + .6f)); }
+                        sb.Append("| ");
+                        c.vx = 16.67f; c.vz = 0; c.a = 0; c.yr = 0; c.steerV = 0;
+                        float a0 = c.a; Run(1.2f, 0, 1, true, .2f, "handbrake60"); float turned = (c.a - a0) * Mathf.Rad2Deg;
+                        Run(2f, .3f, 0, false, .4f, "regrip");
+                        sb.Append($"turned {turned:0} deg during the handbrake, {(c.a - a0) * Mathf.Rad2Deg:0} deg total");
+                        g.traffic.Remove(c);
+                        Debug.Log("[Khaleej] bench: steerbench " + t + " " + sb);
+                    }
                     else if (txt == "riderdiag" && g != null) Debug.Log("[Khaleej] bench: riderdiag " + (RiderPose.DiagCar != null ? RiderPose.Report : "no rider followed"));
                     // swimming and the sea: swim [depth] / dive [depth] put the hero in the nearest water that deep
                     else if ((txt == "swim" || txt.StartsWith("swim ") || txt == "dive" || txt.StartsWith("dive ")) && g != null && g.playerCar == null)
@@ -1328,6 +1451,51 @@ namespace Khaleej
                             pv.SetPositionAndRotation(Coords.U(pp.x, World.WalkY(pp.x, pp.y), pp.y), Coords.Heading(pa + Mathf.PI));
                         }
                         Debug.Log($"[Khaleej] bench: lineup {kd} {a0}-{a1}: {row.childCount} people");
+                    }
+                    else if (txt.StartsWith("falcon") && g != null)
+                    {
+                        // falconcamp: stand in front of the falconry camp · falconglove [off]: own a falcon (on your fist near the camp)
+                        // falconhunt [drones|stash]: release it now · falconbird <glide|flap|fold|stoop|perch|strike|off>: a saker 2.5 m in front of the camera
+                        var q = txt.Split(' '); string a1 = q.Length > 1 ? q[1] : "";
+                        if (q[0] == "falconcamp")
+                        {
+                            if (g.activities.Busy) g.activities.Fail("Bench", ""); if (g.playerCar != null) g.ExitCar(true);
+                            var at = FalconCamp.Game(1.0f, -12f); g.player.x = at.x; g.player.z = at.y;
+                            var c = FalconCamp.C; g.player.a = Mathf.Atan2(c.y - at.y, c.x - at.x); g.rig.camYaw = g.player.a;
+                        }
+                        else if (q[0] == "falconglove") g.activities.falcon = a1 != "off";
+                        else if (q[0] == "falconhunt") { g.activities.falcon = true; if (g.playerCar != null) g.ExitCar(true); g.activities.BenchFalcon(a1); }
+                        else if (q[0] == "falconbird") BenchBird(a1, benchCam);
+                        Debug.Log($"[Khaleej] bench: falconry · flight {(g.activities.flight != null ? g.activities.flight.Info : "-")} · {FalconCamp.Report} · perched {FalconCamp.PerchedCount} · glove {FalconGlove.Showing} · rigs {FalconRig.Made} · tufts {DesertTufts.Count} · air {VolumetricFog.Report}");
+                    }
+                    else if (txt.StartsWith("vol") && g != null)
+                    {
+                        // vol: the air's state · vol air|lights|shafts: toggle a part · vol kr|km|kl|k|fog <x>: Rayleigh / Mie / lamps' glow / shafts / URP fog kept
+                        var q = txt.Split(' ');
+                        if (q.Length > 1 && q[1] == "air") VolumetricFog.AirOff = !VolumetricFog.AirOff;
+                        else if (q.Length > 1 && q[1] == "lights") VolumetricFog.LightsOff = !VolumetricFog.LightsOff;
+                        else if (q.Length > 1 && q[1] == "off") VolumetricFog.Off = !VolumetricFog.Off;
+                        else if (q.Length > 2)
+                        {
+                            float x = float.Parse(q[2], System.Globalization.CultureInfo.InvariantCulture);
+                            if (q[1] == "kr") VolumetricFog.KR = x; else if (q[1] == "km") VolumetricFog.KM = x; else if (q[1] == "kl") VolumetricFog.KL = x; else if (q[1] == "k") VolumetricFog.K = x; else if (q[1] == "fog") VolumetricFog.FogKeep = x;
+                        }
+                        Debug.Log($"[Khaleej] bench: air {VolumetricFog.Report} · KR {VolumetricFog.KR} KM {VolumetricFog.KM} KL {VolumetricFog.KL} K {VolumetricFog.K} fog kept {VolumetricFog.FogKeep} · off {VolumetricFog.Off} air off {VolumetricFog.AirOff} lights off {VolumetricFog.LightsOff}");
+                    }
+                    else if (txt.StartsWith("tufts") && g != null)
+                    {
+                        // tufts [off|on|density x]: the desert grass and shrubs
+                        var q = txt.Split(' ');
+                        if (q.Length > 1 && q[1] == "off") DesertTufts.Off = true; else if (q.Length > 1 && q[1] == "on") DesertTufts.Off = false;
+                        else if (q.Length > 2 && q[1] == "density") DesertTufts.Density = float.Parse(q[2], System.Globalization.CultureInfo.InvariantCulture);
+                        Debug.Log($"[Khaleej] bench: desert tufts {DesertTufts.Count} · off {DesertTufts.Off} · density {DesertTufts.Density}");
+                    }
+                    else if ((txt == "balloons" || txt == "balloons off") && g != null)
+                    {
+                        // balloons [off]: the dawn balloons over the desert now (or back to their hours)
+                        AmbientBalloons.Force = txt == "balloons"; var nb = AmbientBalloons.Nearest(Camera.main ? Camera.main.transform.position : Vector3.zero);
+                        var ng = nb.HasValue ? Coords.G(nb.Value) : Vector2.zero;
+                        Debug.Log($"[Khaleej] bench: dawn balloons forced {AmbientBalloons.Force} · {AmbientBalloons.Count} up" + (nb.HasValue ? $" · nearest at {ng.x:0},{ng.y:0} y {nb.Value.y:0}" : ""));
                     }
                     else if (txt.StartsWith("street") && g != null && g.streets != null)
                     {
@@ -1519,5 +1687,32 @@ namespace Khaleej
             }
             return false;
         }
-}
+
+        static FalconRig benchBird; static string benchPose;
+        /// A saker in front of the camera, held in one pose (for looking at the model, the wings and the eyes).
+        /// falconbird <pose>: a falcon 2.5 m in front of the camera that draws the frame (the bench camera of view/heroview when
+        /// there is one, else the game camera), side-on and turned 35 degrees toward the lens.
+        static void BenchBird(string pose, Camera bench)
+        {
+            if (pose == "off") { if (benchBird) Destroy(benchBird.gameObject); benchBird = null; return; }
+            if (benchBird == null) { benchBird = FalconRig.Make(); if (benchBird == null) { Debug.Log("[Khaleej] bench: no Acts/fc_falcon"); return; } benchBird.gameObject.AddComponent<BenchBirdDriver>(); }
+            benchPose = pose == "" ? "glide" : pose;
+            var c = bench != null && bench.isActiveAndEnabled ? bench : Camera.main; if (c == null) return;
+            var cam = c.transform; var f = cam.forward; f.y = 0; if (f.sqrMagnitude < 1e-4f) f = cam.up; f.y = 0; f.Normalize();
+            var at = cam.position + f * 2.5f - Vector3.up * .25f;
+            benchBird.transform.SetPositionAndRotation(at, Quaternion.LookRotation(Quaternion.AngleAxis(-35f, Vector3.up) * Vector3.Cross(f, Vector3.up), Vector3.up));
+            Debug.Log($"[Khaleej] bench: falcon {benchPose} {Vector3.Distance(at, cam.position):0.0} m in front of {c.name}");
+        }
+        class BenchBirdDriver : MonoBehaviour
+        {
+            void Update()
+            {
+                var r = GetComponent<FalconRig>(); if (r == null) return; string p = benchPose;
+                r.fold = p == "fold" || p == "perch" ? 1 : p == "stoop" || p == "strike" ? .45f : 0; r.perch = p == "perch" ? 1 : 0;
+                r.beat = p == "flap" ? 1 : 0; r.beatHz = 3f; r.glide = p == "glide" ? 1 : 0; r.stoop = p == "stoop" || p == "strike" ? 1 : 0; r.strike = p == "strike" ? 1 : 0;
+                r.tuck = p == "perch" ? 0 : 1; r.tailFan = p == "glide" ? .5f : 0; r.flutter = p == "glide" ? .002f : 0;
+                r.look = p == "perch" && Camera.main ? Camera.main.transform.position : (Vector3?)null; r.gripL = r.gripR = null;
+            }
+        }
+    }
 }

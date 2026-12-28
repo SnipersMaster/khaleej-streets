@@ -2,6 +2,10 @@
 // through the sky behind it: bank left and right, climb and dive (diving builds speed), boost with
 // wing beats (uses stamina), and strike with the talons to knock rival surveillance drones out of the
 // air. Drones patrol around the camp and break away when you close in. Land (E) to stop early.
+// The saker (FalconRig) flies on a quaternion attitude (yaw, then pitch, then roll, smoothed with a slerp so it has
+// rotational inertia and never locks up), heaves with each wing beat, rolls into the stoop, beats hard when climbing
+// and boosting, flap-glides between, tucks its feet, fans its tail to turn and brake, and throws its talons forward to
+// strike. The fast-moving world behind it blurs (Cinematic's per-object motion blur) while the bird stays sharp.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -17,20 +21,32 @@ namespace Khaleej
         public int Goal = 5, PerHit = 500; public string mode = "drones";
         class S { public Vector3 p; public Transform g, glint; public bool found; public float flare; }
         readonly List<S> stashes = new List<S>();
-        Transform falcon; Transform[] wings;
+        Transform falcon; Transform[] wings; FalconRig rig; Quaternion att = Quaternion.identity; float burstT, glideT = 2;
         Vector3 pos, home; float yaw, pitch, roll, speed = 16, stamina = 1, strikeT = -1, stunT, introT, flap, hitstopEnd = -1, warnT;
         readonly List<D> drones = new List<D>();
         RectTransform retRt, arrowRt; Text retT, arrowT;
         GameManager G => GameManager.I;
 
         public Vector2 Pos2 => Coords.G(pos);
+        /// Bench: where the bird is and whether it is drawn.
+        public string Info
+        {
+            get
+            {
+                if (falcon == null) return "no falcon";
+                int on = 0, vis = 0; foreach (var r in falcon.GetComponentsInChildren<Renderer>()) { if (r.enabled) on++; if (r.isVisible) vis++; }
+                var cam = Camera.main; float d = cam ? (cam.transform.position - falcon.position).magnitude : -1;
+                return $"falcon {(falcon.gameObject.activeInHierarchy ? "active" : "inactive")} rig {(rig != null)} at {pos.x:0.0},{pos.y:0.0},{pos.z:0.0} · renderers {on} visible {vis} · camera {d:0.0} m · fold {(rig != null ? rig.fold : -1):0.00} beat {(rig != null ? rig.beat : -1):0.00}";
+            }
+        }
         public float Heading2 { get { var f = Fwd; var g = Coords.G(f); return Mathf.Atan2(g.y, g.x); } }
         Vector3 Fwd => Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward;
 
         public void Begin(Transform falconT, Transform[] falconWings, Vector3 start, float startYawDeg, string mode = "drones", List<Vector3> stashPts = null)
         {
             this.mode = mode;
-            falcon = falconT; wings = falconWings; falcon.gameObject.SetActive(true);
+            falcon = falconT; wings = falconWings; falcon.gameObject.SetActive(true); rig = falcon.GetComponent<FalconRig>();
+            att = Quaternion.AngleAxis(startYawDeg, Vector3.up); if (rig != null) { rig.fold = 1; rig.perch = 1; rig.look = null; rig.gripL = rig.gripR = null; }
             home = start; pos = start + Vector3.up * 1.6f; yaw = startYawDeg; pitch = 25; roll = 0; speed = 16; stamina = 1; strikeT = -1; stunT = 0;
             introT = 1.6f; hits = 0; timeLeft = 150; Done = false; Active = true;
             if (mode == "stash")
@@ -201,6 +217,7 @@ namespace Khaleej
 
             // ---- falcon model ----
             falcon.position = pos;
+            if (rig != null) { Pose(dt, v, boost); return; }
             falcon.rotation = Quaternion.Euler(-pitch, yaw, 0) * Quaternion.Euler(0, 0, roll) * Quaternion.Euler(0, -90, 0);
             float fl;
             if (strikeT > 0) fl = 55;                                                       // wings folded for the stoop
@@ -209,17 +226,57 @@ namespace Khaleej
             if (wings != null && wings.Length >= 2) { wings[0].localRotation = Quaternion.Euler(fl, 0, 0); wings[1].localRotation = Quaternion.Euler(-fl, 0, 0); }
         }
 
+        /// The saker in the air: attitude by quaternions, the wings, tail and feet from what it is doing.
+        void Pose(float dt, Vector2 v, bool boost)
+        {
+            var want = Quaternion.AngleAxis(yaw, Vector3.up) * Quaternion.AngleAxis(-pitch, Vector3.right) * Quaternion.AngleAxis(roll, Vector3.forward);
+            // the stoop: a quarter roll into the dive and out again
+            if (strikeT > 0) want *= Quaternion.AngleAxis(-28 * Mathf.Sin(Mathf.Clamp01(1 - strikeT / .7f) * Mathf.PI), Vector3.forward);
+            att = Quaternion.Slerp(att, want, 1 - Mathf.Exp(-10 * dt));
+            // the body heaves against each down-stroke
+            falcon.rotation = att * Quaternion.AngleAxis(rig.beat * Mathf.Sin(rig.Phase) * 3.5f, Vector3.right);
+            rig.perch = Mathf.MoveTowards(rig.perch, 0, dt * 3); rig.gripL = rig.gripR = null; rig.look = null;
+            float since = 1.6f - introT;
+            rig.strike = 0; rig.stoop = 0; rig.glide = 0;
+            if (introT > 0)
+            {
+                // off the fist: wings open from the fold, hard beats, the feet come up
+                rig.fold = Mathf.Clamp01(1 - since / .35f); rig.beat = 1; rig.beatHz = 5.6f; rig.tuck = Mathf.Clamp01(since / .8f); rig.tailFan = .8f;
+            }
+            else if (strikeT > 0)
+            {
+                // the stoop: wings half folded and swept back, talons thrown forward at the end
+                rig.fold = .45f; rig.beat = 0; rig.stoop = 1; rig.strike = strikeT < .4f ? 1 : 0; rig.tuck = 1 - rig.strike; rig.tailFan = 0;
+            }
+            else if (stunT > 0) { rig.fold = 0; rig.beat = .85f; rig.beatHz = 7f; rig.tuck = .4f; rig.tailFan = 1; }
+            else if (boost || pitch > 12)
+            {
+                rig.fold = 0; rig.beat = Mathf.MoveTowards(rig.beat, 1, dt * 5); rig.beatHz = boost ? 5.8f : 5f; rig.tuck = 1; rig.tailFan = .3f;
+            }
+            else
+            {
+                // flap-gliding: a burst of a few beats now and then, the wings swept a little when diving
+                glideT -= dt; if (glideT <= 0) { glideT = 2.4f + Random.value * 2.4f; burstT = .65f; }
+                burstT -= dt;
+                rig.fold = 0; rig.beat = Mathf.MoveTowards(rig.beat, burstT > 0 ? .7f : 0, dt * 4); rig.beatHz = 5f; rig.glide = 1;
+                rig.stoop = Mathf.Clamp01((-pitch - 12) / 30) * .65f; rig.tuck = 1;
+                rig.tailFan = Mathf.Clamp01(Mathf.Abs(v.x) * .9f + (speed < 15 ? .5f : 0));
+            }
+            rig.flutter = Mathf.Clamp01(speed / 50) * .0025f;
+        }
+
         /// Chase camera behind the falcon; wider at speed.
         public void PlaceCamera(float dt, Camera cam)
         {
             if (cam == null || !Active) return;
             var camFwd = Quaternion.Euler(-pitch * .45f, yaw, 0) * Vector3.forward;
-            float back = introT > 0 ? 6 : 9 + Mathf.Max(0, speed - 20) * .12f;
-            var want = pos - camFwd * back + Vector3.up * 2.6f;
+            // the saker is framed closer (its wing beats and plumage read); the old rigid falcon from further back
+            float back = rig != null ? (introT > 0 ? 4.2f : 5.4f + Mathf.Max(0, speed - 20) * .07f) : (introT > 0 ? 6 : 9 + Mathf.Max(0, speed - 20) * .12f);
+            var want = pos - camFwd * back + Vector3.up * (rig != null ? 1.35f : 2.6f);
             float gy = Ground(want) + 1.5f; if (want.y < gy) want.y = gy;
             float k = Mathf.Min(1, (introT > 0 ? 3 : 7) * Time.unscaledDeltaTime);
             cam.transform.position = Vector3.Lerp(cam.transform.position, want, k);
-            var look = pos + camFwd * 14;
+            var look = pos + camFwd * (rig != null ? 9 : 14);
             cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, Quaternion.LookRotation(look - cam.transform.position, Vector3.up) * Quaternion.Euler(0, 0, roll * .25f), k);
             float fov = Mathf.Clamp(60 + (speed - 20) * .7f, 55, 88);
             cam.fieldOfView += (fov - cam.fieldOfView) * Mathf.Min(1, dt * 3);

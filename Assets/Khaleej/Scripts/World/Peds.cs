@@ -50,7 +50,7 @@ namespace Khaleej
             {
                 var inst = Object.Instantiate(pf, p.holder, false).transform;
                 for (int i = 0; i < 4; i++) { var t = VehicleFactory.FindDeep(inst, "arm" + i); if (t) p.arms.Add(t); t = VehicleFactory.FindDeep(inst, "leg" + i); if (t) p.legs.Add(t); }
-                foreach (var r in inst.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                foreach (var r in inst.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; Skin(r); }
                 p.anim = AnimalAnim.Setup(inst);
             }
             else
@@ -63,6 +63,38 @@ namespace Khaleej
             return p;
         }
 
+        // ---- skin with subsurface scattering (Shaders/SkinSSS): the bodies' skin, ears and lips
+        static Shader skinSh; static bool skinTried; static readonly Dictionary<Material, Material> skins = new Dictionary<Material, Material>();
+        static bool IsSkin(string n) { n = n.ToLowerInvariant(); return n.Contains("_body.body") || n.Contains("_body.ears") || n.Contains("_body.lips") || n.Contains("skin"); }
+        public static void Skin(Renderer r)
+        {
+            if (DeviceProfile.Quality == GfxQuality.Low) return;
+            if (!skinTried) { skinTried = true; skinSh = Resources.Load<Shader>("Shaders/SkinSSS"); if (skinSh != null && !skinSh.isSupported) skinSh = null; Debug.Log("[Khaleej] peds: skin " + (skinSh != null ? "with subsurface scattering (SkinSSS)" : "plain (SkinSSS missing)")); }
+            if (skinSh == null) return;
+            var ms = r.sharedMaterials; bool ch = false;
+            for (int i = 0; i < ms.Length; i++)
+            {
+                var m = ms[i]; if (m == null || m.shader == skinSh || !IsSkin(m.name)) continue;
+                if (!skins.TryGetValue(m, out var sk) || !sk)
+                {
+                    sk = new Material(skinSh) { name = m.name + " (skin)" };
+                    Texture t = null; foreach (var pn in new[] { "baseColorTexture", "_BaseMap", "_MainTex" }) if (m.HasProperty(pn) && m.GetTexture(pn) != null) { t = m.GetTexture(pn); sk.SetTextureScale("_BaseMap", m.GetTextureScale(pn)); sk.SetTextureOffset("_BaseMap", m.GetTextureOffset(pn)); break; }
+                    if (t != null) sk.SetTexture("_BaseMap", t);
+                    var c = m.HasProperty("baseColorFactor") ? m.GetColor("baseColorFactor") : m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.white;
+                    sk.SetColor("_BaseColor", c);
+                    Texture nm = null; foreach (var pn in new[] { "normalTexture", "_BumpMap" }) if (m.HasProperty(pn) && m.GetTexture(pn) != null) { nm = m.GetTexture(pn); break; }
+                    if (nm != null) { sk.SetTexture("_BumpMap", nm); sk.SetFloat("_HasBump", 1); }
+                    float rough = m.HasProperty("roughnessFactor") ? m.GetFloat("roughnessFactor") : .6f;
+                    sk.SetFloat("_Smoothness", Mathf.Clamp(1 - rough, .3f, .5f));
+                    bool thin = m.name.ToLowerInvariant().Contains("ears");
+                    sk.SetFloat("_Trans", thin ? .7f : .3f);
+                    skins[m] = sk;
+                }
+                ms[i] = sk; ch = true;
+            }
+            if (ch) r.sharedMaterials = ms;
+        }
+
         /// A static person model for set dressing (crowds, stranded tourists). Returns null if the model is missing.
         public static Transform MakeView(string kind, int variant)
         {
@@ -71,7 +103,9 @@ namespace Khaleej
             if (pf == null) return null;
             var root = new GameObject("person_" + kind).transform; var holder = new GameObject("model").transform; holder.SetParent(root, false);
             holder.localRotation = Quaternion.Euler(0, -Mathf.Atan2(Coords.SX, 0) * Mathf.Rad2Deg, 0);
-            var inst = Object.Instantiate(pf, holder, false); AnimalAnim.Idle(inst.transform); return root;
+            var inst = Object.Instantiate(pf, holder, false); AnimalAnim.Idle(inst.transform);
+            foreach (var r in inst.GetComponentsInChildren<Renderer>()) Skin(r);
+            return root;
         }
 
         public void Remove(Ped p) { if (p.mate != null) Routines.Clear(p.mate); Routines.Clear(p); if (p.root) Object.Destroy(p.root.gameObject); list.Remove(p); }   // frees a seat they had taken

@@ -54,6 +54,7 @@ namespace Khaleej
             if (mods != null && (mods.AnyVisual)) CarFit.Apply(this); else strobeM = null;
             Plates.Apply(this);
             CarFinish.Apply(this);       // road dust and grime, tyre sidewalls, army camouflage
+            if (type == "lorry") SchoolBus.LorryArt(this);
             CarLamps.Attach(this);       // the model's own lamps light up (brake, indicators, reversing, headlamps)
             CarLoads.Attach(this);       // traffic pickups: a camel, sheep, gas cylinders, water bottles or fodder on the bed
         }
@@ -99,6 +100,8 @@ namespace Khaleej
             // vehicles 0.6 g), and with your foot off the pedals the car rolls on, slowed by tyres, engine and air
             bool sim = drv == Driver.Player || drv == Driver.None;
             bool heavyV = s.heavy == 1 || s.L > 6.5f;
+            bool dynCar = sim && !Air && !TwoWheel;
+            if (dynCar && hb && thr > 0) thr = 0;                                       // pulling the handbrake, the clutch goes in
             float mu = Mathf.Lerp(.85f, 1.1f, Mathf.Clamp01((s.grip - 7f) / 3f)) * (heavyV ? .7f : 1) * (off ? Mathf.Max(.45f, s.offGrip > 0 ? s.offGrip : .6f) : 1) * Weather.GripK;
             if (sim)
             {
@@ -127,14 +130,23 @@ namespace Khaleej
             float grip = off ? s.grip * (s.offGrip > 0 ? s.offGrip : .6f) : s.grip;
             if (flat != 0) { grip *= .72f; float pull = (((flat & 1) != 0 || (flat & 4) != 0) ? -1 : 0) + (((flat & 2) != 0 || (flat & 8) != 0) ? 1 : 0); a += pull * .05f * dt * Mathf.Clamp(fs / 10, -1, 1); }
             grip *= Weather.GripK;
-            if (hb) { if (sim) fs -= Mathf.Sign(fs) * Mathf.Min(Mathf.Abs(fs), 4.5f * dt); else fs *= Mathf.Exp(-1.1f * dt); grip = 1.1f; }   // locked rear wheels: about 0.45 g
+            // the tyre model takes over from walking pace up (going forward); below it, and for the AI, the simple slide
+            float kd = dynCar && fs > 0 ? Mathf.SmoothStep(0f, 1f, (fs - 3f) / 4f) : 0f;
+            if (hb) { if (sim) fs -= Mathf.Sign(fs) * Mathf.Min(Mathf.Abs(fs), 4.5f * dt * (1 - kd)); else fs *= Mathf.Exp(-1.1f * dt); grip = 1.1f; }   // locked rear wheels: about 0.45 g
             if (Air) grip = .05f;                                                       // sliding through the air keeps its way
             else if (sideA != 0) ls += 9.81f * Mathf.Sin(sideA) * dt * (Mathf.Abs(sideA) > .42f ? 1.4f : .5f);   // across a hillside it slides downhill (a lot on a steep face)
+            float ls0 = ls;
             ls *= Mathf.Exp(-grip * dt);
             // turning the wheel takes a moment: quicker at parking speeds, slower and finer at speed; it comes back to the
             // middle a little faster (the caster pulls it straight)
-            float sRate = sim ? Mathf.Lerp(5f, 2.2f, Mathf.Clamp01(Mathf.Abs(fs) / 30f)) * (steer * steerV <= 0 ? 1.5f : 1f) : 7f;
-            steerV += (steer - steerV) * Mathf.Min(1, dt * sRate);
+            float sRate = sim ? Mathf.Lerp(5f, 2.6f, Mathf.Clamp01(Mathf.Abs(fs) / 30f)) * (steer * steerV <= 0 ? 1.9f : 1f) : 7f;
+            if (sim && !TwoWheel)
+            {
+                // the wheel turns at a steady rate (no snap from a key), easing in over the last part of the travel
+                float want = steer - steerV, step = dt * sRate * (Mathf.Abs(want) < .25f ? Mathf.Max(.35f, Mathf.Abs(want) / .25f) : 1f);
+                steerV += Mathf.Clamp(want, -step, step);
+            }
+            else steerV += (steer - steerV) * Mathf.Min(1, dt * sRate);
             float yawRate = (Air ? .1f : 1f) * steerV * s.turn * Mathf.Clamp(fs / 7, -1, 1) * (hb ? 1.5f : 1) * (1 - Mathf.Clamp(Mathf.Abs(fs) / 110, 0, .45f));
             float vAbs = Mathf.Abs(fs);
             if (sim && !Air && TwoWheel)
@@ -162,13 +174,22 @@ namespace Khaleej
                 float wb = Mathf.Clamp(s.L * .6f, Rider ? 1.1f : 2.2f, 7f), dMax = .6f / (1 + (vAbs / 7.5f) * (vAbs / 7.5f)) * (hb ? 1.4f : 1), vch = heavyV ? 17f : 24f;
                 float wWant = vAbs * Mathf.Tan(steerV * dMax) / (wb * (1 + (vAbs / vch) * (vAbs / vch)));
                 float wGrip = mu * 9.81f / Mathf.Max(vAbs, .5f) * (hb ? 1.8f : 1);
-                if (Mathf.Abs(wWant) > wGrip && vAbs > 3) fs -= Mathf.Sign(fs) * Mathf.Min(vAbs, (Mathf.Abs(wWant) - wGrip) * vAbs * .25f * dt);
+                float fsK = fs;
+                if (Mathf.Abs(wWant) > wGrip && vAbs > 3) fsK -= Mathf.Sign(fs) * Mathf.Min(vAbs, (Mathf.Abs(wWant) - wGrip) * vAbs * .25f * dt);
                 float wT = Mathf.Sign(fs) * Mathf.Clamp(wWant, -wGrip, wGrip);
-                yr += (wT - yr) * Mathf.Min(1, dt / (.1f + .025f * s.L));
-                yawRate = yr;
+                float yrK = yr + (wT - yr) * Mathf.Min(1, dt / (.1f + .025f * s.L));
+                if (kd > 0)
+                {
+                    float u = fs, w = ls0, r = yr, da = Tyres(ref u, ref w, ref r, hb, mu * (flat != 0 ? .75f : 1f), wb, heavyV, dt);
+                    fs = Mathf.Lerp(fsK, u, kd); ls = Mathf.Lerp(ls, w, kd); yr = Mathf.Lerp(yrK, r, kd);
+                    yawRate = Mathf.Lerp(yrK, da / Mathf.Max(dt, 1e-5f), kd);
+                    slipK = Mathf.Lerp(slipK, kd * Mathf.Clamp01((Mathf.Abs(w) - 1.2f) / 4f + (hb ? .5f : 0)), 1 - Mathf.Exp(-dt * 8));
+                }
+                else { fs = fsK; yr = yrK; yawRate = yr; slipK = Mathf.Lerp(slipK, 0, 1 - Mathf.Exp(-dt * 8)); }
             }
             else yr = yawRate;
             a += yawRate * dt;
+            if (kd > 0) { fx = Mathf.Cos(a); fz = Mathf.Sin(a); }                        // the tyre model already turned its frame with the body
             vx = fx * fs - fz * ls; vz = fz * fs + fx * ls;
             if (TwoWheel && sim && !Air) { }                                           // leaned above, with the turn
             else if (TwoWheel)
@@ -189,6 +210,53 @@ namespace Khaleej
                 roll += rollV * dt;
             }
             Move(dt);
+        }
+
+        /// How hard the tyres are sliding (0 gripping .. 1 a full slide or a handbrake skid): squeal, smoke, skid marks.
+        public float slipK;
+
+        /// The player's car above walking pace: a two-axle tyre model. Each axle's tyres push back against their slip
+        /// angle (the angle between where the wheels point and where they are going), stiffly at first and never more than
+        /// the road gives (mu x the load on that axle). Those forces swing the car's line and turn its body against its
+        /// yaw inertia, so a turn at speed builds up and settles smoothly instead of snapping. Full steer at speed is
+        /// geared (as power steering and a driver's hands are) to about 0.9 of the grip in a steady turn; ask more and the
+        /// front washes wide. The handbrake locks the rear wheels: they slide on kinetic friction against the way the rear
+        /// axle is moving, so the back steps out and the car slows - a handbrake turn - and grips again when released.
+        /// Works in accelerations (per unit mass); returns the heading change over dt.
+        float Tyres(ref float u, ref float w, ref float r, bool hb, float mu, float wb, bool heavyV, float dt)
+        {
+            const float g = 9.81f;
+            float lf = wb * .46f, lr = wb - lf;
+            float k2 = (s.L * s.L + s.W * s.W) / 12f * .9f;                           // Iz / m
+            float Ff = g * lr / wb, Fr = g * lf / wb;                                  // axle loads per unit mass
+            float Cf = Ff * (heavyV ? 9f : 14f), Cr = Fr * (heavyV ? 10f : 16f);       // cornering stiffness, a little more at the back (stable)
+            float uA = Mathf.Max(u, 1f);
+            float dMax = Mathf.Min(.55f, wb * .9f * mu * g / (uA * uA)) * (hb ? 1.6f : 1f);
+            float delta = steerV * dMax, cd = Mathf.Cos(delta), sd = Mathf.Sin(delta);
+            float muK = mu * .8f;                                                      // sliding rubber grips less than rolling rubber
+            int n = Mathf.Clamp(Mathf.CeilToInt(dt / .006f), 1, 12); float h = dt / n, da = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float uu = Mathf.Max(u, .5f), wf = w + lf * r, wr = w - lr * r;
+                float Fyf = Mathf.Clamp(-Cf * (Mathf.Atan2(wf, uu) - delta), -mu * Ff, mu * Ff);
+                float Fxr = 0, Fyr;
+                if (hb) { float sp = Mathf.Sqrt(uu * uu + wr * wr) + 1e-3f; Fxr = -muK * Fr * uu / sp; Fyr = -muK * Fr * wr / sp; }
+                else Fyr = Mathf.Clamp(-Cr * Mathf.Atan2(wr, uu), -mu * Fr, mu * Fr);
+                float aF = -Fyf * sd + Fxr, aR = Fyf * cd + Fyr, rd = (lf * Fyf * cd - lr * Fyr) / k2;
+                u += (aF + w * r) * h; w += (aR - u * r) * h; r += rd * h;
+                // stability control (every Gulf car has it): once the rear slides past about 5 degrees with the handbrake
+                // off, it pulls the yaw back to what the steering asks for and the slide dies away - a drift you can
+                // catch, not a spin at the first lift of the handbrake
+                float ar = Mathf.Atan2(w - lr * r, Mathf.Max(u, .5f));
+                if (!hb && Mathf.Abs(ar) > .09f && u > 4)
+                {
+                    float rCap = mu * g / Mathf.Max(u, 1f), rss = Mathf.Clamp(u * Mathf.Tan(delta) / wb, -rCap, rCap);
+                    float kk = Mathf.Min(1, h * 3f * Mathf.Min(1, (Mathf.Abs(ar) - .09f) / .12f)); r += (rss - r) * kk; w *= 1 - kk * .5f;
+                }
+                r = Mathf.Clamp(r, -3.5f, 3.5f); da += r * h;
+            }
+            if (u < 0) u = 0;
+            return da;
         }
 
         // last sane state: if a calculation ever produces NaN/infinity the car goes back here instead of vanishing
@@ -522,6 +590,8 @@ namespace Khaleej
             // stuck behind the player for a few seconds: lean on the horn
             if (byPlayer && Speed < 1) { blockT += dt; if (blockT > 3.5f) { blockT = -5; if (Rng.Dist(x, z, GameManager.I.Focus.x, GameManager.I.Focus.y) < 45) AudioFx.Horn(s.heavy == 1); } } else if (!byPlayer) blockT = Mathf.Min(blockT, 0);
             if (playerOnFoot && Block(playerPos.x, playerPos.y)) { cruise = 0; why = "player"; }
+            if (type == "schoolbus" && lane == 0) cruise = SchoolBus.Drive(this, cruise, fx, fz, dt, ref why);
+            else if (SchoolBus.Standing > 0 && cruise > 0 && SchoolBus.Hold(this, fx, fz)) { cruise = 0; why = "school bus"; }
             if (wait > 0) { wait -= dt; cruise = 0; why = "wait"; }
             // high-beam flash and VIP strobe: move over and slow down, or wobble when dazzled (aiMods)
             if (blindT > 0) { blindT -= dt; a += Mathf.Sin(GameManager.I.tSec * 11 + x) * dt * .5f; cruise = 0; }
@@ -532,7 +602,7 @@ namespace Khaleej
 
             Lanes(dt, cars, lead, leadF, want0, d, tailgater);
             // slide towards the chosen lane (about two seconds for a full change), scooters weave
-            float latT = (lane == 1 ? LaneL : LaneR) + (yieldT > 0 ? 1.4f : 0) + (type == "scooter" ? Mathf.Sin(GameManager.I.tSec * .9f + (x % 7)) * 1.2f : 0);
+            float latT = (lane == 1 ? LaneL : LaneR) + (yieldT > 0 ? 1.4f : 0) + (type == "schoolbus" && lane == 0 ? SchoolBus.Kerb(this) : 0) + (type == "scooter" ? Mathf.Sin(GameManager.I.tSec * .9f + (x % 7)) * 1.2f : 0);
             float nl = lat + Mathf.Clamp(latT - lat, -2.2f * dt, 2.2f * dt), dl = nl - lat;
             if (Mathf.Abs(dl) > 1e-4f) { lat = nl; x += -fz * dl * .35f; z += fx * dl * .35f; }       // the rest comes from steering
         }

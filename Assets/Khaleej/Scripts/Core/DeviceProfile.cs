@@ -21,7 +21,7 @@ namespace Khaleej
         public static bool Touch => Kind != DeviceKind.Desktop;
 
         static UniversalRenderPipelineAsset urp;
-        static float origScale = 1f, origShadow = 50f; static int origMsaa = 1;
+        static float origScale = 1f, origShadow = 50f; static int origMsaa = 1; static ColorGradingMode origGrade; static int origLut = 32;
         static float dresAcc; static int dresN; static float dresHold, renderScale = 1f;
 
         public static void Init()
@@ -34,7 +34,7 @@ namespace Khaleej
             if (q < 0) q = Kind == DeviceKind.Desktop ? (int)GfxQuality.High : (Kind == DeviceKind.Phone && SystemInfo.systemMemorySize > 0 && SystemInfo.systemMemorySize < 3000) ? (int)GfxQuality.Low : (int)GfxQuality.Medium;
             Quality = (GfxQuality)Mathf.Clamp(q, 0, 3);
             urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            if (urp != null) { origScale = urp.renderScale; origShadow = urp.shadowDistance; origMsaa = urp.msaaSampleCount; }
+            if (urp != null) { origScale = urp.renderScale; origShadow = urp.shadowDistance; origMsaa = urp.msaaSampleCount; origGrade = urp.colorGradingMode; origLut = urp.colorGradingLutSize; }
             ApplyQuality();
             // PC too: capped at 60 and synced to the screen. Uncapped, the graphics card and processor run flat out every
             // second of play (hundreds of frames a second in light areas), which heats the whole machine and can hang it.
@@ -100,6 +100,10 @@ namespace Khaleej
             urp.shadowDistance = Quality == GfxQuality.Low ? 40f : Quality == GfxQuality.Medium ? 80f : Quality == GfxQuality.High ? 120f : 180f;
             urp.msaaSampleCount = Quality >= GfxQuality.High && !Touch ? 4 : 1;
             urp.shadowCascadeCount = Quality >= GfxQuality.High ? 4 : Quality == GfxQuality.Medium ? 2 : 1;      // sharp shadows near, still shadows far
+            // colour grading in high dynamic range before the ACES tone curve (sun, sky and lamps keep their colour as they
+            // brighten instead of clipping to white), with a finer grading table on High and Ultra
+            urp.colorGradingMode = Quality >= GfxQuality.Medium ? ColorGradingMode.HighDynamicRange : ColorGradingMode.LowDynamicRange;
+            urp.colorGradingLutSize = Quality >= GfxQuality.High ? 64 : 32;
         }
 
         /// Keeps the frame rate smooth by trading render resolution (called once per frame while playing).
@@ -119,7 +123,7 @@ namespace Khaleej
         public static void Restore()
         {
             if (urp == null) return;
-            urp.renderScale = origScale; urp.shadowDistance = origShadow; urp.msaaSampleCount = origMsaa;
+            urp.renderScale = origScale; urp.shadowDistance = origShadow; urp.msaaSampleCount = origMsaa; urp.colorGradingMode = origGrade; urp.colorGradingLutSize = origLut;
         }
     }
 }

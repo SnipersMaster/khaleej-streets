@@ -24,7 +24,7 @@ namespace Khaleej
         // ---------------- cameras ----------------
         class Cam { public float x, z, a; public Transform go; public float cd; }
         readonly List<Cam> cams = new List<Cam>();
-        Transform camRoot; Material poleM, boxM, lensM;
+        Transform camRoot; Material poleM, boxM, lensM; GameObject camModel; bool camTried;
 
         public TrafficLaw()
         {
@@ -41,6 +41,7 @@ namespace Khaleej
                     float cx = (x + .5f) * World.TS, cz = (y + .5f) * World.TS;
                     int side = ew ? (World.IsRoad(x, y + 1) ? -1 : 1) : (World.IsRoad(x + 1, y) ? -1 : 1);
                     cams.Add(new Cam { x = ew ? cx : cx + side * 5.8f, z = ew ? cz + side * 5.8f : cz, a = ew ? 0 : Mathf.PI / 2 });
+                    World.AddCircle(cams[cams.Count - 1].x, cams[cams.Count - 1].z, .2f);          // the column
                 }
         }
 
@@ -65,6 +66,14 @@ namespace Khaleej
                 {
                     var go = new GameObject("speedcam").transform; go.SetParent(camRoot, false);
                     float y = World.ElevAt(c.x, c.z); go.position = Coords.U(c.x, y, c.z); go.rotation = Coords.Heading(c.a);
+                    // the street kit's radar camera (a lens at each end of its head, watching both ways along the road)
+                    if (!camTried) { camTried = true; camModel = Resources.Load<GameObject>("Street/st_speedcam"); if (camModel) foreach (var r in camModel.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) if (m) m.enableInstancing = true; }
+                    if (camModel)
+                    {
+                        var m = Object.Instantiate(camModel, go, false).transform;
+                        foreach (var col in m.GetComponentsInChildren<Collider>(true)) Object.Destroy(col);
+                        c.go = go; continue;
+                    }
                     var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Object.Destroy(pole.GetComponent<Collider>()); pole.transform.SetParent(go, false);
                     pole.transform.localPosition = new Vector3(0, 2.3f, 0); pole.transform.localScale = new Vector3(.2f, 2.3f, .2f); pole.GetComponent<Renderer>().sharedMaterial = poleM;
                     var box = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(box.GetComponent<Collider>()); box.transform.SetParent(go, false);
@@ -130,6 +139,7 @@ namespace Khaleej
                 {
                     if (c.cd > 0 || Mathf.Abs(c.x - car.x) > 14 || Mathf.Abs(c.z - car.z) > 14) continue;
                     c.cd = 20; g.hud.Flash(Color.white); AudioFx.Chime();
+                    Fx.Glow(Coords.U(c.x, World.ElevAt(c.x, c.z) + 4.95f, c.z), new Color(1f, .97f, .92f), 30, 9, .18f, false);      // the camera's flash
                     var F = SpeedFine(kmh - Limit); Offence(F.fine, F.pts, "Speeding at " + kmh + " km/h in a " + Limit + " zone (" + F.what + ")", true);
                     break;
                 }

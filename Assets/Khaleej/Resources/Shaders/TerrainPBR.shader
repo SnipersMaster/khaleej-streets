@@ -3,6 +3,7 @@
 // texture divided by its own average, read from its smallest mip), so it adds grain without changing the colour:
 // sand or grass on the gentle slopes (vertex alpha 0 = sand, 1 = grass), rock on the steep faces, triplanar so the
 // cliffs are not stretched. Detail fades with distance.
+// Tracks (SandTracks, global _KTrack) sink into the dunes, and rain (Weather, _KWet) darkens the sand and wets the rock.
 Shader "Khaleej/TerrainPBR"
 {
     Properties
@@ -26,6 +27,21 @@ Shader "Khaleej/TerrainPBR"
         CBUFFER_START(UnityPerMaterial)
             float4 _Tiles, _Detail; float _Far;
         CBUFFER_END
+        float _KWet; float4 _KTrackRect;
+        TEXTURE2D(_KTrack); SAMPLER(sampler_KTrack);
+        float4 Track(float2 w)
+        {
+            if (_KTrackRect.w < 0.5) return 0;
+            float2 uv = (w - _KTrackRect.xy) * _KTrackRect.z;
+            if (any(uv < 0.002) || any(uv > 0.998)) return 0;
+            float e = 1.0 / 1024.0;
+            float2 c = SAMPLE_TEXTURE2D_LOD(_KTrack, sampler_KTrack, uv, 0).rg;
+            float2 px = SAMPLE_TEXTURE2D_LOD(_KTrack, sampler_KTrack, uv + float2(e, 0), 0).rg, nx = SAMPLE_TEXTURE2D_LOD(_KTrack, sampler_KTrack, uv - float2(e, 0), 0).rg;
+            float2 pz = SAMPLE_TEXTURE2D_LOD(_KTrack, sampler_KTrack, uv + float2(0, e), 0).rg, nz = SAMPLE_TEXTURE2D_LOD(_KTrack, sampler_KTrack, uv - float2(0, e), 0).rg;
+            float hpx = -0.07 * px.x + 0.025 * px.y, hnx = -0.07 * nx.x + 0.025 * nx.y, hpz = -0.07 * pz.x + 0.025 * pz.y, hnz = -0.07 * nz.x + 0.025 * nz.y;
+            float texel = 1.0 / (_KTrackRect.z * 1024.0);
+            return float4(c, (hpx - hnx) / (2 * texel), (hpz - hnz) / (2 * texel));
+        }
         ENDHLSL
 
         Pass
@@ -93,13 +109,23 @@ Shader "Khaleej/TerrainPBR"
                 float3 nx = UnpackNormal(SAMPLE_TEXTURE2D(_RockN, sampler_SandA, i.ws.zy / _Tiles.z)), nz = UnpackNormal(SAMPLE_TEXTURE2D(_RockN, sampler_SandA, i.ws.xy / _Tiles.z));
                 float3 nt = float3(0, nx.y, nx.x) * bw.x + float3(nz.x, nz.y, 0) * bw.z;
                 float3 nW = normalize(n + nt * _Detail.w * steep * near);
+                // tracks in the sand (not in the grass or on the cliffs)
+                float soft = (1 - steep) * (1 - i.col.a);
+                if (soft > 0.05)
+                {
+                    float4 trk = Track(i.ws.xz);
+                    albedo *= 1 - 0.2 * saturate(trk.x) * soft;
+                    nW = normalize(nW - float3(trk.z, 0, trk.w) * soft);
+                }
+                float wet = saturate(_KWet);
+                albedo *= lerp(1.0, lerp(0.6, 0.78, steep), wet);
                 InputData d = (InputData)0;
                 d.positionWS = i.ws; d.normalWS = nW; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.ws);
                 d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.fogCoord = i.fog;
                 d.bakedGI = SampleSH(nW); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs);
                 d.shadowMask = half4(1,1,1,1);
                 SurfaceData s = (SurfaceData)0;
-                s.albedo = albedo; s.metallic = 0; s.specular = 0; s.smoothness = 0.06 + 0.06 * i.col.a; s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0,0,1);
+                s.albedo = albedo; s.metallic = 0; s.specular = 0; s.smoothness = lerp(0.06 + 0.06 * i.col.a, lerp(0.3, 0.55, steep), wet); s.occlusion = 1; s.alpha = 1; s.normalTS = float3(0,0,1);
                 half4 c = UniversalFragmentPBR(d, s);
                 c.rgb = MixFog(c.rgb, i.fog);
                 return c;

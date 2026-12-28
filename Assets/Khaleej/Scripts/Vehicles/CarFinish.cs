@@ -144,6 +144,9 @@ namespace Khaleej
             if (tex != null) { dst.SetTexture("_BaseMap", tex); dst.SetTextureScale("_BaseMap", new Vector2(st.x, st.y)); dst.SetTextureOffset("_BaseMap", new Vector2(st.z, st.w)); }
             dst.SetFloat("_Metallic", metal); dst.SetFloat("_Smoothness", smooth);
             dst.SetFloat("_Dirt", dirt); dst.SetFloat("_Camo", camo); dst.SetFloat("_GroundY", ownGround ? 0 : -99999); dst.SetFloat("_VC", vc ? 1 : 0);
+            // a lacquered finish on the body paint and on glossy painted parts; flakes in metallic paint only
+            dst.SetFloat("_Coat", camo > 0 ? 0 : ownGround ? 1 : smooth > .55f ? .6f : 0);
+            dst.SetFloat("_Flake", camo > 0 || !ownGround ? 0 : Mathf.Clamp01((metal - .3f) * 2.5f));
             dst.renderQueue = 2000;
         }
 

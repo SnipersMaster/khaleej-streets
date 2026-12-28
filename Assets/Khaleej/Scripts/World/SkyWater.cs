@@ -129,6 +129,7 @@ namespace Khaleej
             var cam = Camera.main; float day = dn.DayK, night = dn.NightK; Color hor = RenderSettings.fogColor;
             if (!seaInit) InitSea();
             Sea.Tick(dt);
+            PlanarReflection.Tick(dt, GameManager.I, seaR, grid != null ? grid.GetComponent<Renderer>() : null);     // the world mirrored in the sea
             if (cam) SeaFloor.Tick(cam.transform.position);
             Underwater(cam, day);
             if (sky != null)
@@ -141,6 +142,7 @@ namespace Khaleej
                 sky.SetColor("_Top", top); sky.SetColor("_Hor", hor); sky.SetColor("_Gnd", gnd); sky.SetVector("_SunDir", sunDir);
                 skyTop = top;
                 sky.SetColor("_SunCol", new Color(1, .75f + .22f * day, .5f + .42f * day)); sky.SetFloat("_Night", night);
+                SkyHdri.Apply(sky, dn, dt);                 // the physically based sky over the gradient, and its light
                 if (dome && cam) dome.position = cam.transform.position;
                 if (cam) cam.clearFlags = CameraClearFlags.SolidColor;
             }

@@ -82,6 +82,7 @@ namespace Khaleej
                 bool braking = (GameInput.Held(Btn.Brake) || GameInput.Held(Btn.Handbrake)) && c.FwdSpeed > 9;
                 float k = Mathf.Clamp01((lat - 2.2f) / 5f) * Mathf.Clamp01(sp / 7f);
                 if (braking) k = Mathf.Max(k, GameInput.Held(Btn.Handbrake) ? .8f : .45f);
+                k = Mathf.Max(k, c.slipK * Mathf.Clamp01(sp / 6f));                 // the tyre model's own slide
                 if (c.s.heavy == 1 || (c.type ?? "") == "scooter") k *= .5f;
                 skid = Mathf.Lerp(skid, k, .35f);
             }

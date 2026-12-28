@@ -1,6 +1,7 @@
 ﻿// Aircraft and boats you can take: helicopters on the city helipads, light planes on the desert airstrip, a seaplane
 // on Dubai's water, and boats at the quays and beaches - Gulf types, old and new: the abra water taxi, the motor dhow,
-// the palm-frond shasha of the east coast, jet skis, speedboats, a yacht and the coastguard's patrol boat.
+// the palm-frond shasha of the east coast, the jalibut racing dhow under its lateen sail, jet skis, speedboats, a yacht
+// and the coastguard's patrol boat - and a hot-air balloon for the dawn flights over the dunes.
 // Names are the game's own. Models are Resources/Craft/<model>.glb (built in Blender with their own textures), with
 // nodes "rotor", "tailrotor", "prop" that turn; a simple stand-in is built from parts when a model is missing.
 using System.Collections.Generic;
@@ -8,7 +9,7 @@ using UnityEngine;
 
 namespace Khaleej
 {
-    public enum CraftKind { Heli, Plane, Seaplane, Boat }
+    public enum CraftKind { Heli, Plane, Seaplane, Boat, Balloon }
 
     public class CraftSpec
     {
@@ -46,9 +47,15 @@ namespace Khaleej
             Boat(S("fishboat", "Fishing launch", "قارب صيد", CraftKind.Boat, "Props/p_fishboat", 9, 2.2f, 34, 8f, 2.6f, 1.8f, new Color(.95f, .95f, .93f), new Color(.2f, .45f, .7f)), .45f),
             Boat(S("yacht", "Lulua 60 yacht", "يخت لؤلؤة", CraftKind.Boat, "Flora/fl_yacht", 14, 1.8f, 20, 18f, 5f, 6f, new Color(.98f, .98f, .98f), new Color(.15f, .2f, .3f)), 1.1f),
             Boat(S("patrol", "Coastguard patrol boat", "زورق خفر السواحل", CraftKind.Boat, "Flora/fl_patrolboat", 20, 3.5f, 40, 13f, 3.6f, 4f, new Color(.95f, .95f, .95f), new Color(.1f, .4f, .2f)), .7f),
+            // the racing dhow: speed under sail m/s; its lateen sail stands 17.6 m above the keel
+            Cam(Boat(S("jalibut", "Jalibut racing dhow", "جالبوت سباق", CraftKind.Boat, "cr_jalibut", 7.5f, .9f, 14, 13f, 3.4f, 6f, new Color(.6f, .4f, .24f), new Color(.92f, .9f, .82f)), .55f), 25, 8),
+            // the balloon: drift speed m/s, climb m/s; the stick only turns the basket and nudges it, the wind does the rest
+            Cam(Balloon(S("balloon", "Sahra hot-air balloon", "منطاد الصحراء", CraftKind.Balloon, "cr_balloon", 7, .6f, 9, 19f, 19f, 26.6f, new Color(.85f, .12f, .1f), new Color(.98f, .78f, .1f)), 3.5f), 40, 9),
         };
         static CraftSpec Heli(CraftSpec s, float climb) { s.climb = climb; s.icon = "🚁"; s.draft = 0; return s; }
         static CraftSpec Plane(CraftSpec s, float stall, float vr) { s.stall = stall; s.vr = vr; s.icon = s.kind == CraftKind.Seaplane ? "🛩" : "✈"; s.climb = 12; return s; }
+        static CraftSpec Balloon(CraftSpec s, float climb) { s.climb = climb; s.icon = "🎈"; s.draft = 0; return s; }
+        static CraftSpec Cam(CraftSpec s, float back, float up) { s.camBack = back; s.camUp = up; return s; }
         static CraftSpec Boat(CraftSpec s, float draft) { s.draft = draft; s.icon = s.id == "jetski" ? "🌊" : "⛵"; s.camBack = Mathf.Max(6, s.len * 1.1f + 3); s.camUp = Mathf.Max(2.4f, s.hgt * .8f + 1.6f); return s; }
 
         public static CraftSpec Get(string id) { foreach (var s in All) if (s.id == id) return s; return null; }
@@ -57,6 +64,7 @@ namespace Khaleej
             void St(string id, float x, float y, float z) { var c = Get(id); if (c != null) c.seat = new Vector3(x, y, z); }
             St("saqr", .42f, .92f, 1.45f); St("saqr_police", .42f, .92f, 1.45f); St("hudhud", -.27f, 1.36f, 1.05f); St("fursan", 0, 1.9f, 2.3f); St("bahr", -.38f, 2.5f, 4.7f);
             St("abra", 0, 1.38f, -4.6f); St("shasha", 0, .5f, -1.6f); St("jetski", 0, 1.15f, -.35f); St("speedboat", 0, 2.4f, -1.2f);
+            St("jalibut", 0, 1.6f, -4.75f); St("balloon", 0, .75f, -.1f);                  // the helmsman's bench; the pilot standing in the basket
         }
 
         // ---------------------------------------------------------------- models
@@ -206,7 +214,7 @@ namespace Khaleej
             // game +x like the car drivers (CarDriver), so a holder turns them to the craft's bow; pilots lean back a little
             var t = new GameObject("crew").transform; t.SetParent(v.model, false);
             t.localPosition = s.seat; t.localScale = Vector3.one / Mathf.Max(.01f, v.model.localScale.x);
-            t.localRotation = Quaternion.Euler(s.id == "jetski" ? 4f : s.kind == CraftKind.Boat ? -6f : -10f, 0, 0);
+            t.localRotation = Quaternion.Euler(s.id == "jetski" ? 4f : s.kind == CraftKind.Boat ? -6f : s.kind == CraftKind.Balloon ? 0f : -10f, 0, 0);
             var holder = new GameObject("model").transform; holder.SetParent(t, false);
             holder.localRotation = Quaternion.Euler(0, -Mathf.Atan2(Coords.SX, 0) * Mathf.Rad2Deg, 0);
             var inst = Object.Instantiate(pf, holder, false).transform;

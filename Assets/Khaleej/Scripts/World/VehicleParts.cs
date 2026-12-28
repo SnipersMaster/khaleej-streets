@@ -18,7 +18,7 @@ namespace Khaleej
         public float seconds = 0.7f;
 
         static string Strip(string s) => Regex.Replace(s, @"\.\d+$", "");
-        static bool Openable(string n) => n.StartsWith("door_") || n == "hood" || n == "trunk" || n == "tailgate";
+        static bool Openable(string n) => n.StartsWith("door_") || n == "hood" || n == "trunk" || n == "tailgate" || n == "stoparm";
 
         public static VehicleParts Attach(Transform root, Transform model)
         {

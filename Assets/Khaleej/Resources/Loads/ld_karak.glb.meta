@@ -1,0 +1,38 @@
+fileFormatVersion: 2
+guid: 123b2e4496173b34e80162fb7e69b0e3
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: 715df9372183c47e389bb6e19fbc3b52, type: 3}
+  editorImportSettings:
+    generateSecondaryUVSet: 0
+  importSettings:
+    nodeNameMethod: 1
+    animationMethod: 2
+    generateMipMaps: 1
+    texturesReadable: 0
+    defaultMinFilterMode: 9729
+    defaultMagFilterMode: 9729
+    anisotropicFilterLevel: 1
+  instantiationSettings:
+    mask: -1
+    layer: 0
+    skinUpdateWhenOffscreen: 1
+    lightIntensityFactor: 1
+    sceneObjectCreation: 2
+  assetDependencies:
+  - type: 1
+    originalUri: Assets\Khaleej\Resources\Loads\tex\092a3bd0f223a32d.png
+    assetPath: Assets\Khaleej\Resources\Loads\tex\092a3bd0f223a32d.png
+  - type: 1
+    originalUri: Assets\Khaleej\Resources\Loads\tex\e99d57d7dd688990.jpg
+    assetPath: Assets\Khaleej\Resources\Loads\tex\e99d57d7dd688990.jpg
+  reportItems:
+  - type: 2
+    code: 20
+    messages:
+    - KHR_materials_emissive_strength

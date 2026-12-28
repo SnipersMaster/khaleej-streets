@@ -199,6 +199,7 @@ namespace Khaleej
                     else if (c.coast || Mathf.Abs(c.vx) + Mathf.Abs(c.vz) > .05f) { c.Physics(0, 0, !c.coast, dt); if (c.coast && c.Speed < .5f) c.coast = false; }
                 }
                 traffic.Collide(this);
+                SchoolBus.Tick(dt, traffic.cars, this);        // doors, STOP arms and lamps of the school buses; the law
                 tawseel.Tick(dt);
                 peds.Tick(dt, this);
                 peds.CarHits(traffic.cars, this);
@@ -211,6 +212,9 @@ namespace Khaleej
                 sf.Tick(dt);
                 craft?.Tick(dt); AirCrash.Tick(dt); streets?.Tick(dt);
                 Fx.Tick(dt);
+                SandTracks.Tick(dt, this); VehicleFx.Tick(dt, this); GpuSand.Tick(dt, this);   // tracks in the sand, tyre smoke and roost, blowing sand
+                VolumetricFog.Tick(this);                        // sun shafts in the air
+                AmbientBalloons.Tick(dt, this);                  // hot-air balloons over the dunes at dawn
                 police.Tick(dt, this);
                 PoliceOps.Tick(dt, this); ArmyOps.Tick(dt, this); Weapons.Tick(this); HitArcs.Tick(dt, this); Hide.Tick(dt, this);                       // sirens, roadblocks, helicopter, officers on foot
                 Relief.Tick(dt);                                 // waterfalls, and cars feel mountain and dune slopes
@@ -231,6 +235,7 @@ namespace Khaleej
             foreach (var c in traffic.cars) { c.Sync(frozen ? 0 : dt); c.Lights(night && !c.dead && (c == playerCar || litCars.Contains(c))); }
             LandmarkInterior.Tick();
             Flora.Draw(Focus);
+            FalconGlove.Ensure(this); FalconCamp.Tick(this, frozen ? 0 : dt); DesertTufts.Draw(this);   // the falconry camp; tufts on the sand
             LandmarkFloors.Tick(this, Time.deltaTime);
             signals?.Tick();
             roadSigns?.Tick();
@@ -711,6 +716,6 @@ namespace Khaleej
 
         void OnApplicationPause(bool p) { if (p && player != null) Save(false); }
         void OnApplicationQuit() { if (player != null) Save(false); DeviceProfile.Restore(); }
-        void OnDestroy() { DeviceProfile.Restore(); }
+        void OnDestroy() { DeviceProfile.Restore(); GpuSand.Release(); PlanarReflection.Release(); AmbientBalloons.Clear(); }
     }
 }

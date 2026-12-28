@@ -79,6 +79,9 @@ namespace Khaleej
             // carriageway, so the hunt could never be finished. Nudge each to the nearest open, off-road spot.
             if (D.chop != null && D.chop.parts != null) foreach (var pt in D.chop.parts) Reachable(pt);
             if (D.acts != null) acts.AddRange(D.acts);
+            // the falconry camp stands just south of the falconry marker; the marker moves to the falconer at its front
+            var fa = acts.Find(q => q.k == "falcon");
+            if (fa != null) { FalconCamp.Place(fa.x, fa.z); var fs = FalconCamp.FalconerSpot; fa.x = fs.x; fa.z = fs.y; }
             // desert shooting range in the sand south-west of Dubai
             if (!acts.Exists(q => q.k == "range")) acts.Add(new ActPoint { k = "range", x = 4885, z = 1785, n = "Desert shooting range", ar = "ميدان الرماية", col = 0xc0392b });
             var rp = acts.Find(q => q.k == "range"); ShootingRange.Scenery(rp.x, rp.z);
@@ -734,6 +737,11 @@ namespace Khaleej
         {
             if (falconT == null)
             {
+                // the saker (feather groom, rig, ray-traced eyes); the old rigid falcon if it is missing
+                var rig = FalconRig.Make(); if (rig != null) { falconT = rig.transform; falconWings = null; }
+            }
+            if (falconT == null)
+            {
                 var pf = Resources.Load<GameObject>("Acts/falcon"); if (pf == null) return;
                 falconT = UnityEngine.Object.Instantiate(pf).transform; var w = new List<Transform>();
                 foreach (var tr in falconT.GetComponentsInChildren<Transform>()) if (tr.childCount == 1 && tr.GetComponent<MeshFilter>() == null && tr != falconT && tr.GetChild(0).GetComponent<MeshFilter>() != null) w.Add(tr);
@@ -757,14 +765,18 @@ namespace Khaleej
             {
                 // you fly the falcon yourself
                 flight = new FalconFlight(); var d3 = Coords.Dir(G.player.a);
-                flight.Begin(falconT, falconWings, Coords.U(p.x, World.ElevAt(p.x, p.y), p.y), Mathf.Atan2(d3.x, d3.z) * Mathf.Rad2Deg, mode, pts);
+                var start = Coords.U(p.x, World.ElevAt(p.x, p.y), p.y);
+                if (FalconGlove.Showing) start = FalconGlove.BirdPos - Vector3.up * 1.6f;        // it leaves from your fist
+                flight.Begin(falconT, falconWings, start, Mathf.Atan2(d3.x, d3.z) * Mathf.Rad2Deg, mode, pts);
                 var fl = flight; act = new Act { k = "flight", t = 150, cleanup = () => { fl.Stop(); G.rig.camYaw = G.player.a; } };
                 return;
             }
         }
+        /// Bench: start a falcon hunt here (as if chosen at the falconer).
+        public void BenchFalcon(string mode) { if (Busy) return; FalconStart(mode == "stash" ? "stash" : "drones"); }
         void FalconTick(float dt)
         {
-            if (falconT == null || !falconT.gameObject.activeSelf || act == null || act.fal == null) return;
+            if (falconT == null || !falconT.gameObject.activeSelf || act == null || act.fal == null || falconWings == null) return;
             var F = act.fal; var p = G.Focus; float tx, ty, tz, sp = 22;
             if (act.k == "stash")
             {

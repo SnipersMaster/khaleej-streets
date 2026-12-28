@@ -142,6 +142,12 @@ namespace Khaleej
                         body = U(body, U(Seg(p, new Vector2(-17, 17), new Vector2(17, -7), 1.1f), Seg(p, new Vector2(-17, -7), new Vector2(17, 17), 1.1f)));
                         glass = Circle(p, new Vector2(0, 8), 3.6f);
                     }
+                    else if (kind == "balloon")
+                    {
+                        // seen from above: the round envelope with its gores, the basket just showing at the front
+                        body = U(Circle(p, new Vector2(0, -1), 15), Box(p, new Vector2(0, 17), new Vector2(3, 2.4f), .8f));
+                        float ang = Mathf.Atan2(p.y + 1, p.x); glass = Mathf.Sin(ang * 4) > .55f && (p - new Vector2(0, -1)).magnitude > 4 ? -1 : 1;
+                    }
                     else
                     {
                         body = U(Box(p, new Vector2(0, -4), new Vector2(7.5f, 13), 4), Tri(p, new Vector2(0, 21), new Vector2(-7.5f, 6), new Vector2(7.5f, 6)));

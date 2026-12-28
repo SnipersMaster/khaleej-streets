@@ -88,6 +88,7 @@ namespace Khaleej
             float plane = Mathf.Clamp01((Mathf.Abs(V) - s.vmax * .3f) / (s.vmax * .4f));
             float pT = Mathf.Atan2(yb - ys, s.len * .8f) * Mathf.Rad2Deg + (s.vmax > 12 ? plane * 6 - (plane > .9f ? 1.5f : 0) : Mathf.Clamp01(Mathf.Abs(V) / s.vmax) * 2.5f);
             float rT = Mathf.Clamp(-rate * V * (s.id == "jetski" ? 3.2f : 1.4f), -22, 22) * Coords.SteerSign;
+            if (s.id == "jalibut") rT += 9f * Mathf.Clamp01(Mathf.Abs(V) / s.vmax) + Mathf.Sin(t * .9f) * 1.2f;   // the wind in the lateen sail heels her to leeward
             pitch += (pT - pitch) * Mathf.Min(1, dt * 3); roll += (rT - roll) * Mathf.Min(1, dt * 2.5f);
             bob = Mathf.Sin(t * 1.7f + x * .1f) * .04f;
             float lift = plane * (s.vmax > 12 ? .25f : 0);

@@ -1,6 +1,7 @@
 ﻿// Loads on the beds of traffic pickups, Gulf style: a racing camel standing in a tall cage (long-bed pickups only),
 // sheep on the way to the souq, LPG cylinders and 19-litre water bottles on their delivery rounds, alfalfa bales for
-// the farm. Town pickups mostly deliver, the ones out in the desert mostly carry livestock and fodder; the same car
+// the farm, or a karak tea kiosk on the bed with its serving flap up on the kerb side (karak on wheels). Town pickups
+// mostly deliver, the ones out in the desert mostly carry livestock and fodder; the same car
 // always carries the same load. Cages, racks and bales are the street kit's models (Resources/Loads/ld_*, built for
 // a 1.5 x 1.6 m bed and fitted to each pickup's bed from Data/shapes); the animals are the realistic ones the grazers
 // use (Animals/camel, Animals/sheep), playing their idle clip.
@@ -24,8 +25,8 @@ namespace Khaleej
             var S = CarFit.ShapeOf(c.type, false); if (S == null || S.hasBed != 1 || S.bed == null) return;
             var B = S.bed; float len = B.x1 - B.x0, wid = B.hw * 2; if (len < .8f || wid < .8f) return;
             int h = Mathf.Abs(Mathf.FloorToInt(c.id * 7919f)) % 100; bool city = World.CityAt(c.x, c.z) >= 0, longBed = len > 1.8f;
-            string k = city ? (h < 12 ? "gas" : h < 24 ? "water" : h < 30 ? "hay" : h < 35 ? "sheep" : h < 39 && longBed ? "camel" : null)
-                            : (h < 16 && longBed ? "camel" : h < 28 ? "sheep" : h < 40 ? "hay" : h < 46 ? "water" : h < 50 ? "gas" : null);
+            string k = city ? (h < 12 ? "gas" : h < 24 ? "water" : h < 30 ? "hay" : h < 35 ? "sheep" : h < 39 && longBed ? "camel" : h >= 39 && h < 45 ? "karak" : null)
+                            : (h < 16 && longBed ? "camel" : h < 28 ? "sheep" : h < 40 ? "hay" : h < 46 ? "water" : h < 50 ? "gas" : h < 53 ? "karak" : null);
             if (Force != null) k = Force;
             if (k == null) return;
             var pf = Load("Loads/ld_" + (k == "camel" ? "camelcage" : k == "sheep" ? "sheepcage" : k)); if (pf == null) return;

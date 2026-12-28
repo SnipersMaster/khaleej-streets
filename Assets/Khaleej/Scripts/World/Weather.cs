@@ -77,6 +77,22 @@ namespace Khaleej
             if (g.day.sun != null) g.day.sun.intensity *= Mathf.Lerp(1, sunK, k);
             var cam = Camera.main; if (cam != null) cam.backgroundColor = RenderSettings.fogColor;
             Particles(g, k);
+            Wetness(dt, k);
+        }
+
+        /// How wet the ground is (builds up over a minute of rain, dries over a few minutes after) and how hard it rains
+        /// now: the ground, dune and road shaders darken, gloss up, fill their puddles and ring them with raindrops.
+        public static float Wet { get; private set; }
+        /// Bench: set the ground wetness and the rain now (both 0..1); the weather carries on from there.
+        public static void SetWet(float w, float r) { Wet = Mathf.Clamp01(w); rainNow = Mathf.Clamp01(r); }
+        static float rainNow; static bool ripSet;
+        static void Wetness(float dt, float k)
+        {
+            float rainK = cur == Kind.Rain ? k : cur == Kind.Khareef ? .45f * k : 0;
+            Wet = rainK > .05f ? Mathf.MoveTowards(Wet, Mathf.Max(Wet, rainK), dt / 45f) : Mathf.MoveTowards(Wet, 0, dt / 200f);
+            rainNow = Mathf.MoveTowards(rainNow, rainK, dt / 4f);
+            if (!ripSet) { ripSet = true; var rip = Resources.Load<Texture2D>("World/pbr/ripple"); if (rip != null) Shader.SetGlobalTexture("_KRipple", rip); }
+            Shader.SetGlobalFloat("_KWet", Wet); Shader.SetGlobalFloat("_KRain", rainNow);
         }
 
         static void Announce(GameManager g)

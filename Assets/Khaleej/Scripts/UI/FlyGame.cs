@@ -5,6 +5,9 @@
 // throttle, and pull back once past rotate speed. Land gently: slow, wings level, nose a little up.
 // Hit a building, a tower or the ground too hard and it is a crash: fireball, fire and smoke, wreckage, the hospital.
 // The waypoint is a straight-line pin while you fly (no road routes in the air), with a light beam over it.
+// Hot-air balloon: Up (Shift / Space) fires the burner and heats the envelope, Down (F) opens the vent; it climbs and
+// sinks slowly, the wind carries it (stronger higher up) and the stick only turns the basket and nudges it along.
+// Land it softly on open ground; the sea or a hard bump ends the flight.
 using UnityEngine;
 
 namespace Khaleej
@@ -30,13 +33,15 @@ namespace Khaleej
         Vector3 pos, vel; float yaw, pitch, roll, V, gamma, throttle, yawRate, rotorA, rotorK, t, msgT, crashT, stallWarn, lastHit;
         bool airborne, crashed, onWater, cockpit, parked; string msg, crashWhat; Vector3 crashAt;
         Transform beacon, crew; float hornT; bool doorsShut;
+        float heat = .3f, roarT; Transform flameT; Vector3 flame0;          // the balloon: envelope heat (.5 holds level), the burner flame
         public static bool BenchAuto; public static float BenchAlt = 120, BenchAimDist = 160;
         public bool Crashed => crashed;
 
         public override bool OwnCamera => true; public override bool HidePlayer => true;
         bool Heli => s.kind == CraftKind.Heli;
-        public override string ActLabel => Heli ? "Down" : "Throttle −";
-        public override string BrakeLabel => Heli ? "Up" : "Throttle +";
+        bool Balloon => s.kind == CraftKind.Balloon;
+        public override string ActLabel => Balloon ? "Vent" : Heli ? "Down" : "Throttle −";
+        public override string BrakeLabel => Balloon ? "Burner" : Heli ? "Up" : "Throttle +";
         public override string LeaveLabel => airborne ? "Land first" : "Get out";
         public override string ActKey => "F";
         public override Vector2? FocusPos => Coords.G(crashed ? crashAt : pos);
@@ -49,8 +54,8 @@ namespace Khaleej
         public float VSpeed => vel.y;
         public float Pitch => Heli ? -pitch : pitch;
         public float Roll => roll;
-        public float AirSpeed => Heli ? new Vector2(vel.x, vel.z).magnitude : V;
-        public string Kind => Heli ? "heli" : "plane";
+        public float AirSpeed => Heli || Balloon ? new Vector2(vel.x, vel.z).magnitude : V;
+        public string Kind => Balloon ? "balloon" : Heli ? "heli" : "plane";
 
         public FlyGame(CraftSpots sp, CraftSpots.Spot p)
         {
@@ -64,10 +69,11 @@ namespace Khaleej
             var f = Coords.Dir(p.a); yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
             if (s.kind != CraftKind.Heli) throttle = 0;
             crew = Crafts.Crew(v, s);
+            if (Balloon) { flameT = VehicleFactory.FindDeep(v.root, "flame"); if (flameT) flame0 = flameT.localScale; }
             G.rig.camYaw = Mathf.Atan2(f.z, f.x);
             string keys = DeviceProfile.Touch
-                ? (Heli ? "Up / Down: climb and descend · stick: fly and turn" : "Throttle + / −: power · stick: pitch and bank")
-                : (Heli ? "Shift/Space climb · F descend · W/S fly · A/D turn" : "Shift/Space more power · F less · W/S nose down/up · A/D bank");
+                ? (Balloon ? "Burner: heat and climb · Vent: sink · stick: turn the basket · the wind carries you" : Heli ? "Up / Down: climb and descend · stick: fly and turn" : "Throttle + / −: power · stick: pitch and bank")
+                : (Balloon ? "Shift/Space burner (climb) · F vent (sink) · A/D turn · W/S nudge · the wind carries you" : Heli ? "Shift/Space climb · F descend · W/S fly · A/D turn" : "Shift/Space more power · F less · W/S nose down/up · A/D bank");
             G.BigMsg(s.icon + " " + s.name, keys + " · V: cockpit view · land, then " + (DeviceProfile.Touch ? "Get out" : "E") + " to get out", 2.4f);
             AudioFx.heli = 0;
             WeaponWheel.Tick(G, false, null, 0, null, null, 0);      // the carousel stays put while you fly (Combat is not ticking)
@@ -89,8 +95,8 @@ namespace Khaleej
                 if (crashed) return "<b>" + s.icon + " " + s.name + "</b> · <color=#ff6b5a>CRASHED</color>" + (crashWhat != null ? " · " + crashWhat : "");
                 var g = Coords.G(pos); int kmh = Mathf.RoundToInt(AirSpeed * 3.6f);
                 string l1 = "<b>" + s.icon + " " + s.name + "</b> · " + kmh + " km/h · alt " + Mathf.RoundToInt(Alt) + " m · " + (vel.y >= 0 ? "↑ " : "↓ ") + Mathf.Abs(vel.y).ToString("0.0") + " m/s" +
-                            (Heli ? "" : " · throttle " + Mathf.RoundToInt(throttle * 100) + "%");
-                string l2 = !airborne ? (Heli ? "On the ground · hold " + (DeviceProfile.Touch ? "Up" : "Shift/Space") + " to lift off" : V < s.vr ? (throttle < .9f ? "Full throttle to take off" : "Rotate at " + Mathf.RoundToInt(s.vr * 3.6f) + " km/h · then pull back") : "Pull back to lift off")
+                            (Balloon ? " · envelope " + Mathf.RoundToInt(60 + heat * 60) + "°C" + (GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Held(Btn.Handbrake) ? " · <color=#ffb347>burner</color>" : GameInput.Held(Btn.Action) ? " · vent open" : "") : Heli ? "" : " · throttle " + Mathf.RoundToInt(throttle * 100) + "%");
+                string l2 = !airborne ? (Balloon ? (heat < .55f ? "On the ground · hold " + (DeviceProfile.Touch ? "Burner" : "Shift/Space") + " to heat the envelope and lift off" : "Lifting off") : Heli ? "On the ground · hold " + (DeviceProfile.Touch ? "Up" : "Shift/Space") + " to lift off" : V < s.vr ? (throttle < .9f ? "Full throttle to take off" : "Rotate at " + Mathf.RoundToInt(s.vr * 3.6f) + " km/h · then pull back") : "Pull back to lift off")
                             : stallWarn > 0 ? "<color=#ff5a3c>STALL · lower the nose, more power</color>" : Agl < 40 && vel.y < -4 ? "<color=#ffb347>Pull up</color>" : "";
                 var tg = G.nav.Target(G);
                 if (tg.HasValue)
@@ -109,7 +115,12 @@ namespace Khaleej
             var tg = G.nav.Target(G); var f = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
             float want = Floor(pos) + BenchAlt, err = 0;
             if (tg.HasValue) { var d = Coords.U(tg.Value, 0) - pos; err = Mathf.DeltaAngle(yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg); }
-            if (Heli)
+            if (Balloon)
+            {
+                mv = new Vector2(Mathf.Clamp(err / 30, -1, 1), tg.HasValue ? 1 : 0);
+                up = pos.y < want - 2 + (vel.y > 1.5f ? 30 : 0) && vel.y < 2.5f; down = pos.y > want + 8 && vel.y > -1.5f;
+            }
+            else if (Heli)
             {
                 mv = new Vector2(Mathf.Clamp(err / 30, -1, 1), tg.HasValue ? Mathf.Clamp((40 - Vector3.Dot(new Vector3(vel.x, 0, vel.z), f)) * .1f, -1, 1) : 0);
                 up = pos.y < want - 3; down = pos.y > want + 4;
@@ -132,7 +143,7 @@ namespace Khaleej
             var start = at - dirG * BenchAimDist; pos = Coords.U(start, h);
             var f = Coords.U(dirG.x, 0, dirG.y).normalized; yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
             airborne = true; pitch = 0; roll = 0; gamma = 0; yawRate = 0;
-            if (Heli) vel = f * 40; else { V = Mathf.Max(s.stall * 1.6f, 45); throttle = .8f; vel = f * V; }
+            if (Balloon) { vel = f * 4; heat = .5f; } else if (Heli) vel = f * 40; else { V = Mathf.Max(s.stall * 1.6f, 45); throttle = .8f; vel = f * V; }
         }
 
         public override void Tick(float dt)
@@ -148,10 +159,10 @@ namespace Khaleej
             var mv = GameInput.Move;
             bool up = GameInput.Held(Btn.Sprint) || GameInput.Held(Btn.Brake) || GameInput.Held(Btn.Handbrake), down = GameInput.Held(Btn.Action);
             if (BenchAuto) Auto(ref mv, ref up, ref down);
-            if (Heli) HeliTick(dt, mv, up, down); else PlaneTick(dt, mv, up, down);
+            if (Balloon) BalloonTick(dt, mv, up, down); else if (Heli) HeliTick(dt, mv, up, down); else PlaneTick(dt, mv, up, down);
             if (crashed) return;
             // rotors and the propeller
-            float spin = Heli ? (airborne || up ? 1 : Mathf.Max(.25f, rotorK)) : Mathf.Max(.15f, throttle);
+            float spin = Balloon ? 0 : Heli ? (airborne || up ? 1 : Mathf.Max(.25f, rotorK)) : Mathf.Max(.15f, throttle);
             rotorK += (spin - rotorK) * Mathf.Min(1, dt * 1.5f); rotorA += dt * 1500 * rotorK;
             if (v.rotor) v.rotor.localRotation = Quaternion.Euler(0, rotorA, 0);
             if (v.tail) v.tail.localRotation = Quaternion.Euler(rotorA * 1.7f, 0, 0);
@@ -196,6 +207,48 @@ namespace Khaleej
             float pitchT = !airborne && !up ? 0 : mv.y * 12 + fwdV / s.vmax * 7 - (Mathf.Abs(mv.y) < .1f ? Mathf.Clamp01(fwdV / 25) * 5 : 0);
             float rollT = !airborne && !up ? 0 : Mathf.Clamp(yawRate * Mathf.Max(4, Mathf.Abs(fwdV)) * .012f, -25, 25);
             pitch += (pitchT - pitch) * (1 - Mathf.Exp(-dt * 2.5f)); roll += (rollT - roll) * (1 - Mathf.Exp(-dt * 2.5f));
+        }
+
+        /// The balloon: the burner heats the envelope and the air cools it, the vent spills hot air; the climb follows the
+        /// heat slowly. The wind carries it (stronger higher up); the stick turns the basket and nudges it a little.
+        void BalloonTick(float dt, Vector2 mv, bool up, bool down)
+        {
+            heat = Mathf.Clamp01(heat + ((up ? .15f : 0) - (down ? .2f : 0) - .016f) * dt);
+            float settle = (heat - .5f) * 9f;
+            if (!airborne && settle < .35f) settle = 0;                          // it sits on the ground until the envelope is hot
+            vel.y += (settle - vel.y) * (1 - Mathf.Exp(-dt * .5f));
+            yawRate += ((airborne ? mv.x * s.turn : 0) - yawRate) * (1 - Mathf.Exp(-dt * 1.4f)); yaw += yawRate * dt;
+            var f = Quaternion.Euler(0, yaw, 0) * Vector3.forward; var hv = new Vector3(vel.x, 0, vel.z);
+            var wind = new Vector3(Fx.Wind.x, 0, Fx.Wind.z); if (wind.sqrMagnitude < .25f) wind = wind.normalized * .5f;
+            float wk = Mathf.Lerp(2.2f, 5.5f, Mathf.Clamp01(Agl / 400f)) / Mathf.Max(.5f, wind.magnitude);
+            var want = airborne ? wind * wk + f * mv.y * 2.2f : Vector3.zero;
+            if (want.magnitude > s.vmax) want = want.normalized * s.vmax;
+            hv += (want - hv) * (1 - Mathf.Exp(-dt * .3f));
+            if (!airborne) hv = Vector3.zero;
+            vel = new Vector3(hv.x, vel.y, hv.z);
+            pos += vel * dt; if (pos.y > World.SEAY + 1500) { pos.y = World.SEAY + 1500; vel.y = Mathf.Min(0, vel.y); heat = Mathf.Min(heat, .5f); }
+            if (Obstacles(dt)) return;
+            float floor = Floor(pos);
+            if (pos.y > floor + 1.0f) airborne = true;
+            if (pos.y <= floor)
+            {
+                float impact = -vel.y, side = hv.magnitude; pos.y = floor;
+                var g = Coords.G(pos); bool sea = World.TAt(g.x, g.y) == World.SEA && World.ElevAt(g.x, g.y) <= .3f;
+                if (airborne && sea) { Crash(pos, "came down in the sea", true); return; }
+                if (airborne && (impact > 5f || side > 9)) { Crash(pos, impact > 5f ? "came down too hard" : "was dragged along the ground", false); return; }
+                if (airborne) { G.Shake(impact > 2.5f ? .45f : .12f); Msg(impact < 1.2f ? "Soft landing · a perfect touchdown" : impact < 2.5f ? "Landed" : "Bumpy landing"); }
+                airborne = false; vel = Vector3.zero;
+            }
+            // a gentle sway under the envelope
+            pitch = Mathf.Sin(t * .6f) * .8f; roll = Mathf.Sin(t * .47f + 1) * 1.1f + yawRate * .04f;
+            // the burner: a roaring flame (and its light on the envelope) while it fires, the pilot light otherwise
+            if (flameT)
+            {
+                float k = up ? 1f + .25f * Mathf.PerlinNoise(t * 9, 1.3f) : .14f;
+                flameT.localScale = flame0 * k;
+                if (up) Fx.Glow(flameT.position + Vector3.up * .6f, new Color(1f, .62f, .25f), 26, 3.2f * k);
+            }
+            if (up) { roarT -= dt; if (roarT <= 0) { roarT = .22f; AudioFx.Note(4, 160, 90, .3f, .16f); } }
         }
 
         void PlaneTick(float dt, Vector2 mv, bool up, bool down)
@@ -268,15 +321,17 @@ namespace Khaleej
         {
             if (!airborne && AirSpeed < 3) return false;
             var q = Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(Heli ? pitch : -pitch, 0, -roll);
-            float hl = s.len * .5f, hw = Heli ? 5.2f : s.wid * .5f, mid = s.hgt * .5f;
-            Vector3[] pts = { new Vector3(0, mid, hl), new Vector3(hw, mid, Heli ? 0 : hl * .1f), new Vector3(-hw, mid, Heli ? 0 : hl * .1f), new Vector3(0, mid, -hl), new Vector3(0, mid, 0) };
+            float hl = s.len * .5f, hw = Heli ? 5.2f : s.wid * .5f, mid = Balloon ? 17.5f : s.hgt * .5f;
+            Vector3[] pts = Balloon
+                ? new[] { new Vector3(0, mid, hl * .95f), new Vector3(hw * .95f, mid, 0), new Vector3(-hw * .95f, mid, 0), new Vector3(0, mid, -hl * .95f), new Vector3(0, 26, 0), new Vector3(0, .6f, 0) }
+                : new[] { new Vector3(0, mid, hl), new Vector3(hw, mid, Heli ? 0 : hl * .1f), new Vector3(-hw, mid, Heli ? 0 : hl * .1f), new Vector3(0, mid, -hl), new Vector3(0, mid, 0) };
             foreach (var lp in pts)
             {
                 var u = pos + q * lp;
                 if (Skyline.Solid(u, out float top, out string what))
                 {
                     // a gentle touch on a flat roof (helicopters can land on them)
-                    if (Heli && what == "building" && -vel.y < 4 && new Vector2(vel.x, vel.z).magnitude < 5 && pos.y > top - 1.2f) { pos.y = top; vel = Vector3.zero; airborne = false; Msg("Landed on the roof"); return false; }
+                    if ((Heli || Balloon) && what == "building" && -vel.y < 4 && new Vector2(vel.x, vel.z).magnitude < 5 && pos.y > top - 1.2f) { pos.y = top; vel = Vector3.zero; airborne = false; Msg("Landed on the roof"); return false; }
                     Crash(u, what == "building" ? "flew into a building" : "flew into " + what, false); return true;
                 }
             }
@@ -334,19 +389,19 @@ namespace Khaleej
             if (cockpit)
             {
                 var eye = pos + q * (s.seat != Vector3.zero ? s.seat + new Vector3(0, .7f, .06f) : new Vector3(Heli ? .45f : 0, s.hgt * (Heli ? .62f : .55f), Heli ? 1.45f : s.len * .12f));
-                cam.transform.SetPositionAndRotation(eye, q * Quaternion.Euler(Heli ? 8 : 4, 0, 0));
+                cam.transform.SetPositionAndRotation(eye, q * Quaternion.Euler(Balloon ? 16 : Heli ? 8 : 4, 0, 0));
                 cam.fieldOfView += (70 - cam.fieldOfView) * Mathf.Min(1, dt * 3);
                 return;
             }
             var f = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
             float spd = AirSpeed, back = s.camBack + spd * .06f, up = s.camUp + (airborne ? 1.5f : 0);
             // the plane camera follows the flight path a little, so climbs and dives read
-            var look = Heli ? f : Vector3.Slerp(f, vel.sqrMagnitude > 4 ? vel.normalized : f, .35f);
+            var look = Heli || Balloon ? f : Vector3.Slerp(f, vel.sqrMagnitude > 4 ? vel.normalized : f, .35f);
             var want = pos + Vector3.up * up - look * back;
             float gy2 = Floor(want) + 1.2f; if (want.y < gy2) want.y = gy2;
             want = ClearCam(pos + Vector3.up * (s.hgt * .6f), want);
             cam.transform.position = Vector3.Lerp(cam.transform.position, want, 1 - Mathf.Exp(-dt * 5));
-            var tgt = pos + Vector3.up * (s.hgt * .6f) + look * 6;
+            var tgt = pos + Vector3.up * (Balloon ? 9f : s.hgt * .6f) + look * 6;
             var rot = Quaternion.LookRotation(tgt - cam.transform.position) * Quaternion.Euler(0, 0, Heli ? 0 : -roll * .25f);
             cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, rot, 1 - Mathf.Exp(-dt * 6));
             cam.fieldOfView += (Mathf.Lerp(60, 72, Mathf.Clamp01(spd / 90)) - cam.fieldOfView) * Mathf.Min(1, dt * 2);
@@ -400,8 +455,8 @@ namespace Khaleej
             spot.x = g.x; spot.z = g.y; spot.a = Mathf.Atan2(fg.y, fg.x); spot.y = pos.y; spots.Return(spot, false); spots.Place(spot);
             // step out on the left, clear of the skids or the wing root
             var side = Coords.G(Quaternion.Euler(0, yaw, 0) * Vector3.left);
-            float off = Heli ? 2.2f : s.kind == CraftKind.Seaplane ? 2.6f : 1.8f;
-            float px = g.x + side.x * off - fg.x * (Heli ? 0 : 1.5f), pz = g.y + side.y * off - fg.y * (Heli ? 0 : 1.5f);
+            float off = Heli ? 2.2f : Balloon ? 1.7f : s.kind == CraftKind.Seaplane ? 2.6f : 1.8f;
+            float px = g.x + side.x * off - fg.x * (Heli || Balloon ? 0 : 1.5f), pz = g.y + side.y * off - fg.y * (Heli || Balloon ? 0 : 1.5f);
             G.player.x = px; G.player.z = pz; G.player.a = spot.a;
             if (onWater) G.player.ey = WaterY(px, pz);      // into the water beside the floats: you swim
         }

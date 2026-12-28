@@ -559,14 +559,30 @@ namespace Khaleej
             if (src.HasProperty("baseColorFactor")) m.SetColor("_BaseColor", src.GetColor("baseColorFactor"));
             buildings[src] = m; return m;
         }
+        static Shader leafSh; static bool leafTried;
         public static Material Foliage(Material m)
         {
             if (m == null || !m.IsKeywordEnabled("_ALPHATEST_ON")) return m;
             if (foliage.TryGetValue(m, out var f) && f) return f;
-            f = new Material(m) { name = m.name + " (foliage)" };
-            if (f.HasProperty("alphaCutoff")) f.SetFloat("alphaCutoff", .12f);
-            if (f.HasProperty("_Cutoff")) f.SetFloat("_Cutoff", .12f);
-            if (f.HasProperty("_AlphaClipThreshold")) f.SetFloat("_AlphaClipThreshold", .12f);
+            // leaves and fronds: Shaders/Leaf (lit both sides, the sun shining through from behind); other cut-outs as they were
+            if (!leafTried) { leafTried = true; leafSh = Resources.Load<Shader>("Shaders/Leaf"); if (leafSh != null && !leafSh.isSupported) leafSh = null; }
+            string ln = m.name.ToLowerInvariant();
+            bool leafy = ln.Contains("leaf") || ln.Contains("leaves") || ln.Contains("frond") || ln.Contains("palm") || ln.Contains("foliage") || ln.Contains("tree") || ln.Contains("bush") || ln.Contains("plant") || ln.Contains("hedge") || ln.Contains("grass") || ln.Contains("flower") || ln.Contains("ghaf") || ln.Contains("neem") || ln.Contains("canopy") || ln.StartsWith("fan_");
+            Texture t = null; foreach (var pn in new[] { "baseColorTexture", "_BaseMap", "_MainTex" }) if (m.HasProperty(pn) && m.GetTexture(pn) != null) { t = m.GetTexture(pn); break; }
+            if (leafSh != null && leafy && t != null && DeviceProfile.Quality >= GfxQuality.Medium)
+            {
+                f = new Material(leafSh) { name = m.name + " (leaf)" };
+                f.SetTexture("_BaseMap", t);
+                f.SetColor("_BaseColor", m.HasProperty("baseColorFactor") ? m.GetColor("baseColorFactor") : m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.white);
+                f.SetFloat("_Cutoff", .12f);
+            }
+            else
+            {
+                f = new Material(m) { name = m.name + " (foliage)" };
+                if (f.HasProperty("alphaCutoff")) f.SetFloat("alphaCutoff", .12f);
+                if (f.HasProperty("_Cutoff")) f.SetFloat("_Cutoff", .12f);
+                if (f.HasProperty("_AlphaClipThreshold")) f.SetFloat("_AlphaClipThreshold", .12f);
+            }
             foliage[m] = f; return f;
         }
         public static void FoliageFix(Transform root)
@@ -754,6 +770,8 @@ namespace Khaleej
                     L("_SandA", "pbr_sand_a"); L("_SandN", "pbr_sand_n"); L("_PaveA", "pbr_pave_a"); L("_PaveN", "pbr_pave_n");
                     L("_AsphA", "pbr_asph_a"); L("_AsphN", "pbr_asph_n"); L("_BeachA", "pbr_beach_a"); L("_BeachN", "pbr_beach_n");
                     L("_MudA", "pbr_mud_a"); L("_MudN", "pbr_mud_n"); L("_RockA", "pbr_rock_a"); L("_RockN", "pbr_rock_n");
+                    // mask maps (smoothness variation, height for the parallax, occlusion), worked out from the normal maps
+                    L("_SandM", "pbr_sand_m"); L("_PaveM", "pbr_pave_m"); L("_AsphM", "pbr_asph_m"); L("_BeachM", "pbr_beach_m"); L("_MudM", "pbr_mud_m"); L("_RockM", "pbr_rock_m");
                     pbrBase.SetVector("_MeanSand", new Vector4(.1517f, .1174f, .0754f)); pbrBase.SetVector("_MeanPave", new Vector4(.1126f, .0962f, .0779f));
                     pbrBase.SetVector("_MeanAsph", new Vector4(.3071f, .2699f, .2235f)); pbrBase.SetVector("_MeanBeach", new Vector4(.3488f, .2189f, .114f));
                     pbrBase.SetVector("_MeanMud", new Vector4(.6425f, .4111f, .2292f)); pbrBase.SetVector("_MeanRock", new Vector4(.3056f, .2276f, .1521f));

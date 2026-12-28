@@ -4,6 +4,9 @@
 // The band is measured from _GroundY when the car sets it (its paint), else from the bottom of the part itself.
 // _Camo paints army vehicles in a desert (1) or woodland (2) camouflage laid out on the vehicle itself, in matte paint.
 // No texture coordinates are needed: everything is worked out from the part's own position.
+// The paint is two layers, as on a real car: a clear coat (_Coat, URP's clear-coat BRDF: a sharp lacquer reflection
+// over a softer base) with the faint waviness of orange peel seen in its reflections up close, and in metallic paints
+// (_Flake) the aluminium flakes in the base coat that glint in the sun one by one. Dust takes the lacquer's gloss off.
 Shader "Khaleej/CarPaint"
 {
     Properties
@@ -18,6 +21,8 @@ Shader "Khaleej/CarPaint"
         _CamoScale ("Camouflage blob size m", Float) = 0.9
         _CamoWS ("Camouflage laid out in world space (standing props)", Float) = 0
         _VC ("Multiply by the mesh's vertex colours", Float) = 0
+        _Coat ("Clear coat", Range(0,1)) = 1
+        _Flake ("Metallic flakes", Range(0,1)) = 0
     }
     SubShader
     {
@@ -27,7 +32,7 @@ Shader "Khaleej/CarPaint"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         CBUFFER_START(UnityPerMaterial)
-            float4 _BaseMap_ST; float4 _BaseColor; float _Metallic, _Smoothness, _Dirt, _GroundY, _Camo, _CamoScale, _CamoWS, _VC;
+            float4 _BaseMap_ST; float4 _BaseColor; float _Metallic, _Smoothness, _Dirt, _GroundY, _Camo, _CamoScale, _CamoWS, _VC, _Coat, _Flake;
         CBUFFER_END
         ENDHLSL
 
@@ -49,6 +54,7 @@ Shader "Khaleej/CarPaint"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile_fog
+            #define _CLEARCOAT 1
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct A { float4 pos : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float4 col : COLOR; };
@@ -101,15 +107,44 @@ Shader "Khaleej/CarPaint"
                 float dull = saturate(grime + top);
                 smooth = lerp(smooth, 0.22, dull); metal = lerp(metal, 0.0, dull);
 
+                // the lacquer: full on clean paint, gone under dust and on matte camouflage
+                float dist = distance(GetCameraPositionWS(), i.ws);
+                float coat = saturate(_Coat) * (1 - saturate(dull * 1.3)) * (_Camo > 0.5 ? 0 : 1);
+                // orange peel: a faint ripple in the lacquer, seen in the reflections up close
+                float peel = coat * saturate(1 - dist / 14);
+                if (peel > 0.01)
+                {
+                    float3 q = i.os * 120.0; float h0 = Noise3(q);
+                    float3 gr = float3(Noise3(q + float3(0.35, 0, 0)), Noise3(q + float3(0, 0.35, 0)), Noise3(q + float3(0, 0, 0.35))) - h0;
+                    float3 gw = mul((float3x3)UNITY_MATRIX_M, gr);
+                    gw -= dot(gw, n) * n;
+                    n = normalize(n - gw * 0.045 * peel);
+                }
+
                 InputData d = (InputData)0;
                 d.positionWS = i.ws; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.ws);
                 d.shadowCoord = TransformWorldToShadowCoord(i.ws); d.fogCoord = i.fog;
                 d.bakedGI = SampleSH(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.cs);
                 d.shadowMask = half4(1,1,1,1);
                 SurfaceData s = (SurfaceData)0;
-                s.albedo = albedo; s.metallic = metal; s.specular = 0; s.smoothness = smooth; s.occlusion = 1 - band * 0.2 * _Dirt;
+                s.albedo = albedo; s.metallic = metal; s.specular = 0; s.occlusion = 1 - band * 0.2 * _Dirt;
+                // under the lacquer the base coat is softer: metallic base coats scatter, solid colours are satin
+                s.smoothness = lerp(smooth, min(smooth, metal > 0.35 ? 0.6 : 0.5), coat);
+                s.clearCoatMask = coat; s.clearCoatSmoothness = lerp(0.55, 0.96, saturate(smooth * 1.15));
                 s.alpha = 1; s.normalTS = float3(0,0,1);
                 half4 c = UniversalFragmentPBR(d, s);
+                // metallic flakes: each fleck of aluminium in the base coat a tiny mirror at its own angle, flashing in the sun
+                float flk = saturate(_Flake) * coat * saturate(1 - dist / 9);
+                if (flk > 0.01)
+                {
+                    float3 fc = floor(i.os * 650.0);
+                    float r1 = Hash3(fc), r2 = Hash3(fc + 19.19), r3 = Hash3(fc + 47.3);
+                    float3 fn = normalize(n + (float3(r1, r2, r3) - 0.5) * 0.8);
+                    Light ml = GetMainLight(d.shadowCoord);
+                    float3 hv = normalize(ml.direction + d.viewDirectionWS);
+                    float sp = pow(saturate(dot(fn, hv)), 500.0) * step(0.45, r2);
+                    c.rgb += ml.color * (ml.shadowAttenuation * ml.distanceAttenuation * sp * flk * 4.0 * saturate(dot(n, ml.direction)));
+                }
                 c.rgb = MixFog(c.rgb, i.fog);
                 return c;
             }
@@ -167,6 +202,18 @@ Shader "Khaleej/CarPaint"
             struct V { float4 cs : SV_POSITION; float3 nw : TEXCOORD0; };
             V v(A i) { V o; o.cs = TransformObjectToHClip(i.pos.xyz); o.nw = TransformObjectToWorldNormal(i.n); return o; }
             half4 f(V i) : SV_Target { return half4(normalize(i.nw), 0); }
+            ENDHLSL
+        }
+        Pass
+        {
+            // per-object motion vectors, so a car or a person going past blurs in motion (URP's own pass)
+            Name "MotionVectors"
+            Tags { "LightMode"="MotionVectors" }
+            ColorMask RG
+            HLSLPROGRAM
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
     }

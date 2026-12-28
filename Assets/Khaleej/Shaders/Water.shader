@@ -56,7 +56,9 @@ Shader "Khaleej/Water"
             float _KWFrame;          // global: current flipbook frame (fraction = blend to the next)
             float4 _KWGrid;          // global: wave grid centre xz, half size, edge fade (z = 0: no grid)
             float _SeaT, _SwellA;    // global: sea time, swell height (Sea.Tick)
-            struct v2f { float4 pos : SV_POSITION; float3 wp : TEXCOORD0; float3 gn : TEXCOORD1; float wh : TEXCOORD3; UNITY_FOG_COORDS(2) };
+            struct v2f { float4 pos : SV_POSITION; float3 wp : TEXCOORD0; float3 gn : TEXCOORD1; float wh : TEXCOORD3; UNITY_FOG_COORDS(2) float4 sp : TEXCOORD4; };
+            // planar reflection (PlanarReflection.cs): the world mirrored in the surface, at the same screen position
+            sampler2D _KPlanar; float _KPlanarOn;
 
             // ---- the sea grid: distance to shore and depth at a point (texel centres on Sea's 2.5 m corners)
             float2 G(float2 w) { return w * _SeaAxis.xy; }
@@ -142,7 +144,7 @@ Shader "Khaleej/Water"
                         gn = normalize(gn / max(gn.y, 0.05) + float3((h0 - h1) / e2, 0, (h0 - h2) / e2));
                     }
                 }
-                o.pos = mul(UNITY_MATRIX_VP, float4(wp, 1)); o.wp = wp; o.gn = gn; o.wh = wh; UNITY_TRANSFER_FOG(o, o.pos); return o;
+                o.pos = mul(UNITY_MATRIX_VP, float4(wp, 1)); o.wp = wp; o.gn = gn; o.wh = wh; UNITY_TRANSFER_FOG(o, o.pos); o.sp = ComputeScreenPos(o.pos); return o;
             }
             float3 Nm(float2 uv) { float3 n = tex2D(_Normal, uv).xyz * 2 - 1; return n; }
             fixed4 frag (v2f i, fixed facing : VFACE) : SV_Target
@@ -181,6 +183,14 @@ Shader "Khaleej/Water"
                 float F = 0.02 + 0.98 * pow(1 - NdV, 5.0);
                 float3 r = reflect(-v, n);
                 float3 skyR = lerp(_SkyCol.rgb, skyTop, saturate(r.y * 1.6)) * (0.45 + 0.55 * _Day);
+                float camD0 = distance(_WorldSpaceCameraPos, i.wp);
+                if (_KPlanarOn > 0.5)
+                {
+                    // the mirrored world, rippled by the waves (less far away, where the ripples are too fine to see)
+                    float2 puv = i.sp.xy / i.sp.w + float2(n.x, n.z) * 0.06 / (1 + camD0 * 0.015);
+                    float3 pr = tex2D(_KPlanar, saturate(puv)).rgb;
+                    skyR = lerp(skyR, pr, saturate(1.15 - camD0 / 1300));
+                }
                 // how much of the seabed shows: the light's slanted path through the water
                 float sinT = sqrt(saturate(1 - NdV * NdV)) / 1.333, cosT = sqrt(saturate(1 - sinT * sinT));
                 float T = exp(-_Sigma * thick / max(cosT, 0.25));
