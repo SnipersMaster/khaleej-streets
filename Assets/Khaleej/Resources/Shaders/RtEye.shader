@@ -66,11 +66,14 @@ Shader "Khaleej/RtEye"
                 Light ml = GetMainLight(TransformWorldToShadowCoord(pW));
                 float sh = ml.shadowAttenuation * ml.distanceAttenuation;
                 // reflection: Fresnel (Schlick, F0 for IOR 1.376) of the sky and the sun's catchlight
-                float nv = saturate(dot(nW, vW)); float F = 0.025 + 0.4 * pow(1 - nv, 5);          // (damped at grazing angles: a falcon's eye reads dark, with a catchlight)
+                float nv = saturate(dot(nW, vW)); float F = 0.04 + 0.36 * pow(1 - nv, 5);          // (held down at grazing angles: no silver mirror)
                 float3 rW = reflect(-vW, nW);
-                float3 env = GlossyEnvironmentReflection(rW, 0.02, 1.0) * 0.6;
-                float cat = pow(saturate(dot(rW, ml.direction)), 900.0) * 60.0;
-                float3 refl = (env + ml.color * cat * sh) * F * _Reflect;
+                float3 env = GlossyEnvironmentReflection(rW, 0.02, 1.0);
+                // the catchlights that make an eye read as alive: the sun, and the bright sky window above the bird
+                float day = saturate(Luminance(ml.color) * 1.5);
+                float cat = pow(saturate(dot(rW, ml.direction)), 500.0) * 45.0;
+                float sky = pow(saturate(dot(rW, float3(0, 1, 0))), 14.0) * 1.4 * day;
+                float3 refl = (env + ml.color * cat * sh) * F * _Reflect + sky * (0.25 + 0.75 * sh) * _Reflect * 0.35;
                 // refraction into the eye and on to the iris plane
                 float3 col;
                 float zi = 0.55 * R, irisR = 0.86 * R;
@@ -88,10 +91,10 @@ Shader "Khaleej/RtEye"
                 if (rr > 1) iris = float3(0.03, 0.022, 0.016);
                 // the iris lit through the cornea: the light refracted onto it, a caustic on the side away from it
                 float3 lOS = normalize(TransformWorldToObjectDir(ml.direction));
-                float lit = saturate(lOS.z * 0.6 + 0.4) * sh;
+                float lit = saturate(lOS.z * 0.6 + 0.4) * lerp(0.3, 1.0, sh);      // light scatters into the eye under the brow
                 float caus = saturate(dot(-normalize(q.xy + 1e-6), lOS.xy)) * saturate(lOS.z) * smoothstep(1.0, 0.3, rr) * 0.8;
                 float3 amb = SampleSH(nW);
-                col = iris * (ml.color * (lit + caus * sh) + amb * 0.9);
+                col = iris * (ml.color * (lit + caus * sh) + amb * 1.6);
                 col = col * (1 - F) + refl;
                 col = MixFog(col, i.fog);
                 return half4(col, 1);

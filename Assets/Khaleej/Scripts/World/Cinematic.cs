@@ -17,6 +17,7 @@ namespace Khaleej
         static LensFlareComponentSRP sunFlare; static Light flareSun;
         /// Editor A/B test: switch the film look's costly parts off (motion blur, fringe, reflections, SSAO).
         public static bool Off;
+        public static bool NoMotionBlur, NoLensFlare;   // bench: one effect at a time (mblur, lensflare)
         /// Bench: strength of the anamorphic flare, its streaks and the sun's own flare.
         public static float FlareK = 1, StreakK = 1, SunK = 1;
         static Vector3 lastCam; static bool haveCam; static float camV;
@@ -130,8 +131,8 @@ namespace Khaleej
             lastCam = camPos; haveCam = true;
             float fast = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(25f, 50f, camV));
             mb.intensity.Override(.12f + .2f * fast); mb.clamp.Override(.03f + .02f * fast);
-            mb.active = hi && !Off; chroma.active = hi && !Off; Ssao(!Off && hi);
-            sslf.active = hi && !Off; sslf.intensity.Override(Mathf.Lerp(1.1f, .8f, day) * FlareK);     // stronger at night: headlights and lamps
+            mb.active = hi && !Off && !NoMotionBlur; chroma.active = hi && !Off; Ssao(!Off && hi);
+            sslf.active = hi && !Off && !NoLensFlare; sslf.intensity.Override(Mathf.Lerp(1.1f, .8f, day) * FlareK);     // stronger at night: headlights and lamps
             sslf.streaksIntensity.Override(1.2f * StreakK);
             SunFlare(dn, hi && !Off, day, dusk);
             // desert haze: by day the distance fades into warm dust, not blue sky

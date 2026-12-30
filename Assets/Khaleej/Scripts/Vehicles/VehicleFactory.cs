@@ -109,6 +109,7 @@ namespace Khaleej
             if (procedural) RecolourVertices(inst, col, v);
 
             VehicleParts.Attach(root, inst);                    // doors / hood / trunk that can be opened
+            CarWindows.Attach(root, inst);                      // side windows that roll down (U)
 
             // 5) headlights (switched on at night by the game)
             float hy = s.H * .45f, hz = s.L * .5f;

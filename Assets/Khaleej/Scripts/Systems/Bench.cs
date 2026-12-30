@@ -1265,6 +1265,8 @@ namespace Khaleej
                         fpsLeft = txt.Length > 4 && float.TryParse(txt.Substring(4).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fs0) ? fs0 : 5; fpsList.Clear();
                     }
                     else if (txt.StartsWith("fxoff")) { Cinematic.Off = !Cinematic.Off; Debug.Log("[Khaleej] bench: film effects " + (Cinematic.Off ? "off" : "on")); }
+                    else if (txt.StartsWith("mblur")) { Cinematic.NoMotionBlur = !Cinematic.NoMotionBlur; Debug.Log("[Khaleej] bench: motion blur " + (Cinematic.NoMotionBlur ? "off" : "on")); }
+                    else if (txt.StartsWith("lensflare")) { Cinematic.NoLensFlare = !Cinematic.NoLensFlare; Debug.Log("[Khaleej] bench: screen-space lens flare " + (Cinematic.NoLensFlare ? "off" : "on")); }
                     else if (txt == "plnoff") { PlanarReflection.Off = !PlanarReflection.Off; Debug.Log("[Khaleej] bench: planar " + (PlanarReflection.Off ? "off" : "on")); }
                     else if (txt == "voloff") { VolumetricFog.Off = !VolumetricFog.Off; Debug.Log("[Khaleej] bench: volumetric " + (VolumetricFog.Off ? "off" : "on")); }
                     else if (txt == "fxstate" && g != null)
